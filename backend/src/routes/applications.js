@@ -206,16 +206,34 @@ router.patch("/:ref/status", requireCap("app.approve", "app.reject", "app.releas
 
     const before = unwrap(await req.db.from("loan_applications").select("*").eq("ref", req.params.ref).single(), "read");
 
+    // Verification is a step of its own (Pending -> Under Verification -> Under CI), and the
+    // database allows no shortcut. The Verification page offers one button, "Forward to Credit
+    // Investigation", so for an application that is still Pending the first hop is made here, as
+    // its own logged change; the second hop below is then checked as usual. If the second is
+    // refused (the file is not complete), the application stays Under Verification, which is where
+    // it belongs. Without this the live system answered 409 and nothing could reach CI.
+    let from = before.status;
+    if (status === "Under CI" && before.status === "Pending") {
+      const hop = await req.db.from("loan_applications").update({ status: "Under Verification" }).eq("ref", req.params.ref).select().single();
+      if (hop.error) {
+        await audit.refused(req, { module: "Applications", action: "Invalid transition Pending to Under Verification", record: req.params.ref });
+        return res.status(409).json({ error: `${before.ref} cannot go from Pending to Under CI.` });
+      }
+      await audit.record(req, { module: "Applications", action: "Changed status to Under Verification",
+                                record: before.ref, previousValue: "Pending", updatedValue: "Under Verification" });
+      from = "Under Verification";
+    }
+
     // The transition trigger is the authority. This call will be refused by the
     // database if the move is illegal; the error is translated for the caller.
     const { data, error } = await req.db.from("loan_applications")
       .update(rejection ? { status, remarks: rejection.remarks } : { status }).eq("ref", req.params.ref).select().single();
     if (error) {
-      await audit.refused(req, { module: "Applications", action: `Invalid transition ${before.status} to ${status}`,
+      await audit.refused(req, { module: "Applications", action: `Invalid transition ${from} to ${status}`,
                                  record: req.params.ref });
       // IMP-01 · H9: the decision rule (012) says what is missing in plain words; pass it on.
       const plain = /credit investigation|Only the LGU Admin/.test(error.message || "") ? error.message : null;
-      return res.status(409).json({ error: plain || `${before.ref} cannot go from ${before.status} to ${status}.` });
+      return res.status(409).json({ error: plain || `${before.ref} cannot go from ${from} to ${status}.` });
     }
 
     // Approval is what makes an applicant eligible for an account, so approval
@@ -231,7 +249,7 @@ router.patch("/:ref/status", requireCap("app.approve", "app.reject", "app.releas
     }
 
     await audit.record(req, { module: "Applications", action: `Changed status to ${status}`,
-                              record: data.ref, previousValue: before.status,
+                              record: data.ref, previousValue: from,
                               updatedValue: rejection ? `${status} — ${rejection.remarks}` : status });
     // IMP-03: notifications come from the server once the change is saved.
     // NOTIF1: an approval or a decision not to approve reaches every programme staff role.

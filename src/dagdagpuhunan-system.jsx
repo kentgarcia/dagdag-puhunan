@@ -4862,57 +4862,10 @@ function useAppStore(currentUser) {
   };
 
   // ─── DISBURSEMENT ───────────────────────────────────────────────────────
-  // Releasing the money is what turns an approval into a loan. The schedule is
-  // generated here rather than typed, so the maturity date and every instalment
-  // derive from the amount and term that were actually approved.
-  const disburseLoan = (appId, opts = {}) => guard(`disburse:${appId}`, async () => {
-    if (!requireCap("app.release", "releasing a loan")) return;
-    const app = apps.find(a => a.id === appId);
-    if (!app) throw new Error("Application not found.");
-    if (app.status !== "Approved") throw new Error(`${app.ref} is ${app.status} — only an approved application can be released.`);
-    if (repayments.some(r => r.ref === app.ref)) throw new Error(`${app.ref} has already been released.`);
-
-    const borrower = ensureBorrower(app);
-    const releasedOn = opts.releasedOn || todayISO();
-    if (releasedOn > todayISO())
-      throw new Error("A disbursement cannot be dated in the future.");
-
-    const schedule = buildSchedule({ principal: app.amount, termMonths: app.term, startDate: releasedOn });
-    const first = schedule[0];
-
-    const loan = {
-      id: app.id, ref: app.ref,
-      borrowerId: borrower?.borrowerId || null,
-      name: app.name, barangay: app.barangay,
-      loaned: app.amount, paid: 0, balance: app.amount,
-      due: first.amount, dueDate: first.dueDate,
-      releasedOn, maturityDate: maturityOf(schedule), termMonths: app.term,
-      schedule,
-      status: "Active",
-      collector: opts.collector || currentUser?.name || "Unassigned",
-      method: opts.method || "Cash",
-      paymentHistory: [],
-    };
-    setRepayments(prev => [...prev, loan]);
-    setApps(prev => prev.map(a => a.id === appId ? { ...a, status:"Released" } : a));
-    setBorrowers(prev => prev.map(b => b.borrowerId === loan.borrowerId
-      ? { ...b, status:"Active Loan", updatedAt:new Date().toISOString() } : b));
-
-    addLog(`Released ${formatPeso(app.amount)} over ${app.term} months`, app.ref,
-           { module:"Collections", previousValue:"Approved", updatedValue:"Released" });
-    pushNotif("Loan Released",
-              `${app.ref} — ${formatPeso(app.amount)} released to ${app.name}. First instalment ${formatPeso(first.amount)} due ${first.dueDate}.`,
-              "collections", { module:"collections", recordId:app.id, recordLabel:app.ref });
-    if (app.email) {
-      sendEmailNotification(app.email, `Loan released — ${app.ref}`,
-        [`Dear ${app.name},`, "",
-         `${formatPeso(app.amount)} has been released to you on ${releasedOn}.`,
-         `Term: ${app.term} months · Maturity: ${loan.maturityDate}`,
-         `First instalment: ${formatPeso(first.amount)} due ${first.dueDate}`,
-         "", "Dagdag Puhunan · City of San Pedro, Laguna"].join("\n"));
-    }
-    return loan;
-  });
+  // Releasing a loan goes through updateAppStatus(id, "Released", { disbursement }), which (live)
+  // calls POST /applications/:ref/disburse and (demo) builds the schedule. There used to be a second,
+  // local-only copy (disburseLoan) behind the Borrowers page button; it created a loan that vanished
+  // on reload in live mode, and it has been removed (docs/SPEC.md WF-02, T2.2).
 
   // ─── FIELD COLLECTION RUN ───────────────────────────────────────────────
   // Walk-in and field collection are different jobs. A walk-in is one borrower
@@ -5131,6 +5084,9 @@ function useAppStore(currentUser) {
         const newRep = { id:Date.now(), ref:app.ref, name:app.name, loaned:app.amount, paid:0, balance:app.amount, due, dueDate:dueDateStr, status:"Active", collector: app.officer || currentUser?.name || "—",
                          ...(disbursement ? { releasedOn: disbursement.date, disbursementMethod: disbursement.method, disbursementReference: disbursement.reference } : {}) };
         setRepayments(prev=>[...prev, newRep]);
+        // the borrower's record shows the loan as active (what the Borrowers-page release used to do)
+        const bor = ensureBorrower(app);
+        if (bor) setBorrowers(prev => prev.map(b => b.borrowerId === bor.borrowerId ? { ...b, status:"Active Loan", updatedAt:new Date().toISOString() } : b));
       }
     }
     return { ok:true, status, disbursement };
@@ -7251,7 +7207,7 @@ function useAppStore(currentUser) {
     requestPasswordReset, resetPasswordWithToken,
     categories, activeCategories, saveCategory, setCategoryState, moveCategory,
     postCollectionRun, collectionSheet,             // loanEligibility is listed above
-    borrowers, ensureBorrower, disburseLoan, borrowerProfile, findBorrower,
+    borrowers, ensureBorrower, borrowerProfile, findBorrower,
     scheduleState, applyToSchedule,
     // Edits #3, #4
     investigations, investigationFor, updateInvestigation, advanceStage, ciMetrics, flushCI,
@@ -13051,35 +13007,11 @@ function ApplicationsPage({ store = {} }) {
       )}
       {fileApp && <ApplicationFile store={store} app={fileApp} onClose={()=>setFileApp(null)} />}
       {release && (
-        <Modal soft onClose={()=>setRelease(null)} title={`Release ${release.app.ref}`}>
-          {/* IMP-09 · H5: how the money went out is recorded with the release. */}
-          <p style={{ fontSize:fz(14), color:G.textBody, margin:"0 0 14px", lineHeight:1.6, ...F.body }}>
-            Release <b>{formatPeso(release.app.amount)}</b> to <b>{release.app.name}</b>. This cannot be undone.
-          </p>
-          <label htmlFor="rel-method" style={{ display:"block", fontSize:fz(13), color:G.textStrong, marginBottom:4, ...F.medium }}>How were the funds released?</label>
-          <select id="rel-method" value={release.method} onChange={e=>setRelease(r=>({ ...r, method:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })}>
-            <option value="">Choose a method…</option>
-            {DISBURSEMENT_METHODS.map(m => <option key={m}>{m}</option>)}
-          </select>
-          <label htmlFor="rel-ref" style={{ display:"block", fontSize:fz(13), color:G.textStrong, margin:"10px 0 4px", ...F.medium }}>
-            Reference number{release.method === "Cash" || !release.method ? " (optional for cash)" : ""}
-          </label>
-          <input id="rel-ref" type="text" maxLength={60} value={release.reference} placeholder={release.method === "Cheque" ? "Cheque number" : "Transaction or voucher number"}
-            onChange={e=>setRelease(r=>({ ...r, reference:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })} />
-          <label htmlFor="rel-date" style={{ display:"block", fontSize:fz(13), color:G.textStrong, margin:"10px 0 4px", ...F.medium }}>Release date</label>
-          <input id="rel-date" type="date" max={todayISO()} value={release.date} onChange={e=>setRelease(r=>({ ...r, date:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })} />
-          {release.error && <ApxNote tone="red" role="alert" style={{ margin:"10px 0", color:G.textDanger, ...F.medium }}>{release.error}</ApxNote>}
-          <div style={{ display:"flex", gap:10, marginTop:18 }}>
-            <ApxBtn kind="ghost" style={{ flex:1, minHeight:44 }} onClick={()=>setRelease(null)}>Cancel</ApxBtn>
-            <ApxBtn kind="primary" style={{ flex:1, minHeight:44 }} onClick={async ()=>{
-              const target = release.app;
-              const res = await updateAppStatus(target.id, "Released", { disbursement: { method: release.method, reference: release.reference, date: release.date } });
-              if (!res?.ok) { setRelease(r=>({ ...r, error: res?.message || "The loan was not released." })); return; }
-              setNotice({ ok:true, text:`Released ${formatPeso(target.amount)} to ${target.name} (${res.disbursement.method}${res.disbursement.reference ? `, ref. ${res.disbursement.reference}` : ""}). The loan now appears in Loans & Collections.` });
-              setRelease(null); setSelected(null);
-            }}>Release Loan</ApxBtn>
-          </div>
-        </Modal>
+        <ReleaseLoanDialog store={store} app={release.app} onClose={()=>setRelease(null)}
+          onDone={(res, target)=>{
+            setNotice({ ok:true, text:`Released ${formatPeso(target.amount)} to ${target.name} (${res.disbursement.method}${res.disbursement.reference ? `, ref. ${res.disbursement.reference}` : ""}). The loan now appears in Loans & Collections.` });
+            setRelease(null); setSelected(null);
+          }} />
       )}
       {showModal==="new" && (
         <NewApplicationModal
@@ -15011,10 +14943,51 @@ function PplNote({ tone = PPL_TONE.green, children, style, testId }) {
 // borrowed, what they still owe, what was investigated, and every payment. It
 // exists because that view was previously impossible to assemble — the person
 // was a name repeated across two tables with nothing joining them.
+// IMP-09 · H5: releasing a loan records how the money went out. One dialog, used by the
+// Applications page and the Borrowers page, so both go through updateAppStatus (and, live,
+// POST /applications/:ref/disburse). The Borrowers page used to have a local-only copy of the
+// release that created a loan which vanished on reload.
+function ReleaseLoanDialog({ store = {}, app, onClose, onDone }) {
+  const { updateAppStatus } = store;
+  const [f, setF] = useState({ method:"", reference:"", date: todayISO(), error:"" });
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal soft onClose={onClose} title={`Release ${app.ref}`}>
+      <p style={{ fontSize:fz(14), color:G.textBody, margin:"0 0 14px", lineHeight:1.6, ...F.body }}>
+        Release <b>{formatPeso(app.amount)}</b> to <b>{app.name}</b>. This cannot be undone.
+      </p>
+      <label htmlFor="rel-method" style={{ display:"block", fontSize:fz(13), color:G.textStrong, marginBottom:4, ...F.medium }}>How were the funds released?</label>
+      <select id="rel-method" value={f.method} onChange={e=>setF(r=>({ ...r, method:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })}>
+        <option value="">Choose a method…</option>
+        {DISBURSEMENT_METHODS.map(m => <option key={m}>{m}</option>)}
+      </select>
+      <label htmlFor="rel-ref" style={{ display:"block", fontSize:fz(13), color:G.textStrong, margin:"10px 0 4px", ...F.medium }}>
+        Reference number{f.method === "Cash" || !f.method ? " (optional for cash)" : ""}
+      </label>
+      <input id="rel-ref" type="text" maxLength={60} value={f.reference} placeholder={f.method === "Cheque" ? "Cheque number" : "Transaction or voucher number"}
+        onChange={e=>setF(r=>({ ...r, reference:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })} />
+      <label htmlFor="rel-date" style={{ display:"block", fontSize:fz(13), color:G.textStrong, margin:"10px 0 4px", ...F.medium }}>Release date</label>
+      <input id="rel-date" type="date" max={todayISO()} value={f.date} onChange={e=>setF(r=>({ ...r, date:e.target.value, error:"" }))} style={css.input({ fontSize:fz(15) })} />
+      {f.error && <ApxNote tone="red" role="alert" style={{ margin:"10px 0", color:G.textDanger, ...F.medium }}>{f.error}</ApxNote>}
+      <div style={{ display:"flex", gap:10, marginTop:18 }}>
+        <ApxBtn kind="ghost" style={{ flex:1, minHeight:44 }} onClick={onClose}>Cancel</ApxBtn>
+        <ApxBtn kind="primary" disabled={busy} style={{ flex:1, minHeight:44 }} onClick={async ()=>{
+          setBusy(true);
+          const res = await updateAppStatus?.(app.id, "Released", { disbursement: { method: f.method, reference: f.reference, date: f.date } });
+          setBusy(false);
+          if (!res?.ok) { setF(r=>({ ...r, error: res?.message || "The loan was not released." })); return; }
+          onDone?.(res, app);
+        }}>{busy ? "Releasing\u2026" : "Release Loan"}</ApxBtn>
+      </div>
+    </Modal>
+  );
+}
+
 function BorrowersPage({ store = {} }) {
   const { isMobile } = useResponsive();
-  const { borrowers = [], borrowerProfile, scheduleState: schState, disburseLoan,
-          apps = [], isBusy = () => false } = store;
+  const { borrowers = [], borrowerProfile, scheduleState: schState,
+          apps = [], user: me = {} } = store;
+  const [releasing, setReleasing] = useState(null);   // the approved application being released
   const accent = pplAccent();
 
   const [q, setQ]           = useState("");
@@ -15085,11 +15058,12 @@ function BorrowersPage({ store = {} }) {
                   {a.ref} · {formatPeso(a.amount)} · {a.term} months
                 </div>
               </div>
-              <PplSolidBtn disabled={isBusy(`disburse:${a.id}`)} onClick={()=>disburseLoan?.(a.id)}>
-                {isBusy(`disburse:${a.id}`) ? "Releasing\u2026" : "Release loan"}
-              </PplSolidBtn>
+              {can(me, "app.release") && <PplSolidBtn onClick={()=>setReleasing(a)}>Release loan</PplSolidBtn>}
             </div>
           ))}
+          {releasing && (
+            <ReleaseLoanDialog store={store} app={releasing} onClose={()=>setReleasing(null)} onDone={()=>setReleasing(null)} />
+          )}
         </div>
       )}
 
@@ -23825,7 +23799,7 @@ const WALK_STEPS = [
     what:"Open the sample's file and press “Release loan” with today's date.",
     why:"Releasing creates the repayment schedule; the loan becomes Active and appears in Loans & Collections.",
     target:[{ button:/Release loan/i }, { rowOf:true, rowButton:/View/ }], done:c => !!c.rep(),
-    run:async c => { await c.S().disburseLoan(c.app().id, { releasedOn: todayISO() }); } },
+    run:async c => { const r = await c.S().updateAppStatus(c.app().id, "Released", { disbursement: { method: "Cash", reference: "", date: todayISO() } }); if (r && r.ok === false) throw new Error(r.message); } },
   { id:"pay1", stage:5, role:"coop_officer", page:"collections", title:"Record the first payment",
     what:"In Loans & Collections › To collect, find Ana Dela Rosa and press “Record payment”. Enter the amount received and the receipt number.",
     why:"Every payment updates the balance, the schedule and the reports at once; the receipt ties it to the cash book.",
