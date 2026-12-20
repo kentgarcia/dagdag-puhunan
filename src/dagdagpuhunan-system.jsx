@@ -23699,6 +23699,26 @@ class AppErrorBoundary extends Component {
   }
 }
 
+// The assistant has its own safety net: if it fails to draw, only its corner of the screen is replaced
+// and the rest of the app (and the person's sign-in) is kept. The reason is written out so it can be reported.
+class KausapBoundary extends Component {
+  constructor(props) { super(props); this.state = { error:null, key:0 }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { try { console.error("[DagdagPuhunan] Kausap error:", error); } catch {} }
+  render() {
+    if (!this.state.error) return <Fragment key={this.state.key}>{this.props.children}</Fragment>;
+    return (
+      <div role="alert" data-testid="kausap-crashed" style={{ position:"fixed", right:16, bottom:16, zIndex:300, width:"min(340px, calc(100vw - 32px))", background:G.white, border:`1px solid ${G.dangerBorder}`, borderRadius:R.lg, padding:16, boxShadow:SH.md, ...F.body }}>
+        <div style={{ fontSize:fz(15), ...F.heading, color:G.textStrong, marginBottom:6 }}>Kausap hit a problem</div>
+        <div style={{ fontSize:fz(13), color:G.textBody, lineHeight:1.5, marginBottom:8 }}>The rest of the system is fine and your records are unchanged. Start a new chat to carry on.</div>
+        <div style={{ fontSize:fz(12), color:G.textMuted, background:G.surfaceAlt, borderRadius:R.sm, padding:"6px 8px", marginBottom:12, wordBreak:"break-word" }}>{String(this.state.error?.message || this.state.error)}</div>
+        <button type="button" className="btn-primary" style={{ width:"100%", padding:"10px", fontSize:fz(13) }}
+          onClick={() => { try { Object.keys(sessionStorage).filter(k => k.startsWith("dp_kausap_chats_")).forEach(k => sessionStorage.removeItem(k)); } catch {} this.setState({ error:null, key:this.state.key + 1 }); }}>Start a new chat</button>
+      </div>
+    );
+  }
+}
+
 export default function App() {
   return <AppErrorBoundary><ModalLayer><AppShell /></ModalLayer></AppErrorBoundary>;
 }
@@ -25554,7 +25574,7 @@ function AppShell() {
           {!locked && <div aria-hidden="true" style={{ height: 72 }} />}
         </div>
       </div>
-      {!locked && <aside aria-label="Kausap assistant"><KausapPanel store={S} user={user} allowedPages={allowedPages} onNav={handleNav} page={page} /></aside>}
+      {!locked && <aside aria-label="Kausap assistant"><KausapBoundary><KausapPanel store={S} user={user} allowedPages={allowedPages} onNav={handleNav} page={page} /></KausapBoundary></aside>}
     </div>
   );
 }
