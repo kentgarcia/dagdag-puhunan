@@ -3086,7 +3086,7 @@ const KAUSAP = (() => {
           if (w.length) items.push({ t: T(`Decide on ${w.length} application${w.length > 1 ? "s" : ""}; the oldest was submitted ${days(w[0].submitted)} days ago (${w[0].ref}, ${w[0].name}).`, `Magdesisyon sa ${w.length} application; ang pinakaluma ay na-submit ${days(w[0].submitted)} araw na ang nakalipas (${w[0].ref}, ${w[0].name}).`), a: { label: `Decide: open the ${w.length}`, nav: ["applications", { statuses: ["Under CI"], label: "Waiting for a decision" }] } });
           const r = all.filter((a) => a.status === "Approved");
           if (r.length) items.push({ t: T(`Release ${r.length} approved loan${r.length > 1 ? "s" : ""} (${peso(r.reduce((t, a) => t + a.amount, 0))}).`, `I-release ang ${r.length} approved na loan (${peso(r.reduce((t, a) => t + a.amount, 0))}).`), a: { label: "Release: open approved", nav: ["applications", { statuses: ["Approved"], label: "Approved, not yet released" }] } });
-          if (ctx.editRequests) items.push({ t: T(`Answer ${ctx.editRequests} request${ctx.editRequests > 1 ? "s" : ""} to edit a locked file.`, `Sagutin ang ${ctx.editRequests} request na i-edit ang naka-lock na file.`), a: { label: "Open Applications", nav: ["applications", { label: "Edit requests" }] } });
+          if (ctx.editRequests) items.push({ t: T(`Answer ${ctx.editRequests} request${ctx.editRequests > 1 ? "s" : ""} to edit a locked file.`, `Sagutin ang ${ctx.editRequests} request na i-edit ang naka-lock na file.`), a: { label: "Open Applications", nav: ["applications", { editRequests: true, label: "Edit requests" }] } });
         }
         if (can("app.verify")) {
           const v = all.filter((a) => ["Pending", "Under Verification"].includes(a.status));
@@ -9514,6 +9514,14 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
             <br /><br />Ask an administrator to open <b>User Management</b> and press <b>Reset PIN</b> on your account. You will choose a new PIN at your next log in.
           </div>
         )}
+        {!live && recover !== "done" && pendingUser && (
+          // Demo only: the PIN lives in this browser alone and the password was just confirmed, so it can be cleared
+          // here. (With the server, a PIN is only ever reset by email code or by an administrator.)
+          <div style={{ marginBottom:14 }}>
+            <p className="lg-sub" style={{ marginTop:0, marginBottom:12 }}>Or, since this demo keeps everything in this browser: clear the PIN saved here and choose a new one now.</p>
+            <Btn data-testid="rec-demo-reset" onClick={() => { pinStore.reset(pendingUser); leaveRecovery(); setPinMode("set"); setPin1(""); setPin2(""); setPinError(""); }}>Reset my PIN in this browser</Btn>
+          </div>
+        )}
         {live && recover === "start" && (
           <div onKeyDown={enterRuns(sendRecoveryCode)}>
             <p className="lg-sub" style={{ marginTop:0, marginBottom:18 }}>Step 1 of 3. We will email a 6-digit code to the address on your account. It works once and expires in 5 minutes.</p>
@@ -11618,7 +11626,7 @@ function PageHero({ title, subtitle, actions, icon = "users" }) {
   useLayoutEffect(() => { if (!on) return undefined; host.enter(); return () => host.leave(); }, [on]);
   const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
   if (!on) return (
-    <div style={{ display:"flex", alignItems: isMobile ? "stretch" : "center", justifyContent:"space-between", gap:12, flexDirection: isMobile ? "column" : "row" }}>
+    <div style={{ display:"flex", alignItems: isMobile ? "stretch" : "center", justifyContent:"space-between", gap:12, marginBottom: isMobile ? 14 : 18, flexDirection: isMobile ? "column" : "row" }}>
       <div style={{ minWidth:0 }}>
         <h1 style={{ margin:0, fontSize:fz(isMobile ? 22 : 26), fontFamily:"'Inter', sans-serif", fontWeight:800, letterSpacing:"-0.02em", color:G.textStrong }}>{title}</h1>
         {subtitle && <p style={{ fontSize:fz(14), color:G.textBody, margin:"4px 0 0", ...F.body }}>{subtitle}</p>}
@@ -11938,21 +11946,36 @@ const dshSoftBtn = (isMobile, extra = {}) => ({ display:"inline-flex", alignItem
   background:`${dshAccent()}${THEME.dark ? "26" : "1A"}`, color:dshAccent(), fontSize:fz(13), ...F.medium, ...extra });
 
 // A tinted figure tile: lightest tint, no border, a lighter round icon, the label, the value, a caption.
-function DshTile({ icon, tone, label, value, caption, onOpen, ariaLabel, testId, isMobile, style }) {
+function DshTile({ icon, tone, label, value, caption, onOpen, ariaLabel, testId, isMobile, style, stack }) {
   const open = typeof onOpen === "function";
   const Tag = open ? "button" : "div";
   return (
     <Tag {...(open ? { type:"button", onClick:onOpen, "aria-label":ariaLabel || `${label}: ${value}. Open the details` } : {})} data-testid={testId}
-      style={{ display:"flex", alignItems:"center", gap: isMobile ? 10 : 14, width:"100%", minWidth:0, textAlign:"left", cursor: open ? "pointer" : "default",
-               padding: isMobile ? "12px" : "14px 16px", borderRadius:16, border:"none", background:dshTint(tone, "0D", "14"), color:G.textStrong, ...F.body, ...style }}>
+      style={{ display:"flex", flexDirection: stack ? "column" : "row", alignItems: stack ? "flex-start" : "center", gap: stack ? 12 : (isMobile ? 10 : 14), width:"100%", minWidth:0, textAlign:"left", cursor: open ? "pointer" : "default",
+               padding: isMobile ? "12px" : stack ? "16px 18px" : "14px 16px", borderRadius:16, border:"none", background:dshTint(tone, "0D", "14"), color:G.textStrong, ...F.body, ...style }}>
+      {stack ? (
+        <>
+          <span style={{ display:"flex", alignItems:"center", gap:12, width:"100%", minWidth:0 }}>
+            <span aria-hidden="true" style={{ flexShrink:0, width:42, height:42, borderRadius:"50%", background:dshTint(tone, "26", "33"), display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <DshFill name={icon} size={22} color={tone} />
+            </span>
+            <span style={{ minWidth:0, fontSize:fz(24), lineHeight:1.2, fontWeight:700, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color:G.textStrong, overflowWrap:"anywhere" }}>{value}</span>
+          </span>
+          <span style={{ display:"block", fontSize:fz(13), color:G.textBody, lineHeight:1.3, ...F.medium }}>{label}{open && <> <span aria-hidden="true">›</span></>}</span>
+          {caption && <span style={{ display:"block", marginTop:-6, fontSize:fz(11.5), color:G.textMuted, overflowWrap:"anywhere" }}>{caption}</span>}
+        </>
+      ) : (
+      <>
       <span aria-hidden="true" style={{ flexShrink:0, width: isMobile ? 38 : 46, height: isMobile ? 38 : 46, borderRadius:"50%", background:dshTint(tone, "26", "33"), display:"flex", alignItems:"center", justifyContent:"center" }}>
         <DshFill name={icon} size={isMobile ? 20 : 24} color={tone} />
       </span>
-      <span style={{ flex:1, minWidth:0 }}>
+      <span style={{ flex:1, minWidth:0, width: stack ? "100%" : undefined }}>
         <span style={{ display:"block", fontSize:fz(isMobile ? 12 : 13), color:G.textBody, lineHeight:1.3, ...F.medium }}>{label}{open && <> <span aria-hidden="true">›</span></>}</span>
         <span style={{ display:"block", fontSize:fz(isMobile ? 18 : 24), lineHeight:1.2, fontWeight:700, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color:G.textStrong, overflowWrap:"anywhere" }}>{value}</span>
         {caption && <span style={{ display:"block", marginTop:1, fontSize:fz(11.5), color:G.textMuted, overflowWrap:"anywhere" }}>{caption}</span>}
       </span>
+      </>
+      )}
     </Tag>
   );
 }
@@ -11983,6 +12006,65 @@ function DshAlerts({ title, items, isMobile }) {
           </button>
         ))}
       </div>
+    </section>
+  );
+}
+
+// "Needs attention" as one card: a column per thing, each with its round icon, a big count, and where it
+// opens. On a phone the columns become a list. When nothing is pending it says so, in one calm line.
+function DshAttention({ title, items, isMobile }) {
+  const shown = items.filter(i => i.count !== 0);
+  return (
+    <section aria-label={title} data-testid="needs-attention" style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, marginBottom: isMobile ? 12 : 16, overflow:"hidden" }}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, padding: isMobile ? "14px 16px 6px" : "18px 22px 6px" }}>
+        <h3 style={{ margin:0, fontSize:fz(isMobile ? 17 : 19), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>{title}</h3>
+        {shown.length > 0 && !isMobile && <span style={{ fontSize:fz(13), color:G.textMuted, ...F.body }}>Select one to open its list</span>}
+      </div>
+      {!shown.length ? (
+        <div style={{ display:"flex", alignItems:"center", gap:12, padding: isMobile ? "10px 16px 16px" : "10px 22px 20px", color:G.textBody, fontSize:fz(14), ...F.body }}>
+          <span aria-hidden="true" style={{ width:36, height:36, borderRadius:"50%", background:dshTint(DSH_TONE.green, "26", "33"), display:"flex", alignItems:"center", justifyContent:"center" }}><DshFill name="check" size={18} color={DSH_TONE.green} /></span>
+          Nothing needs attention right now.
+        </div>
+      ) : (
+        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : `repeat(${shown.length}, minmax(0,1fr))`, borderTop:`1px solid ${G.border}`, marginTop:12 }}>
+          {shown.map((a, i) => (
+            <button key={a.label} type="button" onClick={a.go} aria-label={`${a.label}: ${a.count}. Open the list`} {...dshHover}
+              style={{ display:"flex", flexDirection: isMobile ? "row" : "column", alignItems: isMobile ? "center" : "flex-start", gap: isMobile ? 12 : 8, minWidth:0, minHeight:56, textAlign:"left", cursor:"pointer",
+                       border:"none", borderRadius:0, background:"transparent", color:G.textStrong, ...F.body,
+                       padding: isMobile ? "12px 16px" : "18px 22px",
+                       borderTop: isMobile && i ? `1px solid ${G.border}` : "none", borderLeft: !isMobile && i ? `1px solid ${G.border}` : "none" }}>
+              {(() => {
+                const ic = (
+                  <span aria-hidden="true" style={{ flexShrink:0, width:38, height:38, borderRadius:"50%", background:dshTint(a.tone, "26", "33"), display:"flex", alignItems:"center", justifyContent:"center" }}>
+                    <DshFill name={a.icon} size={20} color={a.tone} />
+                  </span>
+                );
+                return isMobile ? ic : (
+                  <span style={{ display:"flex", alignItems:"center", gap:14 }}>
+                    {ic}
+                    <span style={{ fontSize:fz(32), lineHeight:1.1, fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color:dshInk(a.tone), fontFamily:"'Inter', sans-serif" }}>{a.count}</span>
+                  </span>
+                );
+              })()}
+              {isMobile ? (
+                <>
+                  <span style={{ flex:1, minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:fz(14.5), fontWeight:600, color:G.textStrong, fontFamily:"'Inter', sans-serif" }}>{a.label}</span>
+                    {a.sub && <span style={{ display:"block", fontSize:fz(12.5), color:G.textMuted }}>{a.sub}</span>}
+                  </span>
+                  <span style={{ flexShrink:0, fontSize:fz(22), fontWeight:800, fontVariantNumeric:"tabular-nums", color:dshInk(a.tone), fontFamily:"'Inter', sans-serif" }}>{a.count}</span>
+                  <span aria-hidden="true" style={{ flexShrink:0, display:"flex", transform:"rotate(-90deg)" }}><Icon name="chevronDown" size={18} color={G.textMuted} /></span>
+                </>
+              ) : (
+                <>
+                  <span style={{ fontSize:fz(14.5), fontWeight:600, color:G.textStrong, fontFamily:"'Inter', sans-serif" }}>{a.label} <span aria-hidden="true" style={{ color:G.textMuted }}>›</span></span>
+                  <span style={{ fontSize:fz(12.5), color:G.textMuted, minHeight:"1.4em", overflowWrap:"anywhere" }}>{a.sub || "\u00A0"}</span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -12160,12 +12242,12 @@ function LguDashboard({ store = {} }) {
   return (
     <div style={{ padding: isMobile?16:28 }}>
       {/* the Councilor shares this dashboard; its title names the person's own role */}
-      <DshHeading isMobile={isMobile}
+      <PageHero
         title={user?.role === "city_councilor" ? "City Councilor Overview" : "LGU Admin Overview"}
-        sub={<>City Government of San Pedro · Laguna<br />Dagdag Puhunan · Zero Interest · {new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</>} />
+        subtitle={<>City Government of San Pedro · Laguna<br />Dagdag Puhunan · Zero Interest · {new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</>} />
 
       {/* ── PRIORITY ALERTS (shown first) ─────────────────────────────────── */}
-      <DshAlerts title="Priority Alerts" isMobile={isMobile} items={!(overdue.length>0||pendingVerif.length>0||dueToday.length>0||upcomingDue.length>0) ? [] : [
+      <DshAttention title="Priority Alerts" isMobile={isMobile} items={!(overdue.length>0||pendingVerif.length>0||dueToday.length>0||upcomingDue.length>0) ? [] : [
         { icon:"alert",        tone:DSH_TONE.red,    label:"Overdue Accounts",      count:overdue.length,      sub:`${formatPeso(overdueBalance)} total unpaid balance`, go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
         { icon:"clock",        tone:DSH_TONE.amber,  label:"Due Today",             count:dueToday.length,     sub:"payments due for collection", go:()=>store.nav?.("accounts", { from:today, to:today, label:"Due today" }) },
         { icon:"calendar",     tone:DSH_TONE.amber,  label:"Due in 7 Days",         count:upcomingDue.length,  sub:"upcoming collections", go:()=>store.nav?.("accounts", { status:"Active", from:tomorrowISO, to:in7ISO, label:"Due in the next 7 days" }) },
@@ -12185,7 +12267,7 @@ function LguDashboard({ store = {} }) {
         ].map(k=>(
           // A1: each tile opens the records behind its number.
           <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} caption={k.sub} onOpen={k.go}
-            ariaLabel={`${k.label}: ${k.value}. Open the details`} />
+            ariaLabel={`${k.label}: ${k.value}. Open the details`} stack={!isMobile} />
         ))}
       </div>
 
@@ -12198,11 +12280,17 @@ function LguDashboard({ store = {} }) {
         {/* IMP-18 · H8: for the approving officer the dashboard is today's work;
             the status distribution lives in Program Monitoring, not in both. */}
         {can(store.user, "app.approve") ? (() => {
+          const workEditIds = new Set((store.editRequests || []).filter(r => r.status === "Pending").map(r => r.appId));
           const work = [
-            { label:"Awaiting your decision", n: apps.filter(a => a.status === "Under CI" && a.ciDecision).length, sub:"credit investigation complete", page:"applications" },
-            { label:"Ready for release", n: apps.filter(a => a.status === "Approved").length, sub:"approved, funds not yet released", page:"applications" },
-            { label:"Edit requests", n: (store.editRequests || []).filter(r => r.status === "Pending").length, sub:"locked files waiting for your decision", page:"applications" },
-            { label:"Overdue accounts", n: overdue.length, sub:`${formatPeso(overdueBalance)} unpaid`, page:"collections" },
+            // Each row opens only what it counts: the same rule is the count and the filter (the page shows a banner with "Show all").
+            { label:"Awaiting your decision", n: apps.filter(a => a.status === "Under CI" && a.ciDecision).length, sub:"credit investigation complete", page:"applications",
+              args:{ statuses:["Under CI"], ciDecision:true, label:"Waiting for a decision" } },
+            { label:"Ready for release", n: apps.filter(a => a.status === "Approved").length, sub:"approved, funds not yet released", page:"applications",
+              args:{ statuses:["Approved"], label:"Approved, not yet released" } },
+            { label:"Edit requests", n: apps.filter(a => workEditIds.has(a.id)).length, sub:"locked files waiting for your decision", page:"applications",
+              args:{ editRequests:true, label:"Edit requests" } },
+            { label:"Overdue accounts", n: repayments.filter(r => r.status === "Overdue").length, sub:`${formatPeso(overdueBalance)} unpaid`, page:"accounts",
+              args:{ status:"Overdue", label:"Overdue accounts" } },
           ];
           return (
         <DshBand title="Your work today" isMobile={isMobile}>
@@ -12214,7 +12302,7 @@ function LguDashboard({ store = {} }) {
               </span>
               <span style={{ display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
                 <span style={{ fontSize:fz(22), fontWeight:800, letterSpacing:"-0.02em", fontFamily:"'Inter', sans-serif", fontVariantNumeric:"tabular-nums", color: w.n ? G.textStrong : G.textMuted }}>{w.n}</span>
-                <button type="button" disabled={!w.n} onClick={()=>store.nav?.(w.page)}
+                <button type="button" disabled={!w.n} onClick={()=>store.nav?.(w.page, w.args)}
                   style={{ ...dshSoftBtn(isMobile), opacity: w.n ? 1 : 0.5, cursor: w.n ? "pointer" : "not-allowed" }} aria-label={`Open ${w.label.toLowerCase()}`}>Open</button>
               </span>
             </div>
@@ -12307,7 +12395,7 @@ function CoopDashboard({ store = {} }) {
 
       {/* Priority alerts. C2 (28 Nov): each row opens the records it counts, with the
           same destinations as the LGU Admin's dashboard. */}
-      <DshAlerts title="Needs Attention" isMobile={isMobile} items={!(overdue.length>0||dueToday.length>0||upcoming.length>0||pendingV.length>0) ? [] : [
+      <DshAttention title="Needs Attention" isMobile={isMobile} items={!(overdue.length>0||dueToday.length>0||upcoming.length>0||pendingV.length>0) ? [] : [
         { icon:"alert", tone:DSH_TONE.red, label:"Overdue Accounts", count:overdue.length,
           sub:`${formatPeso(overdue.reduce((s,r)=>s+r.balance,0))} unpaid`,
           go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
@@ -12320,7 +12408,7 @@ function CoopDashboard({ store = {} }) {
       ]} />
 
       {/* KPIs */}
-      <div style={{ display:"grid",gridTemplateColumns: isMobile?"1fr 1fr":"repeat(6, minmax(0, 1fr))",gap: isMobile ? 8 : 12,marginBottom: isMobile ? 12 : 16 }}>
+      <div style={{ display:"grid",gridTemplateColumns: isMobile?"1fr 1fr":"repeat(auto-fit, minmax(180px, 1fr))",gap: isMobile ? 8 : 12,marginBottom: isMobile ? 12 : 16 }}>
         {[
           // P3 (27 Nov): each figure opens the records behind it, as on the LGU Admin's dashboard.
           { icon:"doc",    label:"Total Apps",   value:apps.length,              tone:DSH_TONE.blue,   go:()=>store.nav?.("applications") },
@@ -12331,7 +12419,7 @@ function CoopDashboard({ store = {} }) {
         ].map((k, i)=>(
           <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} onOpen={k.go}
             testId={`coop-tile-${k.label.replace(/\W+/g, "").toLowerCase()}`} ariaLabel={`${k.label}: ${k.value}. Open the list`}
-            style={dshFiveSpan(i, isMobile)} />
+            stack={!isMobile} style={dshFiveSpan(i, isMobile) && isMobile ? dshFiveSpan(i, isMobile) : undefined} />
         ))}
       </div>
 
@@ -12699,10 +12787,13 @@ function ApplicationsPage({ store = {} }) {
   const awaiting = can(user, "app.approve") ? apps.filter(a => a.status === "Under CI" && a.ciDecision) : [];
   const matchSearchOf = a => !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.ref.toLowerCase().includes(search.toLowerCase());
   const matchRoleOf   = a => isMsme ? ownsApplication(user, a) : true;   // B-01
+  // "Your work today" links: files with a request to edit them waiting, and files whose CI report is in (same rules as the counts there).
+  const pendingEditIds = useMemo(() => new Set((store.editRequests || []).filter(r => r.status === "Pending").map(r => r.appId)), [store.editRequests]);
   const filtered = apps.filter(a => {
     const matchSearch = matchSearchOf(a);
     const matchStatus = linked?.refs ? linked.refs.includes(a.ref)
-      : linked?.statuses ? linked.statuses.includes(a.status) : (filter==="All" || a.status===filter || (filter==="Paper files" && !!paperGaps(a)));
+      : linked?.editRequests ? pendingEditIds.has(a.id)
+      : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter || (filter==="Paper files" && !!paperGaps(a)));
     const matchRole   = matchRoleOf(a);
     return matchSearch && matchStatus && matchRole;
   });
@@ -15729,7 +15820,7 @@ function OfflineBasemap({ zoom, originX, originY, width, height }) {
 // satellite tiles under them do not change, and white lettering inside a pin
 // needs the deep fill (H4: the legend matches what is on the map).
 const MAP_STATUS = () => LIGHT_G.statusColors;
-function TileMap({ center, zoom, width, height, onViewChange, onMapClick, children, layer = "streets" }) {
+function TileMap({ center, zoom, width, height, onViewChange, onMapClick, children, layer = "streets", dark = false }) {
   const containerRef = useRef(null);
   const dragRef = useRef(null); // { startX, startY, startCenterPx, moved }
   // Tiles are real remote images — in a sandboxed preview these can be blocked
@@ -15747,6 +15838,12 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
   // suppress the new one's tiles.
   useEffect(() => { setFailedTiles(new Set()); setAnyTileFailed(false); }, [layer]);
 
+  // OpenStreetMap has no dark tiles that work without a key, so the street
+  // picture is inverted and re-tinted in the browser. Satellite imagery is
+  // dimmed. Labels drawn over imagery keep their own colours.
+  const tileFilter = !dark ? undefined
+    : layer === "streets" ? "invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7)"
+    : "brightness(0.72) saturate(0.9)";
   const centerPx = lonLatToPixel(center.lng, center.lat, zoom);
   const originX = centerPx.x - width / 2;
   const originY = centerPx.y - height / 2;
@@ -15766,15 +15863,24 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
     }
   }
 
+  // A press that starts on a pin, a cluster or a button is theirs (data-map-ui):
+  // it must not start a drag. The pointer is also captured only once the
+  // gesture really is a drag; capturing on press sent the release to the map,
+  // so a pin never received its click and its details never opened.
   const handlePointerDown = (e) => {
-    dragRef.current = { startX: e.clientX, startY: e.clientY, startCenterPx: centerPx, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.target.closest && e.target.closest("[data-map-ui]")) return;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, startCenterPx: centerPx, moved: false, captured: false, pointerId: e.pointerId };
   };
+  const handlePointerCancel = () => { dragRef.current = null; };
   const handlePointerMove = (e) => {
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX, dy = e.clientY - dragRef.current.startY;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
     if (!dragRef.current.moved) return;
+    if (!dragRef.current.captured) {
+      dragRef.current.captured = true;
+      try { containerRef.current?.setPointerCapture(dragRef.current.pointerId); } catch {}
+    }
     const newCenterPx = { x: dragRef.current.startCenterPx.x - dx, y: dragRef.current.startCenterPx.y - dy };
     const newCenter = pixelToLonLat(newCenterPx.x, newCenterPx.y, zoom);
     onViewChange({ lat: newCenter.lat, lng: newCenter.lon }, zoom);
@@ -15793,17 +15899,19 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
   return (
     <div
       ref={containerRef}
-      onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
+      onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}
       style={{
         position:"relative", width, height, overflow:"hidden",
         // Schematic graticule — only ever visible where a real tile hasn't
         // painted over it, so it's invisible once real imagery loads.
-        background: layer === "streets" ? "#EAE6E1" : "#0B1F2A",
+        background: dark ? "#1B2128" : layer === "streets" ? "#EAE6E1" : "#0B1F2A",
         cursor: dragRef.current?.moved ? "grabbing" : "grab", touchAction:"none", userSelect:"none",
       }}
     >
       {anyTileFailed && (
-        <OfflineBasemap zoom={zoom} originX={originX} originY={originY} width={width} height={height} />
+        <div style={{ position:"absolute", inset:0, filter: dark ? "invert(1) hue-rotate(180deg) brightness(0.9)" : undefined, pointerEvents:"none" }}>
+          <OfflineBasemap zoom={zoom} originX={originX} originY={originY} width={width} height={height} />
+        </div>
       )}
       {tiles.map(t => failedTiles.has(t.key) ? null : (
         <img key={t.key} src={LAYER.urls[0](zoom, t.tx, t.ty)} draggable={false} alt=""
@@ -15821,7 +15929,7 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
             setFailedTiles(prev => new Set(prev).add(t.key));
             setAnyTileFailed(true);
           }}
-          style={{ position:"absolute", left:t.x, top:t.y, width:OSM_TILE_SIZE, height:OSM_TILE_SIZE, pointerEvents:"none" }} />
+          style={{ position:"absolute", left:t.x, top:t.y, width:OSM_TILE_SIZE, height:OSM_TILE_SIZE, pointerEvents:"none", filter:tileFilter }} />
       ))}
       {/* Hybrid draws street names over the imagery — satellite alone is
           unusable for finding an address. */}
@@ -15841,12 +15949,15 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
           coordinates, so pin positions remain accurate. Tiles load normally when deployed.
         </div>
       )}
-      <div style={{ position:"absolute", right:4, bottom:2, fontSize:fz(12), color:G.textBody, background:G.overlay, padding:"1px 5px", borderRadius:4, pointerEvents:"none" }}>
+      <div style={{ position:"absolute", right:4, bottom:2, fontSize:fz(12), color: dark ? "#C9D4DC" : G.textBody, background: dark ? "rgba(27,33,40,0.9)" : G.overlay, padding:"1px 5px", borderRadius:4, pointerEvents:"none" }}>
         {LAYER.attribution}
       </div>
-      <div style={{ position:"absolute", right:8, top:8, display:"flex", flexDirection:"column", gap:4 }}>
-        <button onClick={()=>onViewChange(center, Math.min(MAP_MAX_ZOOM, zoom+1))} style={{ width:26, height:26, borderRadius:R.sm, border:"1px solid rgba(0,0,0,0.1)", background:"#fff", color: THEME.dark ? "#111827" : undefined, cursor:"pointer", fontSize:fz(14), lineHeight:1 }}>+</button>
-        <button onClick={()=>onViewChange(center, Math.max(MAP_MIN_ZOOM, zoom-1))} style={{ width:26, height:26, borderRadius:R.sm, border:"1px solid rgba(0,0,0,0.1)", background:"#fff", color: THEME.dark ? "#111827" : undefined, cursor:"pointer", fontSize:fz(14), lineHeight:1 }}>−</button>
+      <div data-map-ui style={{ position:"absolute", right:8, top:8, display:"flex", flexDirection:"column", gap:6 }}>
+        {[["+", "Zoom in", () => onViewChange(center, Math.min(MAP_MAX_ZOOM, zoom+1))], ["\u2212", "Zoom out", () => onViewChange(center, Math.max(MAP_MIN_ZOOM, zoom-1))]].map(([glyph, label, go]) => (
+          <button key={label} type="button" aria-label={label} onClick={go}
+            style={{ width:36, height:36, borderRadius:R.sm, border: dark ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(0,0,0,0.1)",
+                     background: dark ? "#262E36" : "#fff", color: dark ? "#E6EDF3" : "#111827", cursor:"pointer", fontSize:fz(18), lineHeight:1 }}>{glyph}</button>
+        ))}
       </div>
     </div>
   );
@@ -15854,7 +15965,7 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
 
 function MapPin({ color, unverified, style, onClick }) {
   return (
-    <div onClick={onClick} style={{ position:"absolute", width:22, height:22, marginLeft:-11, marginTop:-22, cursor:"pointer", ...style }}>
+    <div data-map-ui onClick={onClick} style={{ position:"absolute", width:22, height:22, marginLeft:-11, marginTop:-22, cursor:"pointer", ...style }}>
       <div style={{ width:22, height:22, borderRadius:"50% 50% 50% 0", transform:"rotate(-45deg)", background:color, border:"2px solid #fff", boxShadow:SH.xs, display:"flex", alignItems:"center", justifyContent:"center" }}>
         {unverified && <span style={{ transform:"rotate(45deg)", color:"#fff", fontSize:fz(12), fontWeight:700 }}>?</span>}
       </div>
@@ -16008,6 +16119,91 @@ function CollectionRoundSheet({ route, store = {} }) {
   );
 }
 
+const MAP_PANEL_W = 340;
+
+// The details of the borrower under a pin, or the list of borrowers in a
+// cluster that zooming cannot pull apart. One component serves the panel
+// beside the map and the card under it on a phone.
+function MapSidePanel({ store = {}, app, list, repByRef = {}, categories = [], canEdit, accent, onClose, onPick, onBack, onAdjust }) {
+  const row = (label, value) => value ? (
+    <div style={{ display:"flex", justifyContent:"space-between", gap:12, padding:"7px 0", borderTop:`1px solid ${G.divider}`, fontSize:fz(13) }}>
+      <span style={{ color:G.textMuted }}>{label}</span>
+      <span style={{ color:G.textStrong, textAlign:"right", ...F.medium }}>{value}</span>
+    </div>
+  ) : null;
+  const closeBtn = (
+    <button type="button" onClick={onClose} aria-label="Close details"
+      style={{ flexShrink:0, width:36, height:36, borderRadius:"50%", border:"none", background:pplTint(accent), color:accent, cursor:"pointer", fontSize:fz(18), lineHeight:1 }}>×</button>
+  );
+  if (!app && list) {
+    return (
+      <div>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10, marginBottom:10 }}>
+          <div>
+            <div style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{list.length} borrowers at this spot</div>
+            <div style={{ fontSize:fz(12.5), color:G.textMuted }}>The map cannot separate them any further. Choose one.</div>
+          </div>
+          {closeBtn}
+        </div>
+        {list.map(a => (
+          <button key={a.id} type="button" onClick={() => onPick(a)}
+            style={{ all:"unset", boxSizing:"border-box", display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, width:"100%", minHeight:48, padding:"8px 0", borderTop:`1px solid ${G.divider}`, cursor:"pointer" }}>
+            <span style={{ minWidth:0 }}>
+              <span style={{ display:"block", fontSize:fz(14), color:G.textStrong, ...F.medium }}>{a.name}</span>
+              <span style={{ display:"block", fontSize:fz(12.5), color:G.textMuted }}>{a.ref} · {a.business}</span>
+            </span>
+            <BorrowerPill status={a.status} />
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (!app) return null;
+  const rep = repByRef[app.ref];
+  const user = store.user || {};
+  const staff = can(user, "view.program") || can(user, "payment.record");
+  return (
+    <div>
+      {onBack && (
+        <button type="button" onClick={onBack}
+          style={{ background:"none", border:"none", cursor:"pointer", padding:"0 0 8px", minHeight:32, color:accent, fontSize:fz(13), ...F.medium }}>‹ Back to the list</button>
+      )}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10 }}>
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontSize:fz(18), color:G.textStrong, letterSpacing:"-0.01em", ...F.bold }}>{app.name}</div>
+          <div style={{ fontSize:fz(13), color:accent, marginTop:2, ...F.figure }}>{app.ref}</div>
+        </div>
+        {closeBtn}
+      </div>
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", margin:"10px 0 6px" }}>
+        <BorrowerPill status={app.status} />
+        {!app.locationVerified && <BorrowerPill tone="amber" label="Unverified location" />}
+      </div>
+      <div style={{ fontSize:fz(13.5), color:G.textBody, marginBottom:2 }}>{app.business}</div>
+      <div style={{ fontSize:fz(13), color:G.textMuted, marginBottom:8 }}>{formatAddress(app)}</div>
+      {row("Loan type", categoryLabel(app, categories) || "\u2014")}
+      {row("Amount", `${formatPeso(app.amount)} over ${app.term} months`)}
+      {rep && row("Payment status", rep.status)}
+      {rep && row("Balance", formatPeso(rep.balance))}
+      {canEdit && row("Contact", app.contact)}
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:14 }}>
+        {staff && store.nav && rep && (
+          <PplSoftBtn onClick={() => store.nav("accounts", { refs:[app.ref], label:`Loan account ${app.ref}` })}>Open loan account</PplSoftBtn>
+        )}
+        {staff && store.nav && (
+          <PplSoftBtn onClick={() => store.nav("applications", { openRef: app.ref })}>Open application</PplSoftBtn>
+        )}
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${app.latitude},${app.longitude}`} target="_blank" rel="noopener noreferrer"
+          style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 16px", borderRadius:R.pill, textDecoration:"none",
+                   background:pplTint(accent), color:accent, fontSize:fz(13), ...F.medium }}>
+          <Icon name="map" size={13} color={accent} /> Directions
+        </a>
+        {canEdit && <PplSoftBtn tone={G.textBody} style={{ background:pplSoftBg(), color:G.textBody }} onClick={() => onAdjust(app)}>Adjust pin</PplSoftBtn>}
+      </div>
+    </div>
+  );
+}
+
 function BorrowerMapPanel({ store = {} }) {
   const { isMobile } = useResponsive();
   const { apps = [], repayments = [], user = {}, categories = [], saveLocation, geocodeAddressFor } = store;
@@ -16040,7 +16236,11 @@ function BorrowerMapPanel({ store = {} }) {
   const [geoBusy, setGeoBusy]     = useState(false);
   const [geoMsg, setGeoMsg]       = useState("");
   const [pendingPin, setPendingPin] = useState(null);  // {lat,lng} staff-dropped or geocoded, awaiting Save
-  const [selectedId, setSelectedId] = useState(null);  // borrower pin currently showing its popover
+  const [selectedId, setSelectedId] = useState(null);  // borrower pin currently showing its details
+  const [clusterIds, setClusterIds] = useState(null);   // ids of the borrowers in a cluster that cannot be pulled apart by zooming
+  // Dark map: follows the app's theme until the officer chooses one.
+  const [darkMap, setDarkMap] = useState(null);
+  const mapDark = darkMap === null ? !!THEME.dark : darkMap;
   const [view, setView] = useState({ center: { lat: SAN_PEDRO_CENTER[0], lng: SAN_PEDRO_CENTER[1] }, zoom: MAP_DEFAULT_ZOOM });
   const mapWrapRef = useRef(null);
   const [mapWidth, setMapWidth] = useState(320);
@@ -16112,8 +16312,8 @@ function BorrowerMapPanel({ store = {} }) {
   // Zoom is now solved from the pixel dimensions: at zoom z the world is
   // 256·2^z pixels wide, so the largest z whose projected span still fits the
   // container (less a margin) is the tightest frame that shows everything.
-  const fitToVisible = (w = mapWidth, h = mapHeight, pts = visible) => {
-    if (!pts.length || !w || !h) return;
+  const frameOf = (pts, w = mapWidth, h = mapHeight) => {
+    if (!pts.length || !w || !h) return null;
     const lats = pts.map(a=>a.latitude), lngs = pts.map(a=>a.longitude);
     const minLat = Math.min(...lats), maxLat = Math.max(...lats);
     const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
@@ -16147,22 +16347,73 @@ function BorrowerMapPanel({ store = {} }) {
     let zoom = Math.ceil(exact);
     if (!fitsAt(zoom)) zoom = Math.floor(exact);
     zoom = Math.max(10, Math.min(17, zoom));
-    setView({ center, zoom });
+    return { center, zoom };
+  };
+  const fitToVisible = (w = mapWidth, h = mapHeight, pts = visible) => {
+    const f = frameOf(pts, w, h);
+    if (f) setView(f);
   };
   useEffect(() => { fitToVisible(); }, [fStatus, fBarangay, fCat, q, mapWidth, mapHeight]);
   const repByRef = Object.fromEntries(repayments.map(r=>[r.ref, r]));
   const selectedApp = visible.find(a=>a.id===selectedId);
+  const clusterApps = clusterIds ? visible.filter(a => clusterIds.includes(a.id)) : null;
+  // On a wide screen the details panel covers the right of the map, so a pin
+  // is brought into the part that stays visible.
+  const sidePanel = !isMobile && mode === "map";
+  const panelOpen = mode === "map" && (!!selectedApp || !!clusterApps);
+  const centerFor = (lat, lng, zoom) => {
+    if (!sidePanel) return { lat, lng };
+    const c = lonLatToPixel(lng, lat, zoom);
+    const m = pixelToLonLat(c.x + MAP_PANEL_W / 2, c.y, zoom);
+    return { lat, lng: m.lon };
+  };
+  const selectApp = (a) => {
+    setSelectedId(a.id);
+    if (!sidePanel) return;
+    // Pan only if the pin would sit under the panel or off the edge.
+    const c = lonLatToPixel(view.center.lng, view.center.lat, view.zoom);
+    const p = lonLatToPixel(a.longitude, a.latitude, view.zoom);
+    const sx = p.x - (c.x - mapWidth / 2), sy = p.y - (c.y - mapHeight / 2);
+    const room = mapWidth - MAP_PANEL_W;
+    if (sx < 30 || sx > room - 30 || sy < 50 || sy > mapHeight - 30)
+      setView(v => ({ center: centerFor(a.latitude, a.longitude, v.zoom), zoom: v.zoom }));
+  };
+  // A cluster opens up by zooming to the borrowers in it. Two borrowers on the
+  // same spot never separate however far in, so those are listed in the panel.
+  const openCluster = (items) => {
+    const f = frameOf(items);
+    setSelectedId(null);
+    if (f && f.zoom > view.zoom) {
+      // At most three steps in per click, so the surroundings stay in view;
+      // the next click on a cluster that is still joined goes further.
+      const z = Math.min(f.zoom, view.zoom + 3);
+      setClusterIds(null); setView({ center: centerFor(f.center.lat, f.center.lng, z), zoom: z });
+    }
+    else setClusterIds(items.map(a => a.id));
+  };
+  const closePanel = () => { setSelectedId(null); setClusterIds(null); };
+  // On a phone the details sit under the map, out of sight: bring them into view.
+  const phoneCardRef = useRef(null);
+  useEffect(() => {
+    if (!sidePanel && panelOpen) phoneCardRef.current?.scrollIntoView?.({ block:"nearest", behavior:"smooth" });
+  }, [selectedId, clusterIds]);
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (e) => { if (e.key === "Escape") closePanel(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen]);
 
   const startPinDrop = (app) => {
     setPinDropId(app.id);
     setAddressInput(app.address || "");
     setPendingPin(typeof app.latitude==="number" ? { lat:app.latitude, lng:app.longitude } : null);
-    setGeoMsg(""); setSelectedId(null);
+    setGeoMsg(""); setSelectedId(null); setClusterIds(null);
   };
 
   const handleMapClick = (lat, lng) => {
     if (pinDropId) { setPendingPin({ lat, lng }); return; }
-    setSelectedId(null);
+    closePanel();
   };
 
   const runGeocode = async () => {
@@ -16215,6 +16466,7 @@ function BorrowerMapPanel({ store = {} }) {
                   <PplChip key={k} on={layer===k} onClick={()=>setLayer(k)}>{l.label}</PplChip>
                 ))}
               </div>
+              <PplChip on={mapDark} onClick={()=>setDarkMap(!mapDark)}>Dark map</PplChip>
               <PplChip on={heat} dot={heat ? PPL_TONE.red : undefined} onClick={()=>setHeat(h=>!h)}>Density</PplChip>
               <PplChip onClick={()=>fitToVisible()}>Fit to results</PplChip>
             </>
@@ -16260,8 +16512,8 @@ function BorrowerMapPanel({ store = {} }) {
       )}
       {(mode === "map" || mode === "route") && (
       <PplCard style={{ padding: isMobile ? 10 : 14 }}>
-      <div ref={mapWrapRef} style={{ borderRadius:12, overflow:"hidden", width:"100%", lineHeight:0 }}>
-        <TileMap center={view.center} zoom={view.zoom} width={mapWidth} height={mapHeight} layer={layer}
+      <div ref={mapWrapRef} style={{ position:"relative", borderRadius:12, overflow:"hidden", width:"100%", lineHeight:0 }}>
+        <TileMap center={view.center} zoom={view.zoom} width={mapWidth} height={mapHeight} layer={layer} dark={mapDark}
           onViewChange={(center, zoom)=>setView({ center, zoom })} onMapClick={handleMapClick}>
           {({ originX, originY, zoom }) => mode === "route" ? (
             <RouteOverlay route={route} originX={originX} originY={originY} zoom={zoom} width={mapWidth} height={mapHeight} />
@@ -16286,18 +16538,18 @@ function BorrowerMapPanel({ store = {} }) {
                   return (
                     <MapPin key={a.id} color={color} unverified={!a.locationVerified}
                       style={{ left: c.x - originX, top: c.y - originY }}
-                      onClick={(e)=>{ e.stopPropagation(); setSelectedId(a.id); }} />
+                      onClick={(e)=>{ e.stopPropagation(); setClusterIds(null); selectApp(a); }} />
                   );
                 }
                 // A cluster shows the count and zooms in when clicked, rather
                 // than hiding however many borrowers sit underneath it.
                 const overdue = c.items.filter(x => x.status === "Overdue").length;
                 return (
-                  <div key={`c${i}`} role="button" tabIndex={0}
+                  <div key={`c${i}`} role="button" tabIndex={0} data-map-ui
                     title={`${c.items.length} borrowers — click to zoom in`}
-                    onClick={(e)=>{ e.stopPropagation();
-                      setView(v => ({ center:{ lat:c.items[0].latitude, lng:c.items[0].longitude },
-                                      zoom: Math.min(17, v.zoom + 2) })); }}
+                    aria-label={`${c.items.length} borrowers here. Press to show them.`}
+                    onClick={(e)=>{ e.stopPropagation(); openCluster(c.items); }}
+                    onKeyDown={(e)=>{ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCluster(c.items); } }}
                     style={{ position:"absolute", left:c.x - originX - 17, top:c.y - originY - 17,
                              width:34, height:34, borderRadius:"50%", cursor:"pointer",
                              background: overdue ? MAP_STATUS().Overdue : MAP_STATUS().Active,
@@ -16315,6 +16567,14 @@ function BorrowerMapPanel({ store = {} }) {
             </>
           )}
         </TileMap>
+        {sidePanel && panelOpen && (
+          <aside aria-label="Borrower details" data-testid="map-selected"
+            style={{ position:"absolute", top:0, right:0, bottom:0, width:MAP_PANEL_W, maxWidth:"92%", overflowY:"auto", lineHeight:1.45,
+                     background:G.cardBg, borderLeft:`1px solid ${G.border}`, boxShadow:"-8px 0 24px rgba(0,0,0,0.14)", padding:"16px 18px" }}>
+            <MapSidePanel store={store} app={selectedApp} list={clusterApps} repByRef={repByRef} categories={categories} canEdit={canEdit} accent={accent}
+              onClose={closePanel} onPick={selectApp} onBack={clusterApps && selectedApp ? () => setSelectedId(null) : null} onAdjust={startPinDrop} />
+          </aside>
+        )}
       </div>
       {/* The legend listed three states while the map drew nine, so most markers
           had no key at all. It is generated from the colours actually on screen,
@@ -16370,8 +16630,8 @@ function BorrowerMapPanel({ store = {} }) {
                       <td style={cell}>
                         {located ? (
                           <PplSoftBtn style={{ minHeight:36 }}
-                            onClick={()=>{ setMode("map"); setSelectedId(a.id);
-                                           setView({ center:{ lat:a.latitude, lng:a.longitude }, zoom:16 }); }}>
+                            onClick={()=>{ setMode("map"); setClusterIds(null); setSelectedId(a.id);
+                                           setView({ center: centerFor(a.latitude, a.longitude, 16), zoom:16 }); }}>
                             {a.locationVerified ? "Show on map" : "Show (unverified)"}
                           </PplSoftBtn>
                         ) : canEdit ? (
@@ -16389,44 +16649,11 @@ function BorrowerMapPanel({ store = {} }) {
         </PplCard>
       )}
 
-      {/* Popover for the selected borrower pin — plain React, no DOM hacking */}
-      {selectedApp && (
-        <PplCard testId="map-selected" style={{ padding: isMobile ? "16px" : "18px 22px" }}>
-          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10 }}>
-            <div style={{ minWidth:0 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:6 }}>
-                <span style={{ fontSize:fz(17), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>{selectedApp.name}</span>
-                <BorrowerPill status={selectedApp.status} />
-                {!selectedApp.locationVerified && <BorrowerPill tone="amber" label="Unverified location" />}
-              </div>
-              <div style={{ fontSize:fz(13), color:accent, marginBottom:4, ...F.figure }}>{selectedApp.ref}</div>
-              <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:2 }}>{selectedApp.business}</div>
-              <div style={{ fontSize:fz(13), color:G.textMuted, marginBottom:8 }}>{formatAddress(selectedApp)}</div>
-              <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:2 }}>Loan status: <b style={{ color:G.textStrong }}>{selectedApp.status}</b></div>
-              {repByRef[selectedApp.ref] && <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:2 }}>Payment status: <b style={{ color:G.textStrong }}>{repByRef[selectedApp.ref].status}</b> · Balance {formatPeso(repByRef[selectedApp.ref].balance)}</div>}
-              <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:2 }}>
-                Loan type: <b style={{ color:G.textStrong }}>{categoryLabel(selectedApp, categories) || "\u2014"}</b> · {formatPeso(selectedApp.amount)} over {selectedApp.term} months
-              </div>
-              {canEdit && selectedApp.contact && (
-                <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:2 }}>
-                  Contact: <b style={{ color:G.textStrong }}>{selectedApp.contact}</b>
-                </div>
-              )}
-              <div style={{ fontSize:fz(12.5), color:G.textMuted }}>{selectedApp.address}</div>
-              {/* Field verification starts from this screen, so the route out
-                  belongs here rather than in a separate tool. */}
-              <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:12 }}>
-                <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedApp.latitude},${selectedApp.longitude}`}
-                  target="_blank" rel="noopener noreferrer"
-                  style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:36, padding:"0 16px", borderRadius:R.pill, textDecoration:"none",
-                           background:pplTint(accent), color:accent, fontSize:fz(13), ...F.medium }}>
-                  <Icon name="map" size={13} color={accent} /> Get directions in Google Maps
-                </a>
-                {canEdit && <PplSoftBtn tone={G.textBody} style={{ background:pplSoftBg(), color:G.textBody }} onClick={()=>startPinDrop(selectedApp)}>Adjust pin</PplSoftBtn>}
-              </div>
-            </div>
-            <button type="button" onClick={()=>setSelectedId(null)} aria-label="Close" style={{ flexShrink:0, width:40, height:40, borderRadius:"50%", border:"none", background:pplTint(accent), cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}><Icon name="x" size={16} color={G.textBody} /></button>
-          </div>
+      {/* Phone: the same details sit under the map, where there is room. */}
+      {!sidePanel && panelOpen && (
+        <PplCard testId="map-selected" cardRef={phoneCardRef} style={{ padding:"16px" }}>
+          <MapSidePanel store={store} app={selectedApp} list={clusterApps} repByRef={repByRef} categories={categories} canEdit={canEdit} accent={accent}
+            onClose={closePanel} onPick={selectApp} onBack={clusterApps && selectedApp ? () => setSelectedId(null) : null} onAdjust={startPinDrop} />
         </PplCard>
       )}
 
@@ -18783,7 +19010,7 @@ function CouncilorDashboard({ store = {} }) {
   const lineColor = THEME.dark ? DSH_INK[DSH_TONE.purple].d : DSH_TONE.purple;
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
-      <DshHeading isMobile={isMobile} title="Personal Fund Dashboard" sub={`${store.user?.name || "City Councilor"} · City Councilor · DAGDAG PUHUNAN`} />
+      <PageHero title="Personal Fund Dashboard" subtitle={`${store.user?.name || "City Councilor"} · City Councilor · DAGDAG PUHUNAN`} />
 
       <div role="note" style={{ display:"flex", alignItems:"flex-start", gap: isMobile ? 12 : 16, padding: isMobile ? "14px" : "16px 20px", borderRadius:16, marginBottom:gap,
                                 background:dshTint(DSH_TONE.blue, "12", "1A") }}>
@@ -18796,14 +19023,14 @@ function CouncilorDashboard({ store = {} }) {
         </div>
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(6, minmax(0, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(auto-fit, minmax(180px, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
         {[
           { icon:"money", label:"Total Personal Capital",  value:`${formatPeso(totalContrib)}`, tone:DSH_TONE.purple },
           { icon:"clock", label:"Currently on Loan",       value:`${formatPeso(outstanding)}`,  tone:DSH_TONE.amber },
           { icon:"check", label:"Repaid to Fund",          value:`${formatPeso(totalRepaid)}`,  tone:DSH_TONE.green },
           { icon:"trend", label:"Share of contributions repaid", value:`${repayRate}%`,         tone:DSH_TONE.blue },
           { icon:"store", label:"MSMEs Funded",            value:contributions.length,          tone:DSH_TONE.purple },
-        ].map((k, i) => <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} style={dshFiveSpan(i, isMobile)} />)}
+        ].map((k, i) => <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} stack={!isMobile} style={isMobile ? dshFiveSpan(i, isMobile) : undefined} />)}
       </div>
 
       <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap, alignItems:"start" }}>
