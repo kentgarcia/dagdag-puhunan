@@ -12,10 +12,10 @@
  * What it is and is not: it makes automated guessing cost time on every try and
  * stops the lazy script. It does not replace the sign-in limits or the PIN.
  *
- * A challenge can be used once. The record of used challenges is kept in this
- * server's memory, so on a host that runs several copies of the API a challenge
- * could be replayed once per copy within its two minutes. Moving that record into
- * the database belongs with the shared rate-limit store (docs/SPEC.md T4.3).
+ * A challenge can be used once. Used challenges are recorded in this server's memory
+ * and also in the shared rate-limit table (migration 023), so a host that runs several
+ * copies of the API refuses a replay on any copy. Without the table, only the memory
+ * record applies, and a challenge could be replayed once per copy within its two minutes.
  */
 let lib = null, pbkdf2 = null;
 // Loaded on first use; the plain require() strings let the Vercel bundler find the package.
@@ -47,6 +47,7 @@ function secret() {
 const configured = () => !disabled() && !!secret();
 
 let used = null;
+let sharedUsed = null;   // the database-backed record, shared by all server copies
 function usedStore() {
   if (!used) { const { lib: l } = load(); used = new l.CappedMap({ maxSize: 20000 }); }
   return used;
@@ -86,6 +87,14 @@ async function verify(token) {
   if (!result.verified) return { ok: false, reason: "invalid" };
   // Single use. The signature is unique to the challenge.
   if (!usedStore().setIfAbsent(ch.signature, Date.now())) return { ok: false, reason: "replayed" };
+  // The same check across every server copy: the first use of this signature counts 1, a replay
+  // on another copy counts 2 or more. (If the shared store is down, this copy's memory still holds.)
+  if (process.env.SUPABASE_URL) {
+    const { SharedStore } = require("./limiterStore");
+    sharedUsed = sharedUsed || (() => { const st = new SharedStore("captcha-used"); st.init({ windowMs: (TTL_SECONDS + 60) * 1000 }); return st; })();
+    const { totalHits } = await sharedUsed.increment(ch.signature);
+    if (totalHits > 1) return { ok: false, reason: "replayed" };
+  }
   return { ok: true };
 }
 

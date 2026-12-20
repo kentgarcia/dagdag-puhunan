@@ -1,8 +1,10 @@
 // TOUR1 · every role's "Tour of all my pages" walked in a real browser (demo mode).
 const { chromium } = require("/opt/npm-tools/node_modules/playwright");
 const OUT = "/home/claude/shots/tour1";
-const ROLES = [["lgu_admin","maria.santos.demo@example.com","Admin@2026"],["coop_officer","jose.reyes.demo@example.com","Coop@2026"],
-  ["city_councilor","hon.ligaya.demo@example.com","Council@2026"],["super_admin","ramon.castillo.demo@example.com","Super@2026"],["msme_borrower","imelda.v.demo@example.com","Msme@2026"]];
+// Passwords come from the environment (DEMO_PW_LGU_ADMIN, DEMO_PW_COOP_OFFICER, ...): they are
+// not kept in the repository. Read them from the demo accounts list on the demo sign-in page.
+const ROLES = [["lgu_admin","maria.santos.demo@example.com",process.env.DEMO_PW_LGU_ADMIN],["coop_officer","jose.reyes.demo@example.com",process.env.DEMO_PW_COOP_OFFICER],
+  ["city_councilor","hon.ligaya.demo@example.com",process.env.DEMO_PW_CITY_COUNCILOR],["super_admin","ramon.castillo.demo@example.com",process.env.DEMO_PW_SUPER_ADMIN],["msme_borrower","imelda.v.demo@example.com",process.env.DEMO_PW_MSME_BORROWER]];
 let pass = 0, fail = 0; const ok = (l, c, extra = "") => { c ? pass++ : fail++; console.log(`${c ? "ok  " : "FAIL"}  ${l}${extra ? "  — " + extra : ""}`); };
 async function signIn(p, email, pw) {
   await p.locator('input[type="email"]').fill(email); await p.locator('input[type="password"]').fill(pw);

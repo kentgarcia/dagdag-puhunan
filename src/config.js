@@ -4,9 +4,9 @@
 // VITE_API_BASE      "/api" → live mode: the app talks to the API on this domain,
 //                    and the data is on Supabase. Leave it empty → demo mode: the
 //                    data stays in the browser and a "Demo mode" banner is shown.
-// VITE_SHOW_DEMO_ACCOUNTS "1" lists the demo accounts on the sign-in page in live mode.
-//                    Off by default: the live accounts are seeded with those same
-//                    passwords, so never turn it on for a public address.
+// VITE_SHOW_DEMO_ACCOUNTS "1" lists the demo accounts on the sign-in page. In a live build
+//                    (VITE_API_BASE set) the demo passwords are not in the page at all, so this
+//                    only matters for demo builds.
 // VITE_UPLOAD_MAX_MB "4" on Vercel: Vercel Functions accept request bodies up to
 //                    4.5 MB, so files are capped at 4 MB (same as UPLOAD_MAX_MB).
 const apiBase = String(import.meta.env.VITE_API_BASE || "").trim();

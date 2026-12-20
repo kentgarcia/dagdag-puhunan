@@ -2,8 +2,10 @@
 // Coop Officer and City Councilor (demo mode, real browser).
 const { chromium } = require("/opt/npm-tools/node_modules/playwright");
 const OUT = "/home/claude/shots/notif1";
-const ROLES = [["lgu_admin","maria.santos.demo@example.com","Admin@2026"],["coop_officer","jose.reyes.demo@example.com","Coop@2026"],
-  ["city_councilor","hon.ligaya.demo@example.com","Council@2026"]];
+// Passwords come from the environment (DEMO_PW_LGU_ADMIN, DEMO_PW_COOP_OFFICER, ...): they are
+// not kept in the repository. Read them from the demo accounts list on the demo sign-in page.
+const ROLES = [["lgu_admin","maria.santos.demo@example.com",process.env.DEMO_PW_LGU_ADMIN],["coop_officer","jose.reyes.demo@example.com",process.env.DEMO_PW_COOP_OFFICER],
+  ["city_councilor","hon.ligaya.demo@example.com",process.env.DEMO_PW_CITY_COUNCILOR]];
 let pass = 0, fail = 0; const ok = (l, c, extra = "") => { c ? pass++ : fail++; console.log(`${c ? "ok  " : "FAIL"}  ${l}${extra ? "  — " + extra : ""}`); };
 const NOW = new Date().toISOString();
 const SEED = [

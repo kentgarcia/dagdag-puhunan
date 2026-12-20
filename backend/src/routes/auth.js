@@ -9,7 +9,7 @@
  * the API.
  */
 const express = require("express");
-const rateLimit = require("express-rate-limit");
+const { limiter } = require("../lib/limiterStore");
 const crypto = require("crypto");
 const { forUser, admin, unwrap, actorStore } = require("../lib/db");
 const { validate, schemas } = require("../middleware/validate");
@@ -27,11 +27,12 @@ const router = express.Router();
 // Brute force is a volume problem, so the answer is a volume limit. Keyed on IP
 // and identifier together: limiting by IP alone lets one attacker work through
 // many accounts, and by account alone lets a botnet lock a user out.
-const signInLimiter = rateLimit({
+//
+// The counters are kept in the database (lib/limiterStore.js), so they are the same on every
+// server instance and survive a restart. Each limiter has its own bucket name.
+const signInLimiter = limiter("signin", {
   windowMs: 15 * 60 * 1000,
   max: Number(process.env.MAX_LOGIN_ATTEMPTS || 5),
-  standardHeaders: true,
-  legacyHeaders: false,
   // P-A: a staff sign-in is two requests (password, then PIN), so only refused
   // attempts are counted; five wrong passwords or PINs still lock for 15 minutes.
   skipSuccessfulRequests: true,
@@ -39,7 +40,20 @@ const signInLimiter = rateLimit({
   message: { error: "Too many sign-in attempts. Please wait 15 minutes." },
 });
 
-const resetLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, standardHeaders: true });
+// Asking for a reset code and using one are separate buckets: an office behind one shared
+// address should not lose its resets because someone else asked for a code. Each is limited
+// per address+account, and per address overall.
+const idOf = (req) => String(req.body?.identifier || "").trim().toLowerCase();
+const forgotLimiter = limiter("forgot", { windowMs: 60 * 60 * 1000, max: 5,
+  keyGenerator: (req) => `${req.ip}:${idOf(req)}`, message: { error: "Too many reset requests for this account. Please wait an hour." } });
+const forgotIpLimiter = limiter("forgot-ip", { windowMs: 60 * 60 * 1000, max: 30,
+  keyGenerator: (req) => req.ip, message: { error: "Too many reset requests from this network. Please wait an hour." } });
+const resetLimiter = limiter("reset", { windowMs: 60 * 60 * 1000, max: 10,
+  keyGenerator: (req) => `${req.ip}:${idOf(req)}`, message: { error: "Too many attempts. Please wait an hour." } });
+const resetIpLimiter = limiter("reset-ip", { windowMs: 60 * 60 * 1000, max: 60,
+  keyGenerator: (req) => req.ip, message: { error: "Too many attempts from this network. Please wait an hour." } });
+// A reset code is six digits, so it also has its own count of wrong tries (below).
+const RESET_CODE_TRIES = Number(process.env.RESET_CODE_TRIES || 5);
 
 /** POST /api/auth/sign-in */
 router.post("/sign-in", requireCaptcha, signInLimiter, asyncRoute(async (req, res) => {
@@ -236,7 +250,7 @@ router.post("/register", requireCaptcha, validate(schemas.registration), asyncRo
 }));
 
 /** POST /api/auth/forgot — always answers the same, whether or not the account exists. */
-router.post("/forgot", requireCaptcha, resetLimiter, asyncRoute(async (req, res) => {
+router.post("/forgot", requireCaptcha, forgotIpLimiter, forgotLimiter, asyncRoute(async (req, res) => {
   const identifier = String(req.body?.identifier || "").trim().toLowerCase();
   const minutes = Number(process.env.RESET_TOKEN_TTL_MINUTES || 15);
   const db = admin();
@@ -269,7 +283,7 @@ router.post("/forgot", requireCaptcha, resetLimiter, asyncRoute(async (req, res)
 }));
 
 /** POST /api/auth/reset */
-router.post("/reset", resetLimiter, asyncRoute(async (req, res) => {
+router.post("/reset", resetIpLimiter, resetLimiter, asyncRoute(async (req, res) => {
   const { identifier, token, new_password } = req.body || {};
   if (!identifier || !token || !new_password) return res.status(422).json({ error: "Missing details." });
   if (String(new_password).length < 10) return res.status(422).json({ error: "Password must be at least 10 characters." });
@@ -282,6 +296,18 @@ router.post("/reset", resetLimiter, asyncRoute(async (req, res) => {
   // R1: answered with the same words as a bad code, so the endpoint does not
   // disclose which identifiers belong to borrowers.
   if (await settings.borrowerBlocked(user)) return res.status(400).json({ error: "That reset code is not valid for this account." });
+
+  // Every try at this account's open code is counted first, in one atomic statement, so a
+  // flood of parallel guesses cannot all see "0 tries so far". After RESET_CODE_TRIES the
+  // code is dead and a new one must be requested; even the right code is then refused.
+  const tried = await db.rpc("reset_token_try", { p_user_id: user.id });
+  if (!tried.error && tried.data !== null && Number(tried.data) > RESET_CODE_TRIES) {
+    await db.from("password_reset_tokens").delete().eq("user_id", user.id).is("used_at", null);
+    req.user = user;
+    await audit.failed(req, { module: "Authentication", action: "Password reset code locked (too many wrong tries)", record: user.username });
+    return res.status(400).json({ error: "Too many wrong codes. Ask for a new reset code." });
+  }
+  if (tried.error) console.warn(`[reset] attempt counter unavailable (is migration 023 applied?): ${tried.error.message}`);
 
   const token_hash = require("crypto").createHash("sha256").update(String(token)).digest("hex");
   const { data: row } = await db.from("password_reset_tokens")
@@ -304,7 +330,7 @@ router.post("/reset", resetLimiter, asyncRoute(async (req, res) => {
 
 // The same five rules the screens show (PASSWORD_RULES in the frontend).
 const STRONG = [/.{10,}/, /[A-Z]/, /[a-z]/, /\d/, /[^A-Za-z0-9]/];
-const changeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+const changeLimiter = limiter("change", { windowMs: 15 * 60 * 1000, max: 5,
   keyGenerator: (req) => `${req.ip}:change`, message: { error: "Too many attempts. Please wait 15 minutes." } });
 
 /**
@@ -318,7 +344,7 @@ const changeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, standardHead
  * The session is still valid while the screen is locked; this only confirms the
  * person at the keyboard. Wrong PINs count toward the same 15-minute lock.
  */
-const pinCheckLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+const pinCheckLimiter = limiter("pin-check", { windowMs: 15 * 60 * 1000, max: 10,
   skipSuccessfulRequests: true, keyGenerator: (req) => `pin:${req.ip}:${req.headers.authorization || ""}`,
   message: { error: "Too many attempts. Please wait 15 minutes." } });
 router.post("/pin/check", pinCheckLimiter, authenticate, asyncRoute(async (req, res) => {
@@ -370,10 +396,10 @@ router.post("/pin/change", pinCheckLimiter, authenticate, asyncRoute(async (req,
 // afterwards they sign in again with the password and the new PIN.
 const PIN_CODE_MINUTES = 5, PIN_CODE_RESEND_S = 60, PIN_CODE_TRIES = 5;
 const pinCodeHash = (code) => crypto.createHash("sha256").update(String(code)).digest("hex");
-const pinRecoverLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
+const pinRecoverLimiter = limiter("pin-recover", { windowMs: 15 * 60 * 1000, max: 20,
   keyGenerator: (req) => `pinrec:${req.ip}:${String(req.body?.identifier || "").toLowerCase()}`,
   message: { error: "Too many attempts. Please wait 15 minutes." } });
-const pinRecoverIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
+const pinRecoverIpLimiter = limiter("pin-recover-ip", { windowMs: 60 * 60 * 1000, max: 60,
   keyGenerator: (req) => `pinrec-ip:${req.ip}`, message: { error: "Too many attempts from this network. Please wait an hour." } });
 const NO_MAIL = "Email is not set up on this server, so no code can be sent. Ask an administrator to reset your PIN in User Management.";
 const GENERIC_SENT = "If the details are right, a 6-digit code has been sent to the email address on the account. It expires in 5 minutes.";

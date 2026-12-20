@@ -15,10 +15,18 @@
  *
  *   node scripts/seed.js            seed
  *   node scripts/seed.js --reset    delete seeded rows first
+ *
+ * Passwords. On the development project (DP_ENV=dev, set only in .env.development) the
+ * demonstration set is used, and only when SEED_DEMO_PASSWORDS=1 is also given. Everywhere
+ * else every account gets its own random password, printed once at the end, and the script
+ * refuses to run at all unless SEED_ALLOW=1 is set and the project reference is typed back
+ * (or given as --confirm-ref=<ref>). A seed run against the live project can therefore never
+ * leave accounts with passwords that are published in the repository or the page source.
  */
 require("dotenv").config();
 
 const fs = require("fs");
+const crypto = require("crypto");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 // ADDR1: the sample file keeps each address as one line; the database builds it from its parts.
@@ -35,9 +43,8 @@ if (RESET && process.env.DP_ENV !== "dev") {
   process.exit(1);
 }
 
-// Demonstration passwords. Deliberately obvious, deliberately not reused
-// anywhere, and the account is flagged must_change_password so a real
-// deployment cannot quietly inherit them.
+// Demonstration passwords, for the development project only (see the note at the top).
+// They are never used against any other project, and they are not shipped in live builds.
 const DEMO_PASSWORDS = {
   lgu_admin: "Admin@2026",
   coop_officer: "Coop@2026",
@@ -45,6 +52,41 @@ const DEMO_PASSWORDS = {
   msme_borrower: "Msme@2026",
   super_admin: "Super@2026",   // REV-P14
 };
+const IS_DEV = process.env.DP_ENV === "dev";
+const USE_DEMO_PASSWORDS = IS_DEV && process.env.SEED_DEMO_PASSWORDS === "1";
+// One random password per account: 12 random bytes (16 characters) plus a fixed tail so it
+// always meets the password rules (upper, lower, digit, symbol).
+const randomPassword = () => crypto.randomBytes(12).toString("base64url") + "Aa1!";
+const issued = [];   // { role, username, email, password } printed once at the end
+
+const projectRef = (url) => { try { return new URL(url).hostname.split(".")[0]; } catch { return ""; } };
+
+// Stops a seed run against any project that has not said it is for development.
+async function confirmTarget() {
+  if (IS_DEV) return;
+  const ref = projectRef(process.env.SUPABASE_URL);
+  if (process.env.SEED_ALLOW !== "1") {
+    console.error("Refusing to seed: this is not marked as the development project (DP_ENV=dev).");
+    console.error("To seed another project on purpose, set SEED_ALLOW=1 and run again.");
+    console.error("Every account then gets a random password, printed once.");
+    process.exit(1);
+  }
+  const arg = process.argv.find((a) => a.startsWith("--confirm-ref="));
+  let typed = arg ? arg.slice("--confirm-ref=".length) : "";
+  if (!typed) {
+    if (!process.stdin.isTTY) {
+      console.error(`Refusing to seed ${ref || "this project"} without confirmation.`);
+      console.error(`Run it in a terminal, or pass --confirm-ref=${ref || "<project ref>"}.`);
+      process.exit(1);
+    }
+    const rl = require("readline").createInterface({ input: process.stdin, output: process.stdout });
+    typed = await new Promise((res) => rl.question(`This will write sample data to the project "${ref}". Type the project reference to continue: `, (a) => { rl.close(); res(a.trim()); }));
+  }
+  if (!ref || typed !== ref) {
+    console.error("The reference does not match. Nothing was changed.");
+    process.exit(1);
+  }
+}
 
 function client() {
   const { SUPABASE_URL, SUPABASE_SERVICE_KEY } = process.env;
@@ -69,6 +111,7 @@ async function main() {
     process.exit(1);
   }
   const db = client();
+  await confirmTarget();
   const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
   console.log(`\nSeeding from ${path.basename(DATA)} (${data.locale || "en-PH"})\n`);
 
@@ -119,7 +162,7 @@ async function main() {
   {
     let created = 0;
     for (const u of data.users || []) {
-      const password = DEMO_PASSWORDS[u.role] || "Dagdag@2026";
+      const password = USE_DEMO_PASSWORDS ? (DEMO_PASSWORDS[u.role] || "Dagdag@2026") : randomPassword();
       let authUid = null;
 
       const { data: made, error: authErr } = await db.auth.admin.createUser({
@@ -127,6 +170,7 @@ async function main() {
         user_metadata: { full_name: u.name, role: u.role },
       });
       if (authErr && !/already been registered/i.test(authErr.message)) fail(authErr);
+      if (made?.user && !USE_DEMO_PASSWORDS) issued.push({ role: u.role, username: u.username, email: u.email, password });
 
       if (made?.user) authUid = made.user.id;
       else {
@@ -357,10 +401,18 @@ async function main() {
   const { data: unlinked } = await db.from("users").select("username").is("auth_uid", null);
   console.log(`  every account signs in  ${(unlinked || []).length === 0 ? "yes" : `NO — ${unlinked.length} without a credential`}`);
 
-  console.log("\nDemo sign-ins\n");
-  for (const [role, pw] of Object.entries(DEMO_PASSWORDS)) {
-    const u = (data.users || []).find((x) => x.role === role);
-    if (u) console.log(`  ${role.padEnd(16)} ${u.username.padEnd(20)} ${pw}`);
+  if (USE_DEMO_PASSWORDS) {
+    console.log("\nDemo sign-ins (development project)\n");
+    for (const [role, pw] of Object.entries(DEMO_PASSWORDS)) {
+      const u = (data.users || []).find((x) => x.role === role);
+      if (u) console.log(`  ${role.padEnd(16)} ${u.username.padEnd(20)} ${pw}`);
+    }
+  } else if (issued.length) {
+    console.log("\nNew account passwords. They are shown once and are not stored anywhere.\n");
+    for (const a of issued) console.log(`  ${a.role.padEnd(16)} ${a.username.padEnd(22)} ${a.password}`);
+    console.log("\nHand each one over privately. Each account must change it at first sign-in.");
+  } else {
+    console.log("\nNo new accounts were created, so no passwords were set.");
   }
   console.log("\nSeeding complete.\n");
 }

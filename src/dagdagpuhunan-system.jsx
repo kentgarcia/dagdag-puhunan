@@ -4289,7 +4289,8 @@ function migrateUsers(stored, seed) {
 //
 // Maps to the `users` table: id · full_name · username · role · status · email
 // · password_hash · password_salt · must_change_password · created_by · created_at
-const INIT_USERS = [
+// Empty in a live build (see vite.config.js): these sample accounts carry password digests.
+const INIT_USERS = __LIVE_BUILD__ ? [] : [
   {"id":90,"name":"Ramon T. Castillo","username":"ramonc","role":"super_admin","office":"City Hall - System Administration","status":"Active","email":"ramon.castillo.demo@example.com","referenceNumber":null,"createdAt":"2026-01-05","passwordHash":"87e9a44dbc3fd65acf21c4dd204788ae42cfe0344fb9098b12eaef93a23aa5e7","passwordSalt":"6bad531b68a84533ecf3aa41bcd2e68d","mustChangePassword":true},
   {"id":1,"name":"Maria Santos","username":"mariasantos","role":"lgu_admin","office":"City Social Welfare and Development Office","status":"Active","email":"maria.santos.demo@example.com","referenceNumber":"SP-2026-000001","createdAt":"2026-01-08","passwordHash":"98f02c18a1239f9b4f5dc898426a8562b8cc7a4b34143d6d40477f11af7a1def","passwordSalt":"15049289fdbf5959411a9877652fb998","mustChangePassword":false},
   {"id":2,"name":"Corazon L. Macaraeg","username":"corazonl","role":"lgu_admin","office":"City Cooperative Development Office","status":"Active","email":"corazon.l.demo@example.com","referenceNumber":"SP-2026-000002","createdAt":"2026-01-06","passwordHash":"4ed4134a06f3ceeb722df73edf008e09504a60a5e142e207e416401469a22a43","passwordSalt":"08a4bc2bf173abe1c7472e0d3f6ecee4","mustChangePassword":false},
@@ -8710,7 +8711,8 @@ const passwordIsStrong = v => passwordStrength(v) === PASSWORD_RULES.length;
 // Pre-fills the login form during demos. Deliberately separate from the account
 // store: credentials there are digests only, and nothing in the authentication
 // path reads this map.
-const DEMO_FILL = {
+// Empty in a live build (see vite.config.js): the passwords below never reach a live bundle.
+const DEMO_FILL = __LIVE_BUILD__ ? {} : {
   "maria.santos.demo@example.com": "Admin@2026",
   "jose.reyes.demo@example.com": "Coop@2026",
   "imelda.v.demo@example.com": "Msme@2026",
