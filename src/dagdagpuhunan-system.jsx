@@ -9068,10 +9068,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
   const leaveRecovery = () => { setRecover(null); setRecCode(""); setRecPin1(""); setRecPin2(""); setRecErr(""); setRecNote(""); };
   const sendRecoveryCode = async () => {
     if (recBusy) return;
+    if (!humanCheck.ready("/auth/pin/forgot")) { setRecErr(HUMAN_MESSAGE); return; }
     setRecErr(""); setRecBusy(true);
     try {
       const r = await api.call("POST", "/auth/pin/forgot", { identifier: email.trim(), password }, { auth:false });
-    if (!humanCheck.ready("/auth/pin/forgot")) { setRecErr(HUMAN_MESSAGE); return; }
       if (r.ok) { setRecNote(r.data?.message || "A code has been sent."); setResendAt(Date.now() + (r.data?.resend_in || 60) * 1000); setNowTick(Date.now()); setRecCode(""); setRecover("code"); return; }
       if (r.status === 429 && r.data?.retry_in) { setResendAt(Date.now() + r.data.retry_in * 1000); setNowTick(Date.now()); setRecover("code"); }
       setRecErr(r.error || "No code could be sent. Please try again.");
@@ -9184,10 +9184,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
     // IMP-04 · H5, H9: say how long to wait, not just "try again".
     const wait = signinGuard.waitFor(email);
     if (wait) { setError(`Too many unsuccessful attempts for this account. Try again in ${waitWords(wait)}, or use “Forgot password?”.`); return; }
+    if (live && !humanCheck.ready("/auth/sign-in", email)) { setError(HUMAN_MESSAGE); return; }
     setLoading(true);
     try {
       // IMP-03: with a server configured, the API checks the password (Supabase
-    if (live && !humanCheck.ready("/auth/sign-in", email)) { setError(HUMAN_MESSAGE); return; }
       // Auth), the account's status and the borrower switch, and limits attempts.
       // The one-time code step stays in the demo only (decided 16 Nov 2026).
       if (live) {
@@ -9304,10 +9304,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
 
   const sendReset = async () => {
     if (!reset.identifier.trim()) { setReset(r=>({...r, err:"Enter your username or email."})); return; }
+    if (USE_BACKEND && !humanCheck.ready("/auth/forgot")) { setReset(r=>({...r, err:HUMAN_MESSAGE})); return; }
     if (typeof onResetPassword?.request !== "function") {
       setReset(r=>({ ...r, err:"Password reset is unavailable in this build. Please contact the LGU office." }));
       return;
-    if (USE_BACKEND && !humanCheck.ready("/auth/forgot")) { setReset(r=>({...r, err:HUMAN_MESSAGE})); return; }
     }
     const res = await onResetPassword.request(reset.identifier);
     if (res?.blocked) { setReset(r=>({ ...r, err: res.blocked })); return; }   // R1
@@ -9335,10 +9335,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
   };
   const submitRegister = async () => {
     if (reg.pw !== reg.pw2) { setReg(r=>({...r, err:"The two passwords do not match."})); return; }
+    if (USE_BACKEND && !humanCheck.ready("/auth/register")) { setReg(r=>({...r, err:HUMAN_MESSAGE})); return; }
     setReg(r=>({...r, busy:true}));
     if (typeof onRegister !== "function") {
       setReg(r=>({...r, busy:false, err:"Registration is unavailable in this build."})); return;
-    if (USE_BACKEND && !humanCheck.ready("/auth/register")) { setReg(r=>({...r, err:HUMAN_MESSAGE})); return; }
     }
     const res = await onRegister({ code:reg.code, fullName:reg.fullName, username:reg.username, password:reg.pw });
     setReg(r=>({...r, busy:false}));
@@ -9392,10 +9392,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
           </span>
         </div>
 
+        {live && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
         {error && <Notice tone="bad">{error}</Notice>}
 
         <Btn id="lg-login-btn" icon="login" busy={loading} disabled={loading} onClick={handleEmailLogin} data-testid="login-submit">
-        {live && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
           {loading ? "Logging in…" : "Log In"}
         </Btn>
 
@@ -9465,10 +9465,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
             <Field id="lg-reset-id" label="Username or email" icon="user" type="text" autoFocus autoComplete="username"
               autoCapitalize="none" spellCheck={false} placeholder="Enter your username or email"
               value={reset.identifier} onChange={e=>setReset(r=>({...r, identifier:e.target.value, err:""}))} />
+            {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
             {reset.err && <Notice tone="bad">{reset.err}</Notice>}
             <Btn id="send-reset" onClick={sendReset}>Send reset code</Btn>
           </div>
-            {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
         ) : (
           <div onKeyDown={enterRuns(confirmReset)}>
             <Notice tone="ok">{reset.msg}</Notice>
@@ -9514,10 +9514,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
         <PasswordRules value={reg.pw} rules={PASSWORD_RULES} />
         <PasswordField id="lg-reg-pw2" label="Confirm password" placeholder="Type the password again" autoComplete="new-password"
           value={reg.pw2} onChange={e=>setReg(r=>({...r, pw2:e.target.value, err:""}))} />
+        {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
         {reg.err && <Notice tone="bad">{reg.err}</Notice>}
         <Btn busy={reg.busy} disabled={reg.busy} onClick={submitRegister}>{reg.busy ? "Creating account…" : "Create account"}</Btn>
         <Btn variant="text" className="lg-gap" onClick={toCredentials}><LgIcon name="arrowLeft" size={18} />Back to log in</Btn>
-        {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
       </div>
     </>
   );
@@ -9545,10 +9545,10 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
         {live && recover === "start" && (
           <div onKeyDown={enterRuns(sendRecoveryCode)}>
             <p className="lg-sub" style={{ marginTop:0, marginBottom:18 }}>Step 1 of 3. We will email a 6-digit code to the address on your account. It works once and expires in 5 minutes.</p>
+            <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />
             <Btn data-testid="rec-send" busy={recBusy} disabled={recBusy} onClick={sendRecoveryCode}>{recBusy ? "Sending…" : "Email me a code"}</Btn>
           </div>
         )}
-            <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />
         {live && recover === "code" && (
           <div onKeyDown={enterRuns(() => { if (/^\d{6}$/.test(recCode)) { setRecErr(""); setRecover("newpin"); } else setRecErr("Enter the 6-digit code from the email."); })}>
             <p className="lg-sub" style={{ marginTop:0, marginBottom:18 }}>Step 2 of 3. {recNote || "Enter the 6-digit code from the email."}</p>
@@ -15756,80 +15756,25 @@ const MAP_LAYERS = {
 };
 
 // ─── OFFLINE BASEMAP ─────────────────────────────────────────────────────────
-// When every tile provider is unreachable the map used to fall back to a plain
-// square grid, which carries no information at all — an officer could see pins
-// floating in a void and nothing to orient them.
-//
-// This draws San Pedro instead: the city outline, the Laguna de Bay shoreline,
-// the arterial roads, and all 27 barangays labelled at their centroids. It is
-// schematic and says so — the geometry is approximate, not surveyed — but it is
-// georeferenced, so a pin sits in the right barangay relative to the labels and
-// the map remains usable for field work with no network at all.
-const SP_CITY_OUTLINE = [
-  [14.3820,121.0300],[14.3760,121.0640],[14.3600,121.0720],[14.3430,121.0700],
-  [14.3300,121.0600],[14.3260,121.0430],[14.3380,121.0300],[14.3560,121.0250],
-  [14.3720,121.0250],[14.3820,121.0300],
-];
-// The lake edge runs along the eastern side of the city.
-const SP_LAKESHORE = [
-  [14.3790,121.0660],[14.3660,121.0730],[14.3520,121.0760],[14.3390,121.0730],[14.3300,121.0650],
-];
-const SP_ROADS = [
-  { name:"Maharlika Highway", major:true,
-    path:[[14.3800,121.0420],[14.3660,121.0450],[14.3530,121.0470],[14.3400,121.0500],[14.3290,121.0520]] },
-  { name:"Manila South Road", major:true,
-    path:[[14.3780,121.0330],[14.3620,121.0380],[14.3470,121.0430],[14.3330,121.0470]] },
-  { name:"Pacita Ave.", major:false,
-    path:[[14.3730,121.0520],[14.3700,121.0560],[14.3660,121.0600]] },
-  { name:"A. Mabini St.", major:false,
-    path:[[14.3590,121.0450],[14.3560,121.0530],[14.3520,121.0610]] },
-  { name:"Landayan Rd.", major:false,
-    path:[[14.3660,121.0450],[14.3680,121.0390],[14.3690,121.0330]] },
-  { name:"Cuyab Rd.", major:false,
-    path:[[14.3400,121.0500],[14.3380,121.0560],[14.3370,121.0620]] },
-];
-
+// Shown only when most map pictures fail to load. It draws nothing the system
+// does not know: the 27 barangay centres from BARANGAY_COORDS and their names,
+// so pins still have something to be read against. It is not a street map.
 function OfflineBasemap({ zoom, originX, originY, width, height }) {
   const toXY = ([lat,lng]) => {
     const p = lonLatToPixel(lng, lat, zoom);
     return [p.x - originX, p.y - originY];
   };
-  const poly = (pts) => pts.map(toXY).map(([x,y])=>`${x},${y}`).join(" ");
-  // Labels only once the view is close enough for them not to collide.
-  const showLabels = zoom >= 12;
-  const showRoadNames = zoom >= 13;
-
   return (
     <svg width={width} height={height} aria-hidden="true"
       style={{ position:"absolute", inset:0, pointerEvents:"none" }}>
       <rect width={width} height={height} fill="#EEF3EC" />
-      <polygon points={poly(SP_LAKESHORE.concat([[14.3300,121.0900],[14.3900,121.0900]]))}
-        fill="#CFE3EF" stroke="#A8CBDD" strokeWidth="1" />
-      <polygon points={poly(SP_CITY_OUTLINE)}
-        fill="#F7FAF6" stroke="#9DBFA6" strokeWidth="1.5" strokeDasharray="6 4" />
-      {SP_ROADS.map(r => (
-        <g key={r.name}>
-          <polyline points={poly(r.path)} fill="none"
-            stroke={r.major ? "#E8C77A" : "#DCDCD6"}
-            strokeWidth={r.major ? 5 : 3} strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points={poly(r.path)} fill="none" stroke={G.white}
-            strokeWidth={r.major ? 1.5 : 1} strokeDasharray="8 8" opacity="0.7" />
-          {showRoadNames && (() => {
-            const mid = r.path[Math.floor(r.path.length/2)];
-            const [x,y] = toXY(mid);
-            return <text x={x+6} y={y-5} fontSize="10" fill="#7A7A72"
-                     style={{ fontFamily:"Inter, sans-serif" }}>{r.name}</text>;
-          })()}
-        </g>
-      ))}
-      {showLabels && Object.entries(BARANGAY_COORDS).map(([name,c]) => {
+      {Object.entries(BARANGAY_COORDS).map(([name,c]) => {
         const [x,y] = toXY(c);
         if (x < -40 || y < -20 || x > width+40 || y > height+20) return null;
         return (
           <g key={name}>
-            <circle cx={x} cy={y} r="2.5" fill="#9DBFA6" />
-            <text x={x+5} y={y+3} fontSize="10" fill={G.textMuted}
-              style={{ fontFamily:"Inter, sans-serif" }}>{name}</text>
+            <circle cx={x} cy={y} r="3" fill="#9DBFA6" />
+            <text x={x+6} y={y+3} fontSize="11" fill="#55645A" style={{ fontFamily:"Inter, sans-serif" }}>{name}</text>
           </g>
         );
       })}
@@ -15848,8 +15793,9 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
   // by the environment itself (not a bug in the map code). Track failures per
   // tile so a blocked/broken image never shows the browser's broken-icon glyph;
   // it just falls back to the schematic grid drawn on the container below.
-  const [failedTiles, setFailedTiles] = useState(() => new Set());
-  const [anyTileFailed, setAnyTileFailed] = useState(false);
+  const [tileState, setTileState] = useState({});    // tile key -> "ok" | "fail"
+  const [retryKey, setRetryKey] = useState(0);        // bumping it asks every tile again
+  const [zoomHint, setZoomHint] = useState(false);
   // A silent fallback is worse than a visible one: the schematic grid looks like
   // a half-built feature rather than a blocked network request, which is exactly
   // how it was read. Say what happened.
@@ -15857,7 +15803,8 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
   const LAYER = MAP_LAYERS[layer] || MAP_LAYERS.streets;
   // A layer change means a different tile server; old failures should not
   // suppress the new one's tiles.
-  useEffect(() => { setFailedTiles(new Set()); setAnyTileFailed(false); }, [layer]);
+  useEffect(() => { setTileState({}); }, [layer]);
+  const retryTiles = () => { setTileState({}); setRetryKey(k => k + 1); };
 
   // OpenStreetMap has no dark tiles that work without a key, so the street
   // picture is inverted and re-tinted in the browser. Satellite imagery is
@@ -15884,16 +15831,89 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
     }
   }
 
+  // Zoom one level about a point of the map (px, py in the map's own pixels), so
+  // the spot under the cursor or between the fingers stays where it is.
+  const zoomAt = (px, py, nextZoom) => {
+    const z = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, nextZoom));
+    if (z === zoom) return;
+    const at = pixelToLonLat(originX + px, originY + py, zoom);
+    const pt = lonLatToPixel(at.lon, at.lat, z);
+    const c = pixelToLonLat(pt.x - (px - width / 2), pt.y - (py - height / 2), z);
+    onViewChange({ lat: c.lat, lng: c.lon }, z);
+  };
+  // The listeners are native and read the latest values through a ref: a React
+  // wheel handler is passive and cannot stop the page scrolling.
+  const live = useRef(null);
+  live.current = { zoomAt, zoom };
+  const pointers = useRef(new Map());   // pointerId -> { x, y }
+  const pinch = useRef(null);           // { dist } while two fingers are down
+  const wheelAcc = useRef({ sum: 0, at: 0 });
+  const hintTimer = useRef(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const onWheel = (e) => {
+      // A plain scroll belongs to the page (the map sits in the middle of it).
+      // Ctrl or Cmd, or a pinch on a trackpad (which arrives as ctrl+wheel), zooms.
+      if (!(e.ctrlKey || e.metaKey)) {
+        setZoomHint(true); clearTimeout(hintTimer.current); hintTimer.current = setTimeout(() => setZoomHint(false), 1500);
+        return;
+      }
+      e.preventDefault();
+      const w = wheelAcc.current, now = Date.now();
+      w.sum += e.deltaY;
+      if (now - w.at < 160 || Math.abs(w.sum) < 20) return;
+      const rect = el.getBoundingClientRect();
+      const L = live.current;
+      L.zoomAt(e.clientX - rect.left, e.clientY - rect.top, L.zoom + (w.sum < 0 ? 1 : -1));
+      w.sum = 0; w.at = now;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => { el.removeEventListener("wheel", onWheel); clearTimeout(hintTimer.current); };
+  }, []);
+
+  // One slow or missing tile is normal on a poor connection. The map is called
+  // down only when, among the tiles on screen now, failures pile up and outnumber
+  // the pictures that did load.
+  const failedNow = tiles.filter(t => tileState[t.key] === "fail").length;
+  const loadedNow = tiles.filter(t => tileState[t.key] === "ok").length;
+  const mapDown = failedNow >= 3 && failedNow > loadedNow;
+
   // A press that starts on a pin, a cluster or a button is theirs (data-map-ui):
   // it must not start a drag. The pointer is also captured only once the
   // gesture really is a drag; capturing on press sent the release to the map,
   // so a pin never received its click and its details never opened.
   const handlePointerDown = (e) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // Second finger: a pinch. The first finger's drag is over.
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+      dragRef.current = null;
+      return;
+    }
     if (e.target.closest && e.target.closest("[data-map-ui]")) return;
     dragRef.current = { startX: e.clientX, startY: e.clientY, startCenterPx: centerPx, moved: false, captured: false, pointerId: e.pointerId };
   };
-  const handlePointerCancel = () => { dragRef.current = null; };
+  const endPointer = (e) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+  };
+  const handlePointerCancel = (e) => { endPointer(e); dragRef.current = null; };
   const handlePointerMove = (e) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1, ratio = dist / pinch.current.dist;
+      // Tiles come in whole zoom levels, so a pinch counts as a step once the
+      // fingers have moved apart (or together) by about half.
+      if (ratio > 1.5 || ratio < 0.67) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        zoomAt((a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top, zoom + (ratio > 1 ? 1 : -1));
+        pinch.current.dist = dist;
+      }
+      return;
+    }
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX, dy = e.clientY - dragRef.current.startY;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
@@ -15907,7 +15927,9 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
     onViewChange({ lat: newCenter.lat, lng: newCenter.lon }, zoom);
   };
   const handlePointerUp = (e) => {
-    const wasClick = dragRef.current && !dragRef.current.moved;
+    const wasPinch = !!pinch.current;
+    endPointer(e);
+    const wasClick = !wasPinch && dragRef.current && !dragRef.current.moved;
     dragRef.current = null;
     if (wasClick && onMapClick) {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -15929,15 +15951,16 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
         cursor: dragRef.current?.moved ? "grabbing" : "grab", touchAction:"none", userSelect:"none",
       }}
     >
-      {anyTileFailed && (
+      {mapDown && (
         <div style={{ position:"absolute", inset:0, filter: dark ? "invert(1) hue-rotate(180deg) brightness(0.9)" : undefined, pointerEvents:"none" }}>
           <OfflineBasemap zoom={zoom} originX={originX} originY={originY} width={width} height={height} />
         </div>
       )}
-      {tiles.map(t => failedTiles.has(t.key) ? null : (
-        <img key={t.key} src={LAYER.urls[0](zoom, t.tx, t.ty)} draggable={false} alt=""
+      {tiles.map(t => tileState[t.key] === "fail" ? null : (
+        <img key={`${retryKey}-${t.key}`} src={LAYER.urls[0](zoom, t.tx, t.ty)} draggable={false} alt=""
           referrerPolicy="no-referrer-when-downgrade" loading="lazy"
           data-attempt="0"
+          onLoad={() => setTileState(st => st[t.key] === "ok" ? st : { ...st, [t.key]: "ok" })}
           onError={(e) => {
             // Walk the provider list before declaring the tile unavailable.
             const list = LAYER.urls;
@@ -15947,8 +15970,7 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
               e.currentTarget.src = list[next](zoom, t.tx, t.ty);
               return;
             }
-            setFailedTiles(prev => new Set(prev).add(t.key));
-            setAnyTileFailed(true);
+            setTileState(st => ({ ...st, [t.key]: "fail" }));
           }}
           style={{ position:"absolute", left:t.x, top:t.y, width:OSM_TILE_SIZE, height:OSM_TILE_SIZE, pointerEvents:"none", filter:tileFilter }} />
       ))}
@@ -15961,22 +15983,25 @@ function TileMap({ center, zoom, width, height, onViewChange, onMapClick, childr
           style={{ position:"absolute", left:t.x, top:t.y, width:OSM_TILE_SIZE, height:OSM_TILE_SIZE, pointerEvents:"none" }} />
       )))}
       {children({ originX, originY, zoom })}
-      {anyTileFailed && (
-        <div style={{ position:"absolute", left:8, top:8, right:8, fontSize:fz(12), color:G.textBody,
-                      background:G.overlay, padding:"6px 9px", borderRadius:R.sm,
-                      pointerEvents:"none", lineHeight:1.4, border:"1px solid rgba(154,74,8,0.25)" }}>
-          <b>Satellite and street tiles are blocked in this preview.</b> Showing the built-in
-          San Pedro basemap — barangays, arterial roads and the lakeshore are drawn from stored
-          coordinates, so pin positions remain accurate. Tiles load normally when deployed.
+      {mapDown && (
+        <div role="alert" data-map-ui style={{ position:"absolute", left:8, top:8, right:56, fontSize:fz(13), color:G.textBody, background:G.overlay,
+                      padding:"8px 10px", borderRadius:R.sm, lineHeight:1.4, border:"1px solid rgba(154,74,8,0.3)", display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
+          <span style={{ flex:"1 1 180px" }}><b>The map pictures could not load.</b> Check the internet connection. Pins and barangay names below are still correct.</span>
+          <button type="button" onClick={retryTiles}
+            style={{ minHeight:40, padding:"0 16px", borderRadius:R.pill, border:"none", background:G.primary, color:"#fff", cursor:"pointer", fontSize:fz(13), ...F.medium }}>Try again</button>
         </div>
       )}
-      <div style={{ position:"absolute", right:4, bottom:2, fontSize:fz(12), color: dark ? "#C9D4DC" : G.textBody, background: dark ? "rgba(27,33,40,0.9)" : G.overlay, padding:"1px 5px", borderRadius:4, pointerEvents:"none" }}>
+      {zoomHint && (
+        <div aria-hidden="true" style={{ position:"absolute", left:"50%", bottom:34, transform:"translateX(-50%)", pointerEvents:"none", fontSize:fz(13),
+                      background:"rgba(17,24,39,0.82)", color:"#fff", padding:"6px 12px", borderRadius:R.pill }}>Hold Ctrl and scroll to zoom</div>
+      )}
+      <div style={{ position:"absolute", ...(width < 640 ? { left:4 } : { right:4 }), bottom:2, maxWidth:"70%", lineHeight:1.3, fontSize:fz(12), color: dark ? "#C9D4DC" : G.textBody, background: dark ? "rgba(27,33,40,0.9)" : G.overlay, padding:"1px 5px", borderRadius:4, pointerEvents:"none" }}>
         {LAYER.attribution}
       </div>
       <div data-map-ui style={{ position:"absolute", right:8, top:8, display:"flex", flexDirection:"column", gap:6 }}>
         {[["+", "Zoom in", () => onViewChange(center, Math.min(MAP_MAX_ZOOM, zoom+1))], ["\u2212", "Zoom out", () => onViewChange(center, Math.max(MAP_MIN_ZOOM, zoom-1))]].map(([glyph, label, go]) => (
           <button key={label} type="button" aria-label={label} onClick={go}
-            style={{ width:36, height:36, borderRadius:R.sm, border: dark ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(0,0,0,0.1)",
+            style={{ width: width < 640 ? 44 : 36, height: width < 640 ? 44 : 36, borderRadius:R.sm, border: dark ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(0,0,0,0.1)",
                      background: dark ? "#262E36" : "#fff", color: dark ? "#E6EDF3" : "#111827", cursor:"pointer", fontSize:fz(18), lineHeight:1 }}>{glyph}</button>
         ))}
       </div>
@@ -16228,7 +16253,7 @@ function MapSidePanel({ store = {}, app, list, repByRef = {}, categories = [], c
 function BorrowerMapPanel({ store = {} }) {
   const { isMobile } = useResponsive();
   const { apps = [], repayments = [], user = {}, categories = [], saveLocation, geocodeAddressFor } = store;
-  const canEdit = user.role === "lgu_admin" || user.role === "coop_officer" || user.role === "city_councilor";
+  const canEdit = can(user, "location.confirm");   // the same capability the server checks (the Councilor does not hold it)
 
   const [fStatus, setFStatus]     = useState("all");
   const [fBarangay, setFBarangay] = useState("all");
@@ -16261,6 +16286,8 @@ function BorrowerMapPanel({ store = {} }) {
   const [clusterIds, setClusterIds] = useState(null);   // ids of the borrowers in a cluster that cannot be pulled apart by zooming
   // Dark map: follows the app's theme until the officer chooses one.
   const [darkMap, setDarkMap] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);   // phone: map style and filters sit behind one button
+  const pinCardRef = useRef(null);
   const mapDark = darkMap === null ? !!THEME.dark : darkMap;
   const [view, setView] = useState({ center: { lat: SAN_PEDRO_CENTER[0], lng: SAN_PEDRO_CENTER[1] }, zoom: MAP_DEFAULT_ZOOM });
   const mapWrapRef = useRef(null);
@@ -16445,7 +16472,7 @@ function BorrowerMapPanel({ store = {} }) {
     if (!res.ok) { setGeoMsg(res.error); return; }
     setPendingPin({ lat: res.latitude, lng: res.longitude });
     setView(v => ({ center: { lat: res.latitude, lng: res.longitude }, zoom: v.zoom }));
-    setGeoMsg(res.withinBounds ? "Location found — drag/click the map to fine-tune, then Save." : "Found, but outside the San Pedro service area — will be flagged if saved.");
+    setGeoMsg(res.withinBounds ? "Location found. Click the map to fine-tune it, then confirm." : "Found, but outside the San Pedro service area, so it cannot be saved. Click the map inside the city to place the pin.");
   };
 
   const confirmPin = async (verified) => {
@@ -16457,6 +16484,32 @@ function BorrowerMapPanel({ store = {} }) {
   };
 
   const pinDropApp = apps.find(a=>a.id===pinDropId);
+  const pinOutside = !!pendingPin && !isWithinServiceArea(pendingPin.lat, pendingPin.lng);
+  const cancelPinDrop = () => { setPinDropId(null); setPendingPin(null); setGeoMsg(""); };
+  // Field staff standing at the borrower's door can take the pin from the phone.
+  const useMyLocation = () => {
+    if (!pinDropId) return;
+    if (!navigator.geolocation) { setGeoMsg("This device cannot share its location. Click the map instead."); return; }
+    setGeoBusy(true); setGeoMsg("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoBusy(false);
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        setPendingPin({ lat, lng });
+        setView({ center: centerFor(lat, lng, 17), zoom: 17 });
+        setGeoMsg(!isWithinServiceArea(lat, lng) ? "Your position is outside the San Pedro service area, so it cannot be saved."
+          : accuracy > 100 ? `Your position is only accurate to about ${Math.round(accuracy)} m. Click the map to place the pin exactly, then confirm.`
+          : `Your position was found (accurate to about ${Math.round(accuracy)} m). Move the pin if needed, then confirm.`);
+      },
+      () => { setGeoBusy(false); setGeoMsg("Your location could not be read. Allow location access, or click the map instead."); },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+  };
+  // "No location" notice: open the first borrower without a pin and bring the form into view.
+  const pinFirstUnlocated = () => {
+    if (!unlocated.length) return;
+    setMode("map"); startPinDrop(unlocated[0]);
+    setTimeout(() => pinCardRef.current?.scrollIntoView?.({ block:"center", behavior:"smooth" }), 80);
+  };
 
   const accent = pplAccent();
   const inkWarn = THEME.dark ? "#F5C15A" : "#8A5A00";
@@ -16478,7 +16531,11 @@ function BorrowerMapPanel({ store = {} }) {
           {[["map","Map","map"],["grid","List","applications"], ...(canRoute ? [["route","Collection round","money"]] : [])].map(([k,label,icon])=>(
             <PplChip key={k} on={mode===k} icon={icon} feature={k === "route" ? "p2" : undefined} onClick={()=>setMode(k)}>{label}</PplChip>
           ))}
-          {(mode==="map" || mode==="route") && (
+          {isMobile && (() => {
+            const n = [q.trim(), fStatus !== "all", fBarangay !== "all", fCat !== "all"].filter(Boolean).length;
+            return <PplChip on={filtersOpen || n > 0} onClick={()=>setFiltersOpen(o=>!o)}>{filtersOpen ? "Hide filters" : `Filters${n ? ` · ${n}` : ""}`}</PplChip>;
+          })()}
+          {(mode==="map" || mode==="route") && (!isMobile || filtersOpen) && (
             <>
               {!isMobile && <span aria-hidden="true" style={{ width:1, height:24, background:G.border, margin:"0 4px" }} />}
               <span style={{ fontSize:fz(13), color:G.textMuted, ...F.medium }}>Map style</span>
@@ -16494,12 +16551,14 @@ function BorrowerMapPanel({ store = {} }) {
           )}
         </div>
         {/* Edit #6/#10-style filters, consistent with the rest of the system */}
+        {(!isMobile || filtersOpen) && (
         <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
           <div style={{ flex: isMobile ? "1 1 100%" : "0 1 280px", minWidth:0 }}><SearchBar value={q} onChange={setQ} /></div>
           <PplSelect value={fStatus} onChange={e=>setFStatus(e.target.value)} options={["all","Active","Overdue","Closed","Approved","Released"]} allLabel="All statuses" />
           <PplSelect value={fBarangay} onChange={e=>setFBarangay(e.target.value)} options={barangaysWithPins} allLabel="All barangays" />
           <PplSelect value={fCat} onChange={e=>setFCat(e.target.value)} options={catsWithPins} allLabel="All loan types" />
         </div>
+        )}
       </div>
 
       <div style={{ display:"flex", gap:10, flexWrap:"wrap", alignItems:"center" }}>
@@ -16513,7 +16572,12 @@ function BorrowerMapPanel({ store = {} }) {
             {unlocated.length === 1
               ? "1 borrower has no location recorded"
               : `${unlocated.length} borrowers have no location recorded`}
-            {canEdit ? " — switch to List to pin them" : ""}
+            {canEdit && (
+              <button type="button" onClick={pinFirstUnlocated}
+                style={{ marginLeft:4, minHeight:32, padding:"0 12px", border:"none", borderRadius:R.pill, background:inkWarn, color: THEME.dark ? "#1B1B1B" : "#fff", cursor:"pointer", fontSize:fz(12.5), ...F.medium }}>
+                Set location
+              </button>
+            )}
           </span>
         )}
       </div>
@@ -16588,6 +16652,13 @@ function BorrowerMapPanel({ store = {} }) {
             </>
           )}
         </TileMap>
+        {pinDropApp && mode === "map" && (
+          <div role="status" style={{ position:"absolute", left:8, top:8, right:56, pointerEvents:"none", lineHeight:1.4, fontSize:fz(13), color:G.textStrong, background:G.overlay,
+                    padding:"8px 10px", borderRadius:R.sm, border:`1px solid ${G.border}`, display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
+            <span style={{ flex:"1 1 160px" }}>Placing the pin for <b>{pinDropApp.name}</b>. Click the map, or use the form below.</span>
+            <button type="button" onClick={cancelPinDrop} style={{ pointerEvents:"auto", minHeight:36, padding:"0 14px", borderRadius:R.pill, border:`1px solid ${G.border}`, background:"transparent", color:G.textStrong, cursor:"pointer", fontSize:fz(13), ...F.medium }}>Cancel</button>
+          </div>
+        )}
         {sidePanel && panelOpen && (
           <aside aria-label="Borrower details" data-testid="map-selected"
             style={{ position:"absolute", top:0, right:0, bottom:0, width:MAP_PANEL_W, maxWidth:"92%", overflowY:"auto", lineHeight:1.45,
@@ -16680,26 +16751,30 @@ function BorrowerMapPanel({ store = {} }) {
 
       {/* Staff-only: geocode-from-address + manual pin-drop confirmation */}
       {canEdit && (
-        <PplCard style={{ padding: isMobile ? 16 : "20px 22px" }}>
+        <PplCard cardRef={pinCardRef} style={{ padding: isMobile ? 16 : "20px 22px" }}>
           <h3 style={{ margin:"0 0 12px", fontSize:fz(isMobile ? 17 : 19), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>Profile a borrower's location</h3>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:8 }}>
-            <select value={pinDropId || ""} onChange={e=>startPinDrop(apps.find(a=>a.id===+e.target.value))} style={css.input({ ...pillInput, width:"auto", flex:1, minWidth:200 })}>
+            <select value={pinDropId || ""} onChange={e=>{ const a = apps.find(x=>x.id===+e.target.value); if (a) startPinDrop(a); else cancelPinDrop(); }} style={css.input({ ...pillInput, width:"auto", flex:1, minWidth:200 })}>
               <option value="">Select borrower application...</option>
-              {apps.map(a=><option key={a.id} value={a.id}>{a.ref} — {a.name} {a.latitude?"(pinned)":""}</option>)}
+              {[...apps].sort((a, b) => (typeof a.latitude === "number") - (typeof b.latitude === "number")).map(a=>
+                <option key={a.id} value={a.id}>{a.ref} — {a.name} {typeof a.latitude === "number" ? "(pinned)" : "(no location yet)"}</option>)}
             </select>
+            {pinDropApp && <PplSoftBtn onClick={cancelPinDrop}>Cancel</PplSoftBtn>}
           </div>
           {pinDropApp && (
             <>
               <div style={{ display:"flex", gap:8, marginBottom:10, flexWrap:"wrap" }}>
                 <input value={addressInput} onChange={e=>setAddressInput(e.target.value)} placeholder="Street, barangay..." style={css.input({ ...pillInput, flex:1, minWidth:200 })} />
                 <PplSolidBtn onClick={runGeocode} disabled={geoBusy}>{geoBusy?"Locating...":"Geocode Address"}</PplSolidBtn>
+                <PplSoftBtn onClick={useMyLocation} disabled={geoBusy} ariaLabel="Use this device's location for the pin">Use my location</PplSoftBtn>
               </div>
               <div style={{ fontSize:fz(13), color:G.textMuted, marginBottom:10 }}>Or click directly on the map above to drop/adjust the pin by hand.</div>
-              {geoMsg && <PplNote tone={geoMsg.includes("outside")||geoMsg.includes("Coordinates") ? PPL_TONE.amber : PPL_TONE.green} style={{ marginBottom:10, padding:"10px 14px", fontSize:fz(13), color:G.textStrong, ...F.medium }}>{geoMsg}</PplNote>}
+              {geoMsg && <PplNote tone={/outside|cannot|could not|only accurate/i.test(geoMsg) ? PPL_TONE.amber : PPL_TONE.green} style={{ marginBottom:10, padding:"10px 14px", fontSize:fz(13), color:G.textStrong, ...F.medium }}>{geoMsg}</PplNote>}
+              {pinOutside && <PplNote tone={PPL_TONE.amber} style={{ marginBottom:10, padding:"10px 14px", fontSize:fz(13), color:G.textStrong, ...F.medium }}>That spot is outside the San Pedro service area, so it cannot be saved. Click the map inside the city.</PplNote>}
               {pendingPin && (
                 <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-                  <PplSolidBtn onClick={()=>confirmPin(true)}>Confirm Pin (Verified)</PplSolidBtn>
-                  <PplSoftBtn tone={inkWarn} onClick={()=>confirmPin(false)} style={{ minHeight:40, padding:"0 18px" }}>Save as Unverified</PplSoftBtn>
+                  <PplSolidBtn onClick={()=>confirmPin(true)} disabled={pinOutside}>Confirm Pin (Verified)</PplSolidBtn>
+                  <PplSoftBtn tone={inkWarn} onClick={()=>confirmPin(false)} disabled={pinOutside} style={{ minHeight:40, padding:"0 18px" }}>Save as Unverified</PplSoftBtn>
                 </div>
               )}
             </>
