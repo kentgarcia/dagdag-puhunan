@@ -4381,9 +4381,21 @@ const mapApp = r => ({
   longitude: r.longitude != null ? Number(r.longitude) : undefined,
   locationVerified: !!r.location_verified,
   borrowerUserId: r.borrower_user_id ?? null,
+  borrowerDbId: r.borrower_id ?? null,   // the borrowers table row this file belongs to (see mapBorrower)
   ...(r.ci_recommendation ? { ciDecision: { recommendation: r.ci_recommendation, by: r.ci_recommended_by || "",
                                             at: r.ci_recommended_at || null, total: null } } : {}),
   ...(Array.isArray(r.forms) && formsFromRows(r.forms) ? { forms: formsFromRows(r.forms) } : {}),
+});
+// A row of the server's borrowers table, as the Borrowers page and the search use it. The server
+// links a file to its borrower by id (loan_applications.borrower_id), so the list of refs is built
+// from the applications that were loaded alongside.
+const mapBorrower = (r, apps = []) => ({
+  id: r.id, borrowerId: r.borrower_ref, name: r.full_name, business: r.business || "", barangay: r.barangay,
+  houseNo: r.house_no || "", street: r.street || "", subdivision: r.subdivision || "",
+  city: r.city, province: r.province, postalCode: r.postal_code,
+  contact: r.contact || "", email: r.email || "", status: r.status,
+  applicationRefs: apps.filter(a => a.borrowerDbId === r.id).map(a => a.ref),
+  createdFrom: r.created_from || null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const mapRep = r => ({
   id: r.id, ref: r.ref, name: r.name || "", barangay: r.barangay || "",
@@ -4553,7 +4565,7 @@ function useAppStore(currentUser) {
     const manages = ["lgu_admin", "city_councilor", "super_admin"].includes(role);
     const lends = role !== "super_admin";
     const program = ["coop_officer", "lgu_admin", "city_councilor"].includes(role);
-    const [ra, rl, rn, ru, rg, rer, rci] = await Promise.all([
+    const [ra, rl, rn, ru, rg, rer, rci, rb] = await Promise.all([
       lends ? api.get("/applications?limit=2000&include=forms") : Promise.resolve({ ok:true, data:{ data:[] } }),
       lends ? api.get("/loans") : Promise.resolve({ ok:true, data:{ data:[] } }),
       api.get("/notifications?limit=200"),
@@ -4561,6 +4573,7 @@ function useAppStore(currentUser) {
       manages ? api.get("/audit-logs?limit=500") : Promise.resolve(null),
       program ? api.get("/edit-requests") : Promise.resolve(null),
       program ? api.get("/investigations") : Promise.resolve(null),
+      program ? api.get("/borrowers?limit=2000") : Promise.resolve(null),   // the borrower profiles: the Borrowers page and the search read them
     ]);
     if (!ra.ok || !rl.ok) { setBackendOk(false); setLastError({ key:"server", message: ra.error || rl.error }); return false; }
     const mappedApps = (ra.data?.data || []).map(mapApp);
@@ -4568,6 +4581,8 @@ function useAppStore(currentUser) {
     appsRef.current = mappedApps;
     setApps(mappedApps);
     setRepayments((rl.data?.data || []).map(mapRep).map(r => ({ ...r, name: r.name || byRef[r.ref]?.name || "", barangay: r.barangay || byRef[r.ref]?.barangay || "" })));
+    // Anonymised rows keep their figures but no name; they are not shown as people.
+    if (rb?.ok) setBorrowers((rb.data?.data || []).filter(b => b.full_name).map(b => mapBorrower(b, mappedApps)));
     if (rn?.ok) setNotifications((rn.data?.data || []).map(mapNotif));
     if (ru?.ok) setUsers((ru.data?.data || []).map(mapUser));
     if (rg?.ok) setAuditLogs((rg.data?.data || []).map(mapLog));
