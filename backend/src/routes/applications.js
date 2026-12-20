@@ -217,7 +217,10 @@ router.patch("/:ref/status", requireCap("app.approve", "app.reject", "app.releas
       const hop = await req.db.from("loan_applications").update({ status: "Under Verification" }).eq("ref", req.params.ref).select().single();
       if (hop.error) {
         await audit.refused(req, { module: "Applications", action: "Invalid transition Pending to Under Verification", record: req.params.ref });
-        return res.status(409).json({ error: `${before.ref} cannot go from Pending to Under CI.` });
+        // Migration 006 says what is missing ("Requirements incomplete for Under Verification: ...");
+        // pass that on instead of a bare "cannot go".
+        const missing = /^Requirements incomplete/.test(hop.error.message || "") ? hop.error.message : null;
+        return res.status(409).json({ error: missing || `${before.ref} cannot go from Pending to Under CI.` });
       }
       await audit.record(req, { module: "Applications", action: "Changed status to Under Verification",
                                 record: before.ref, previousValue: "Pending", updatedValue: "Under Verification" });
@@ -232,7 +235,7 @@ router.patch("/:ref/status", requireCap("app.approve", "app.reject", "app.releas
       await audit.refused(req, { module: "Applications", action: `Invalid transition ${from} to ${status}`,
                                  record: req.params.ref });
       // IMP-01 · H9: the decision rule (012) says what is missing in plain words; pass it on.
-      const plain = /credit investigation|Only the LGU Admin/.test(error.message || "") ? error.message : null;
+      const plain = /credit investigation|Only the LGU Admin|^Requirements incomplete/.test(error.message || "") ? error.message : null;
       return res.status(409).json({ error: plain || `${before.ref} cannot go from ${from} to ${status}.` });
     }
 

@@ -27,6 +27,8 @@ function fakeDb() {
       single: async () => {
         if (!patch) return { data: { ...st.app }, error: null };
         const to = patch.status;
+        // migration 006: a Pending file must hold its forms, consent and terms before Under Verification
+        if (to === "Under Verification" && st.missingForms) return { data: null, error: { message: "Requirements incomplete for Under Verification: data privacy consent; loan terms acknowledged" } };
         if (!(ALLOWED[st.app.status] || []).includes(to)) return { data: null, error: { message: `Invalid status transition: ${st.app.status} -> ${to}` } };
         // the decision rule of migration 012: a file that is not complete cannot start CI
         if (to === "Under CI" && st.incompleteAtCI) return { data: null, error: { message: "Complete the credit investigation requirements first." } };
@@ -51,7 +53,7 @@ const router = require("../src/routes/applications");
 let server;
 test.before(async () => { const app = express(); app.use(express.json()); app.use("/api/applications", router); await new Promise((r) => { server = app.listen(0, r); }); });
 test.after(() => server.close());
-test.beforeEach(() => { st.app = { ref: "DP-1", status: "Pending", full_name: "Ana" }; st.updates = []; st.audit = []; st.incompleteAtCI = false; });
+test.beforeEach(() => { st.app = { ref: "DP-1", status: "Pending", full_name: "Ana" }; st.updates = []; st.audit = []; st.incompleteAtCI = false; st.missingForms = false; });
 const patch = (status) => new Promise((resolve) => {
   const body = JSON.stringify({ status });
   const req = http.request({ port: server.address().port, path: "/api/applications/DP-1/status", method: "PATCH", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } },
@@ -79,6 +81,13 @@ test("if the file is not complete, it stays Under Verification and the reason is
   assert.equal(r.status, 409); assert.match(r.body.error, /credit investigation/i);
   assert.equal(st.app.status, "Under Verification");
   assert.ok(st.audit.some((a) => /Invalid transition Under Verification to Under CI/.test(a)));
+});
+
+test("a Pending file missing its forms is told what is missing, not just 'cannot go'", async () => {
+  st.missingForms = true;
+  const r = await patch("Under CI");
+  assert.equal(r.status, 409); assert.match(r.body.error, /Requirements incomplete.*consent/);
+  assert.equal(st.app.status, "Pending"); assert.deepEqual(st.updates, []);
 });
 
 test("Under Verification can be set directly, and the first hop is not repeated", async () => {
