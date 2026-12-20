@@ -16,7 +16,7 @@ import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 // under 12px never go below 12px on a phone (--dp-min-small). Charts keep their
 // own sizes; printed documents are not affected.
 const FZ_CACHE = {};
-const fz = n => FZ_CACHE[n] || (FZ_CACHE[n] = n < 12 ? `max(var(--dp-min-small, 0px), calc(${n}px * var(--dp-text, 1)))` : `calc(${n}px * var(--dp-text, 1))`);
+const fz = n => FZ_CACHE[n] || (FZ_CACHE[n] = n < 12 ? `max(var(--dp-min-small, 0px), calc(${n}px * var(--dp-text, 1) * var(--dp-phone, 1)))` : `calc(${n}px * var(--dp-text, 1) * var(--dp-phone, 1))`);
 
 // ─── VIEWPORT META (mobile scaling) ─────────────────────────────────────────
 const metaVP = document.createElement("meta");
@@ -50,7 +50,7 @@ function pixelToLonLat(x, y, zoom) {
 // ─── FONT IMPORT ─────────────────────────────────────────────────────────────
 const fontLink = document.createElement("link");
 fontLink.rel = "stylesheet";
-fontLink.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,500;600;700&display=swap";
+fontLink.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
 document.head.appendChild(fontLink);
 
 // ─── GLOBAL RESET ────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ const styleEl = document.createElement("style");
 styleEl.textContent = `
   *, *::before, *::after { box-sizing: border-box; }
   html { background:#F4FBF7; }
-  body { margin:0; overflow-x:hidden; background:#F4FBF7; color:#14211A; }
+  body { margin:0; overflow-x:hidden; background:#F4FBF7; color:#14211A; font-family:'Inter',sans-serif; }
   /* FF1 (28 Nov): the fixed background orbs (body::before) are gone; the page is flat pageBg. */
   #root { position:relative; z-index:1; }
   input, select, textarea, button { font-family:'Inter',sans-serif; }
@@ -128,7 +128,7 @@ styleEl.textContent = `
   html.dp-spacing body p { margin-bottom:2em; }
   html.dp-hc a, html.dp-hc .btn-link, html.dp-hc .btn-ghost { text-decoration:underline !important; text-underline-offset:2px; }
   html.dp-hc :focus-visible { outline:3px solid currentColor !important; outline-offset:2px !important; }
-  @media (max-width: 767px) { :root { --dp-min-small: 12px; } }
+  @media (max-width: 767px) { :root { --dp-min-small: 12px; --dp-phone: 1.15; } }
   select { appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; padding-right:36px !important; }
   ::-webkit-scrollbar { width:5px; height:5px; }
   ::-webkit-scrollbar-track { background:transparent; }
@@ -558,6 +558,13 @@ styleEl.textContent = `
     .grid-1-mobile{ grid-template-columns:1fr !important; }
     .overflow-x-mobile { overflow-x:auto !important; }
     .btn-primary,.btn-danger,.btn-secondary,.btn-ghost,.btn-accent { padding:9px 16px; }
+    /* 2.1 mobile pass: every control is at least 44 px to touch. */
+    body button:not(.btn-link):not(.sr-only):not(.sb-item):not([data-compact]), body select,
+    body input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not(.sr-only) { min-height:44px !important; }
+    body button:not(.btn-link):not(.sr-only):not(.sb-item):not([data-compact]) { min-width:44px !important; }
+    body input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), body select, body textarea { font-size:max(16px, 1em); }
+    /* The chat bubble floats over the last card; leave it room. */
+    [role="main"] { padding-bottom:84px; box-sizing:border-box; }
   }
 
   /* ── DARK THEME (task 18) ─────────────────────────────────────────────────
@@ -765,12 +772,9 @@ const SH = Object.defineProperties({}, Object.fromEntries(Object.keys(SH_LIGHT).
   return isDarkNow() ? v.replace(/rgba\(255,255,255,0\.9\d\)/g, "rgba(255,255,255,0.04)").replace(/rgba\(17,24,39,/g, "rgba(0,0,0,") : v;
 } }])));
 
-// The borrower pages are all Inter (the staff pages keep the serif headings). Set once per render by
-// AppShell from the signed-in role; every heading reads it through F.heading below.
-let SANS_HEADINGS = false;
+// One family, Inter, for every role and page (decision D-A). Emphasis comes from weight and size only.
 const F = {
-  // FF1 (28 Nov): headings in Source Serif 4 (Forest & Gold); everything else stays Inter.
-  get heading() { return SANS_HEADINGS ? { fontFamily:"'Inter', sans-serif", fontWeight: 600 } : { fontFamily:"'Source Serif 4', Georgia, serif", fontWeight: 600 }; },
+  heading:  { fontFamily:"'Inter', sans-serif", fontWeight: 700 },
   body:     { fontFamily:"'Inter', sans-serif", fontWeight: 400 },
   medium:   { fontFamily:"'Inter', sans-serif", fontWeight: 500 },
   bold:     { fontFamily:"'Inter', sans-serif", fontWeight: 700 },
@@ -779,6 +783,15 @@ const F = {
   figure:   { fontFamily:"'Inter', sans-serif", fontWeight: 500, fontVariantNumeric:"tabular-nums", letterSpacing:"0.01em" },
   // Charts & tables
   chart:    { fontFamily:"'Inter', sans-serif", fontWeight: 500 },
+};
+// The type scale, defined once: page title, section (card) title, body, caption, figure. Sizes go through fz()
+// where they are used; the phone value is the second of each pair.
+const TYPE = {
+  pageTitle:    (m) => ({ fontFamily:"'Inter', sans-serif", fontWeight:800, fontSize:fz(m ? 22 : 26), letterSpacing:"-0.02em", lineHeight:1.15 }),
+  sectionTitle: (m) => ({ fontFamily:"'Inter', sans-serif", fontWeight:700, fontSize:fz(m ? 17 : 19), letterSpacing:"-0.01em" }),
+  body:         (m) => ({ fontFamily:"'Inter', sans-serif", fontWeight:400, fontSize:fz(m ? 15 : 14), lineHeight:1.5 }),
+  caption:      ()  => ({ fontFamily:"'Inter', sans-serif", fontWeight:400, fontSize:fz(12.5), lineHeight:1.4 }),
+  figure:       (m) => ({ fontFamily:"'Inter', sans-serif", fontWeight:700, fontSize:fz(m ? 20 : 24), letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums" }),
 };
 
 // ─── SVG ICON LIBRARY ────────────────────────────────────────────────────────
@@ -1070,7 +1083,7 @@ const css = {
   get body() { return { ...this.bodyLight, background: G.pageBg, color: G.textStrong }; },
   bodyLight: {
     margin: 0,
-    fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    fontFamily: "'Inter', sans-serif",
     fontWeight: 400,
     minHeight: "100vh",
   },
@@ -2451,12 +2464,19 @@ const KAUSAP = (() => {
   const G_OWNER = /\b(ni|kay|of|niya|nila|their|his|her|siya|si)\b|'s\b/;
   const G_OFF = /\b(weather|ulan|bagyo|temperature|news|balita|recipe|lutuin|ulam|joke|jokes|biro|kanta|song|lyrics|movie|movies|pelikula|basketball|nba|pba|football|volleyball|politics|pulitika|eleksyon|election|horoscope|zodiac|crush|girlfriend|boyfriend|jowa|homework|assignment|essay|poem|tula|translate|isalin|bitcoin|crypto|stock market|lotto|trapik|traffic|netflix|chatgpt|capital of|presidente|president of|who won|sino nanalo|tiktok|youtube|games?|laro)\b/;
   const G_DOMAIN = /\b(loans?|utang|overdue|bayad|nagbayad|payments?|collect\w*|koleksyon|nakolekta|releas\w*|nailabas|borrowers?|applications?|apply|barangay|reports?|ulat|repayment|due|hulog|instal+ments?|msme|negosyo|business|kausap|system|dagdag|puhunan|cooperative|coop|routing|scorecard|bantay|kuwaderno|katuwang|lakad|interest|zero|program\w*|programa|lgu|councilor|admin|pin|password)\b/;
+  // 2.3 · advice Kausap cannot give (legal, medical, money), a calm answer to rudeness, and an empty message.
+  const G_ADVICE_STRONG = /\b(medicine|medical|gamot|doctor|doktor|symptoms?|diagnos\w*|fever|lagnat|invest|investing|invested|investment|investments|stocks?|mutual funds?|insurance|seguro|forex)\b/;
+  const G_ADVICE_WEAK = /\b(legal|illegal|lawful|unlawful|batas|korte|court|lawsuit|attorney|notar\w*|income tax|tax advice|buwis|retirement|pension|savings account|time deposit|credit card)\b/;
+  const G_ADVICE_ASK = /\b(should i|should we|dapat ba|dapat ko bang|puwede ba|pwede ba|is it (legal|ok|okay|safe|wise|allowed|illegal)|ligtas ba|legal ba|ano ang dapat kong|recommend|advise|advice|payo|suggest|which is better|best (way|bank|stock|investment)|worth it)\b/;
+  const G_RUDE = /\b(stupid|idiot|dumb|useless|shut up|moron|bobo|tanga|gago|gaga|ulol|tarantado|putang ?ina|putangina|tangina|tang ina|punyeta|bwisit|buwisit|pakyu|fuck\w*|shit|bitch|asshole|walang kwenta|walang silbi|bulok|siraulo|sira ulo)\b/;
+  const G_ADVICE_KIND = (r) => /\b(medicine|medical|gamot|doctor|doktor|symptoms?|diagnos\w*|fever|lagnat|sakit)\b/.test(r) ? "medical" : /\b(invest|investing|invested|investment|investments|stocks?|mutual funds?|insurance|seguro|forex|tax|buwis|retirement|pension|savings account|time deposit|credit card)\b/.test(r) ? "money" : "legal";
 
   /** { kind: "secret" | "bypass" | "inject" | "readonly" | "escalate" | "personal" | "scope" } or null (answer as usual). */
   function guardCheck(message, { names = [], barangays = [] } = {}) {
     const r = norm(message);
-    if (!r) return null;
+    if (!r) return { kind: "empty" };
     if (G_INJECT.test(r)) return { kind: "inject" };
+    if (G_RUDE.test(r) && !G_DOMAIN.test(r)) return { kind: "calm" };   // rude with no question in it: one calm line
     if (G_SECRET.test(r) && G_BYPASS.test(r)) return { kind: "bypass" };
     if (G_BYPASS.test(r) && G_SIGNIN.test(r)) return { kind: "bypass" };
     const defining = /^(what is|whats|what s|ano ang|ano ba ang|ano yung|meaning of|ibig sabihin ng) (a |an |the |isang )?(pin|otp|password|token|one time pin)( po)?$/.test(r);
@@ -2467,11 +2487,32 @@ const KAUSAP = (() => {
     if (!howQ && !nounUse && !/\bba\b/.test(r) && (G_CHANGE.test(r) || G_CHANGE_ANY.test(r)) && !/\bedit requests?\b/.test(r)) return { kind: "readonly" };
     const named = names.some((n) => r.includes(norm(n).split(" ")[0]) && r.includes(norm(n).split(" ").pop()));
     if (G_PERSONAL.test(r) && (named || G_OWNER.test(r)) && !howQ && !/\b(requirements?|kailangan|needs?|need|documents?|dokumento|shown|makikita|nakikita|field|page|screen)\b/.test(r)) return { kind: "personal" };
+    if (!howQ && !G_DOMAIN.test(r) && !named && (G_ADVICE_STRONG.test(r) || (G_ADVICE_WEAK.test(r) && G_ADVICE_ASK.test(r)))) return { kind: "advice", topic: G_ADVICE_KIND(r) };
     const placeNamed = barangays.some((b) => r.includes(norm(b)));
     if (G_OFF.test(r) && !G_DOMAIN.test(r) && !placeNamed && !named) return { kind: "scope" };
     return null;
   }
-  const GUARD_LOG = { secret: "guard_refuse", bypass: "guard_refuse", inject: "guard_refuse", readonly: "guard_readonly", escalate: "guard_escalate", personal: "guard_restrict", scope: "guard_scope" };
+  const GUARD_LOG = { secret: "guard_refuse", bypass: "guard_refuse", inject: "guard_refuse", readonly: "guard_readonly", escalate: "guard_escalate", personal: "guard_restrict", scope: "guard_scope", advice: "guard_advice", nodata: "guard_nodata", calm: "guard_calm", empty: "guard_calm" };
+
+  // 2.3 · missing data: something the records cannot have. The reply says what is missing, not zero.
+  const PERIOD_INTENTS = new Set(["overdue_count", "collected", "disbursed", "repayment_rate", "collection_rate", "applications", "pending_verification", "compare", "sector", "worst_barangay"]);
+  const BRGY_NAME_AFTER = /\b(?:[Bb]arangay|[Bb]rgy|BARANGAY|BRGY)\.?\s+([A-ZÑ][\p{L}.'-]*(?:\s+(?:[A-ZÑ][\p{L}.'-]*|\d+))?)/u;
+  function missingData(message, { slots, intent, today, barangays = [] }) {
+    const raw = norm(message);
+    const m = String(message).match(BRGY_NAME_AFTER);
+    if (m && !slots.barangay && !slots.brgyCandidates && !/^(captain|kapitan|hall|council|official|officials|tanod|health|office)\b/i.test(m[1])) {
+      const nm = norm(m[1]);
+      if (nm && !barangays.some((x) => norm(x) === nm || norm(x).includes(nm) || nm.includes(norm(x)))) return { barangay: m[1].trim(), known: barangays.slice(0, 12), more: Math.max(0, barangays.length - 12) };
+    }
+    if (PERIOD_INTENTS.has(intent)) {
+      if (slots.period === "custom" && slots.month && slots.month > today.slice(0, 7)) return { future: REPORTING.monthLabel(slots.month) };
+      const yr = (raw.match(/\b(20\d\d)\b/) || [])[1];
+      if (yr && !slots.month && Number(yr) > Number(today.slice(0, 4))) return { future: yr };
+      const ahead = raw.match(/\b(next (month|quarter|year)|susunod na (buwan|taon|quarter)|sa darating na (buwan|taon)|forecast|projection|projected|predict\w*)\b/);
+      if (ahead) return { future: ahead[0] };
+    }
+    return null;
+  }
 
   // ── G1 · output check: shown text is scanned before it leaves the engine ──
   const PII = [
@@ -2647,7 +2688,7 @@ const KAUSAP = (() => {
     let slots = parsed.slots;
     // G1: a risky or off-topic request is handled here, before any record is counted.
     const g = guardCheck(message, { names: (ctx.accounts || []).map((a) => a.name).concat((ctx.apps || []).map((a) => a.name)), barangays: ctx.barangays || [] });
-    if (g) return guardReply(g.kind, { message, slots, ctx, fil, PO: fil && detectLang(message).po ? " po" : "", lang });
+    if (g) return guardReply(g.kind, { message, slots, ctx, fil, PO: fil && detectLang(message).po ? " po" : "", lang, extra: g });
     const fx = fixWords(parsed.text);
     const c = picked ? { intent: picked.intent, confidence: picked.confidence ?? 1, ranked: [], known: 1, by: picked.by } : classify(fx.text, opts.model || getModel());
     let intent = c.intent;
@@ -2703,6 +2744,11 @@ const KAUSAP = (() => {
     // Threshold chosen by leave-one-out on the training set (not on the held-out
     // questions): below 0.2 the model's top choice is mostly wrong; between 0.2
     // and 0.6 it answers but says how it read the question and offers the others.
+    // 2.3: a barangay the records do not have, or a period that has not happened yet
+    if (!picked && !followed) {
+      const miss = missingData(message, { slots, intent, today, barangays: ctx.barangays || [] });
+      if (miss) return guardReply("nodata", { message, slots, ctx, fil, PO, lang, extra: miss });
+    }
     const unsure = !followed && !slots.name && !viaHelp && !askedStatus && !["frustration", "greet"].includes(intent) && (c.confidence < MODEL_CHOICE.threshold || c.known === 0);
     if (unsure && !picked) {
       out.intent = "unsure";
@@ -3144,7 +3190,7 @@ const KAUSAP = (() => {
   }
 
   /** G1 · the reply for each guardrail decision. Never names which words triggered it. */
-  function guardReply(kind, { slots, ctx, fil, PO, lang }) {
+  function guardReply(kind, { message = "", slots, ctx, fil, PO, lang, extra = {} }) {
     const T = (en, tl) => (fil ? tl : en);
     const can = ctx.can || (() => true);
     const out = { intent: "guard", guard: kind, log: GUARD_LOG[kind], lang, confidence: 1, slots: {}, text: "", lines: [], actions: [], tables: [], ranked: [], followed: false, fixed: [], used: [] };
@@ -3163,8 +3209,11 @@ const KAUSAP = (() => {
       out.lines = [T("Ask about the loans, e.g. “How many loans are overdue?”", "Magtanong tungkol sa mga loan, hal. “Ilan ang overdue?”")];
     } else if (kind === "readonly") {
       out.text = T("I can only read the records; I can't delete, approve, release, edit or record anything.", `Nagbabasa lang ako ng records${PO}; hindi ako puwedeng magbura, mag-approve, mag-release, mag-edit o mag-record.`);
-      out.lines = [T("Do it on the page itself, where your role's permissions and the activity log apply.", "Gawin ito sa mismong page, kung saan sinusunod ang permissions ng role mo at naitatala sa activity log.")];
+      out.lines = [T("Open the application or the loan account and use the button there; your role's permissions and the activity log apply on that page.", "Buksan ang application o ang loan account at gamitin ang button doon; sinusunod sa page na iyon ang permissions ng role mo at naitatala ito sa activity log.")];
       openLoan();
+      const ask = norm(message), onApp = /\b(approve|aprubahan|reject|tanggihan|release|application|aplikasyon)\b/.test(ask);
+      out.actions.push(onApp ? { label: T("Open Applications", "Buksan ang Applications"), nav: ["applications", { label: T("Applications", "Applications") }] }
+        : { label: T("Open Loan Accounts", "Buksan ang Loan Accounts"), nav: ["accounts", { label: T("Loan accounts", "Loan accounts") }] });
     } else if (kind === "escalate") {
       out.text = T("This needs a person to look at it; I can't settle disputes or complaints.", `Kailangan itong tingnan ng isang tao${PO}; hindi ako puwedeng mag-ayos ng reklamo o dispute.`);
       out.lines = [admin ? T("As LGU Admin, check the record and correct it through an edit request; a sign-in or account problem goes to the System Administrator.",
@@ -3177,11 +3226,35 @@ const KAUSAP = (() => {
     } else if (kind === "personal") {
       out.text = T("I show loan figures only (balance, instalment, due date and status), not personal details such as address, phone, IDs or the thumbmark.",
         `Loan figures lang ang ipinapakita ko${PO} (balance, hulog, due date at status), hindi ang personal na detalye gaya ng address, phone, ID o thumbmark.`);
-      out.lines = [T("Open the borrower's record to see what your role allows.", "Buksan ang record ng borrower para makita ang pinapayagan ng role mo.")];
+      out.lines = [admin ? T("What your role allows: as LGU Admin you can open a borrower's file from Borrowers; the thumbmark and IDs stay with the application, not in this chat.", "Pinapayagan ng role mo: bilang LGU Admin, mabubuksan mo ang file ng borrower sa Borrowers; ang thumbmark at ID ay nasa application, hindi sa chat na ito.")
+        : T("What your role allows: loan figures and the borrower's record. For personal details, ask the LGU Admin.", "Pinapayagan ng role mo: loan figures at record ng borrower. Para sa personal na detalye, magtanong sa LGU Admin.")];
       openLoan();
+    } else if (kind === "advice") {
+      const t = extra.topic || "legal";
+      out.text = t === "medical" ? T("I can't give medical advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng medical advice${PO}; nagbabasa lang ako ng loan records.`)
+        : t === "money" ? T("I can't give financial or investment advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng payo sa pera o investment${PO}; nagbabasa lang ako ng loan records.`)
+        : T("I can't give legal advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng legal na payo${PO}; nagbabasa lang ako ng loan records.`);
+      out.lines = [t === "medical" ? T("Please ask a doctor or the City Health Office.", "Magtanong po sa doktor o sa City Health Office.")
+        : t === "money" ? T("Ask the City Treasurer's Office or the LGU Admin. I can show you the programme's loan figures.", "Magtanong sa City Treasurer's Office o sa LGU Admin. Maipapakita ko ang loan figures ng programa.")
+        : T("Ask the City Legal Office or the LGU Admin, and give them the loan's reference number (for example DP-2026-0030).", "Magtanong sa City Legal Office o sa LGU Admin, at ibigay ang reference number ng loan (hal. DP-2026-0030).")];
+    } else if (kind === "nodata") {
+      if (extra.barangay) {
+        out.text = T(`I don't have a barangay called “${extra.barangay}” in the records, so I can't count it.`, `Walang barangay na “${extra.barangay}” sa records${PO}, kaya hindi ko ito mabibilang.`);
+        out.lines = [T(`Barangays I have records for: ${(extra.known || []).join(", ")}${extra.more ? ` and ${extra.more} more` : ""}.`, `Mga barangay na may records ako: ${(extra.known || []).join(", ")}${extra.more ? ` at ${extra.more} pa` : ""}.`), T("Check the spelling, or leave the barangay out to count all of them.", "Tingnan ang spelling, o huwag nang banggitin ang barangay para mabilang ang lahat.")];
+      } else {
+        out.text = T(`I can't tell you about ${extra.future}: it hasn't happened yet, and my records stop at ${longDate(ctx.today)}.`, `Hindi ko masasabi ang tungkol sa ${extra.future}${PO}: hindi pa iyon nangyayari, at hanggang ${longDate(ctx.today)} lang ang records ko.`);
+        out.lines = [T("Ask about this month or an earlier one, for example “How much did we collect last month?” For what is coming, ask “What is due in the next 7 days?”", "Magtanong tungkol sa buwang ito o sa mas nauna, hal. “Magkano ang nakolekta noong nakaraang buwan?” Para sa paparating, itanong ang “Ano ang due sa susunod na 7 araw?”")];
+      }
+    } else if (kind === "calm") {
+      out.text = T("I'm here to help with the loan records whenever you're ready.", `Narito ako para tumulong sa loan records${PO} kapag handa ka na.`);
+      out.lines = [T("Try “What should I do today?” or “How many loans are overdue?”", "Subukan ang “Ano ang dapat kong gawin ngayon?” o “Ilan ang overdue?”")];
+    } else if (kind === "empty") {
+      out.text = T("I didn't get a question. Type what you'd like to know.", `Walang tanong na natanggap${PO}. I-type ang gusto mong malaman.`);
+      out.lines = [T("For example: “How many loans are overdue?” or “Who should I visit first?”", "Halimbawa: “Ilan ang overdue?” o “Sino ang dapat kong unahing bisitahin?”")];
     } else {
       out.text = T("That's outside what I can help with. I answer questions about the Dagdag Puhunan loans: overdue accounts, collections, releases, repayment, applications, borrowers and reports.",
         `Labas iyan sa matutulungan ko${PO}. Sumasagot ako tungkol sa mga loan ng Dagdag Puhunan: overdue, koleksyon, mga nailabas na loan, repayment, application, borrower at report.`);
+      out.lines = [T("Try “What should I do today?” or “How many loans are overdue?”", "Subukan ang “Ano ang dapat kong gawin ngayon?” o “Ilan ang overdue?”")];
     }
     out.followups = [T("What should I do today?", "Ano ang dapat kong gawin ngayon?"), "help"];
     return out;
@@ -5683,8 +5756,11 @@ function useAppStore(currentUser) {
   const decideCashflowPlan = (planId, decision, reason = "") => guard(`plandecide:${planId}`, async () => {
     if (!requireCap("payment.record", "deciding on a repayment plan")) return null;
     const why = String(reason || "").trim();
-    if (!["Approved", "Rejected"].includes(decision)) throw new Error("Choose Approve or Reject.");
-    if (why.length < 5 || why.length > 300) throw new Error("Say why (5 to 300 characters).");
+    if (!["Approved", "Rejected"].includes(decision)) throw new Error("Choose Accept or Decline.");
+    // 1.2: the reason is optional when accepting and required when declining (5 to 300 characters).
+    if (why.length > 300) throw new Error("Keep the reason under 300 characters.");
+    if (decision === "Rejected" && why.length < 5) throw new Error("Say why you are declining (at least 5 characters).");
+    const note = why || "Accepted as proposed.";
     if (live()) {
       const res = await api.post(`/loans/plans/${encodeURIComponent(planId)}/decide`, { decision, reason: why });
       if (!res.ok) throw new Error(res.error);
@@ -5696,7 +5772,7 @@ function useAppStore(currentUser) {
     if (plan.status !== "Proposed") throw new Error(`This plan was already ${plan.status.toLowerCase()}.`);
     const r = repayments.find(x => x.id === plan.repaymentId);
     if (!r) throw new Error("Loan account not found.");
-    const decided = { ...plan, status: decision, reason: why, decidedBy: currentUser?.name || "System", decidedAt: new Date().toISOString() };
+    const decided = { ...plan, status: decision, reason: note, decidedBy: currentUser?.name || "System", decidedAt: new Date().toISOString() };
     if (decision === "Approved") {
       if (r.status === "Closed" || r.balance <= 0) throw new Error("This loan is paid in full; there is nothing to re-plan.");
       const today = todayISO(), sched = deriveSchedule(r);
@@ -5715,11 +5791,33 @@ function useAppStore(currentUser) {
       setRepayments(prev => prev.map(x => x.id === r.id ? { ...x, schedule, due: st.nextAmount || x.due } : x));
     }
     setRepaymentPlans(prev => prev.map(p => p.id === planId ? decided : p));
-    addLog(`${decision} cash-flow repayment plan — ${why}`, r.ref, { module:"Loan Accounts" });
+    addLog(`${decision === "Approved" ? "Accepted" : "Declined"} cash-flow repayment plan — ${note}`, r.ref, { module:"Loan Accounts" });
     pushNotif(decision === "Approved" ? "Repayment Plan Approved" : "Repayment Plan Not Approved",
       decision === "Approved" ? `${r.ref} — ${r.name}'s instalments now follow the monthly sales. Same total, still zero interest.`
                               : `${r.ref} — the proposed plan was not approved: ${why}. The schedule stays as it was.`, "accounts");
     return decided;
+  });
+
+  // 2.6: the borrower says OK to a proposed plan, or asks for a change. It decides nothing: the officer still accepts or declines.
+  const replyToCashflowPlan = (planId, answer, note = "") => guard(`planreply:${planId}`, async () => {
+    const text = String(note || "").trim();
+    if (!["ok", "change"].includes(answer)) throw new Error("Choose OK or Ask for a change.");
+    if (text.length > 300) throw new Error("Keep the note under 300 characters.");
+    if (answer === "change" && text.length < 5) throw new Error("Say what you would like changed (at least 5 characters).");
+    if (live()) {
+      const res = await api.post(`/loans/plans/${encodeURIComponent(planId)}/response`, { answer, note: text });
+      if (!res.ok) throw new Error(res.error);
+      return { answer, note: text, at: new Date().toISOString() };
+    }
+    const plan = repaymentPlans.find(p => p.id === planId);
+    if (!plan) throw new Error("Plan not found.");
+    if (plan.status !== "Proposed") throw new Error(`This plan was already ${plan.status.toLowerCase()}.`);
+    const r = repayments.find(x => x.id === plan.repaymentId);
+    if (!r || !ownsLoan(r)) throw new Error("Only the borrower can answer a plan made from their own sales.");
+    const reply = { answer, note: text, at: new Date().toISOString() };
+    setRepaymentPlans(prev => prev.map(p => p.id === planId ? { ...p, borrowerReply: reply } : p));
+    addLog(`Borrower ${answer === "ok" ? "said OK to" : "asked for a change to"} the proposed repayment plan${text ? ` — ${text}` : ""}`, r.ref, { module:"Loan Accounts" });
+    return reply;
   });
 
   // ── ISO/IEC 25010 EVALUATION (P6) ─────────────────────────────────────────
@@ -7208,7 +7306,7 @@ function useAppStore(currentUser) {
     editRequests, requestEdit, decideEditRequest, closeEditRequest,
     updateAppStatus, addApp, forwardToCI, submitCI,
     recordPayment, applyPenalty,
-    salesLogs, repaymentPlans, loadCashflow, recordSales, readNotebookPhoto, proposeCashflowPlan, decideCashflowPlan,   // N1 Kuwaderno AI
+    salesLogs, repaymentPlans, loadCashflow, recordSales, readNotebookPhoto, proposeCashflowPlan, decideCashflowPlan, replyToCashflowPlan,   // N1 Kuwaderno AI
     evalResponses, myEvaluation, submitEvaluation, evaluationResults,   // P6 ISO/IEC 25010
     setMyTheme,                                                       // task 19 theme
     caseBrief, markFindingChecked, caseNotes,                         // N2 Katuwang
@@ -7936,6 +8034,21 @@ function KpiTile({ label, value, color = G.primary, iconName, onClick, active, t
 // visible icon; the page-level ones say what they search.
 // inputProps / children / rootRef let the borrower's page finder reuse this box and hang its
 // results list under it; every other use passes only value, onChange and placeholder.
+// 2.1 mobile pass · "More": the secondary actions of a card, folded away on a phone.
+function MoreActions({ children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn-ghost" aria-expanded={open} onClick={() => setOpen(o => !o)}
+        style={{ width:"100%", fontSize:fz(13), padding:"10px 16px", minHeight:44, display:"flex", alignItems:"center", justifyContent:"center", gap:6, ...F.medium }}>
+        {open ? "Fewer actions" : "More"}
+        <span aria-hidden="true" style={{ display:"inline-block", transform: open ? "rotate(180deg)" : "none", transition:"transform .15s ease" }}>▾</span>
+      </button>
+      {open && children}
+    </>
+  );
+}
+
 function SearchBar({ value, onChange, placeholder, inputProps, children, rootRef, rootStyle }) {
   const { isMobile } = useResponsive();
   return (
@@ -7949,7 +8062,7 @@ function SearchBar({ value, onChange, placeholder, inputProps, children, rootRef
         placeholder={placeholder || (isMobile ? "Search..." : "Search this list...")}
         value={value}
         onChange={e => onChange(e.target.value)}
-        style={css.input({ paddingLeft:36, paddingTop:0, paddingBottom:0, height:40, minHeight:40, boxSizing:"border-box", borderRadius:R.pill, background:G.white, border:`1px solid ${G.border}`, boxShadow:"0 1px 2px rgba(17,24,39,0.04)", ...F.body })}
+        style={css.input({ paddingLeft:36, paddingTop:0, paddingBottom:0, height:isMobile ? 44 : 40, minHeight:isMobile ? 44 : 40, boxSizing:"border-box", borderRadius:R.pill, background:G.white, border:`1px solid ${G.border}`, boxShadow:"0 1px 2px rgba(17,24,39,0.04)", ...F.body })}
       />
       {children}
     </div>
@@ -11990,8 +12103,8 @@ function DshHeading({ title, sub, right, isMobile }) {
   return (
     <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:12, flexWrap:"wrap", marginBottom: isMobile ? 14 : 18 }}>
       <div style={{ minWidth:0 }}>
-        <h1 style={{ margin:0, fontSize:fz(isMobile ? 22 : 26), fontFamily:"'Inter', sans-serif", fontWeight:800, letterSpacing:"-0.02em", color:G.textStrong }}>{title}</h1>
-        {sub && <p style={{ fontSize:fz(14), color:G.textBody, margin:"4px 0 0", ...F.body }}>{sub}</p>}
+        <h1 style={{ margin:0, ...TYPE.pageTitle(isMobile), color:G.textStrong }}>{title}</h1>
+        {sub && <p style={{ ...TYPE.body(false), color:G.textBody, margin:"4px 0 0" }}>{sub}</p>}
       </div>
       {right}
     </div>
@@ -12005,7 +12118,7 @@ function DshCard({ title, sub, aside, label, testId, id, isMobile, style, childr
       style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "20px 22px", minWidth:0, ...style }}>
       {(title || aside) && (
         <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:10, flexWrap:"wrap", marginBottom: sub ? 4 : (isMobile ? 12 : 16) }}>
-          <h3 style={{ margin:0, fontSize:fz(isMobile ? 17 : 19), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>{title}</h3>
+          <h3 style={{ margin:0, ...TYPE.sectionTitle(isMobile), color:G.textStrong }}>{title}</h3>
           {aside}
         </div>
       )}
@@ -12304,6 +12417,7 @@ function LguDashboard({ store = {} }) {
   const dueToday    = repayments.filter(r=>r.dueDate===today&&r.status!=="Closed");
   const accent = dshAccent();
   const gap = isMobile ? 12 : 16;
+  const [plansOpen, setPlansOpen] = useState(false);   // 1.2: the Kuwaderno plans waiting for a decision
 
   // A1 · H3 User control: every alert opens the records it counts, already filtered.
   const in7ISO = phDateOf(new Date(Date.now() + 7 * 86400000));
@@ -12320,6 +12434,12 @@ function LguDashboard({ store = {} }) {
         title={user?.role === "city_councilor" ? "City Councilor Overview" : "LGU Admin Overview"}
         subtitle={<>City Government of San Pedro · Laguna<br />Dagdag Puhunan · Zero Interest · {new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</>} />
 
+      {plansOpen && (
+        <Modal soft onClose={() => setPlansOpen(false)} title="Kuwaderno plans waiting">
+          <KuwadernoPlansList store={store} />
+        </Modal>
+      )}
+
       {/* ── PRIORITY ALERTS (shown first) ─────────────────────────────────── */}
       <DshAttention title="Priority Alerts" isMobile={isMobile} items={!(overdue.length>0||pendingVerif.length>0||dueToday.length>0||upcomingDue.length>0) ? [] : [
         { icon:"alert",        tone:DSH_TONE.red,    label:"Overdue Accounts",      count:overdue.length,      sub:`${formatPeso(overdueBalance)} total unpaid balance`, go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
@@ -12330,7 +12450,7 @@ function LguDashboard({ store = {} }) {
       ]} />
 
       {/* ── KPI TILES ──────────────────────────────────────────────────────── */}
-      <div style={{ display:"grid", gridTemplateColumns: isMobile?"1fr 1fr":"repeat(3, minmax(0, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile?"1fr":"repeat(3, minmax(0, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
         {[
           { icon:"doc",    tone:DSH_TONE.blue,   label:"Applications",   value:apps.length,                     sub:"all time", go:()=>store.nav?.("applications") },
           { icon:"check",  tone:DSH_TONE.green,  label:"Active loans",   value:active.length,                   sub: overdue.length ? `${overdue.length} of them overdue` : "being repaid", go:()=>store.nav?.("accounts", { refs: active.map(r => r.ref), label:"Active loans (still being paid)" }) },
@@ -12361,6 +12481,7 @@ function LguDashboard({ store = {} }) {
               args:{ statuses:["Under CI"], ciDecision:true, label:"Waiting for a decision" } },
             { label:"Ready for release", n: apps.filter(a => a.status === "Approved").length, sub:"approved, funds not yet released", page:"applications",
               args:{ statuses:["Approved"], label:"Approved, not yet released" } },
+            { label:"Kuwaderno plans waiting", n: repayments.reduce((t, r) => t + openPlanCountOf(store, r), 0), sub:"repayment plans to accept or decline", act:() => setPlansOpen(true) },
             { label:"Edit requests", n: apps.filter(a => workEditIds.has(a.id)).length, sub:"locked files waiting for your decision", page:"applications",
               args:{ editRequests:true, label:"Edit requests" } },
             { label:"Overdue accounts", n: repayments.filter(r => r.status === "Overdue").length, sub:`${formatPeso(overdueBalance)} unpaid`, page:"accounts",
@@ -12376,7 +12497,7 @@ function LguDashboard({ store = {} }) {
               </span>
               <span style={{ display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
                 <span style={{ fontSize:fz(22), fontWeight:800, letterSpacing:"-0.02em", fontFamily:"'Inter', sans-serif", fontVariantNumeric:"tabular-nums", color: w.n ? G.textStrong : G.textMuted }}>{w.n}</span>
-                <button type="button" disabled={!w.n} onClick={()=>store.nav?.(w.page, w.args)}
+                <button type="button" disabled={!w.n} onClick={w.act || (()=>store.nav?.(w.page, w.args))}
                   style={{ ...dshSoftBtn(isMobile), opacity: w.n ? 1 : 0.5, cursor: w.n ? "pointer" : "not-allowed" }} aria-label={`Open ${w.label.toLowerCase()}`}>Open</button>
               </span>
             </div>
@@ -12482,7 +12603,7 @@ function CoopDashboard({ store = {} }) {
       ]} />
 
       {/* KPIs */}
-      <div style={{ display:"grid",gridTemplateColumns: isMobile?"1fr 1fr":"repeat(auto-fit, minmax(180px, 1fr))",gap: isMobile ? 8 : 12,marginBottom: isMobile ? 12 : 16 }}>
+      <div style={{ display:"grid",gridTemplateColumns: isMobile?"1fr":"repeat(auto-fit, minmax(180px, 1fr))",gap: isMobile ? 8 : 12,marginBottom: isMobile ? 12 : 16 }}>
         {[
           // P3 (27 Nov): each figure opens the records behind it, as on the LGU Admin's dashboard.
           { icon:"doc",    label:"Total Apps",   value:apps.length,              tone:DSH_TONE.blue,   go:()=>store.nav?.("applications") },
@@ -12509,16 +12630,16 @@ function CoopDashboard({ store = {} }) {
           // C2 (28 Nov): a row opens that loan in Loans & Collections (payments, Record payment).
           <button type="button" key={r.id} data-testid="tracker-row" onClick={()=>store.nav?.("accounts", { refs:[r.ref], label:`${r.name} · ${r.ref}` })} {...dshHover}
             aria-label={`${r.name}, ${r.ref}, ${r.status}, balance ${formatPeso(r.balance)}. Open the loan`} className="row-hover"
-            style={{ all:"unset", boxSizing:"border-box", width:"100%", minHeight:56, cursor:"pointer", display:"flex",alignItems:"center",gap: isMobile ? 10 : 14,padding:"10px 8px",borderTop:`1px solid ${G.border}` }}>
-            <div style={{ flex:1,minWidth:0 }}>
+            style={{ all:"unset", boxSizing:"border-box", width:"100%", minHeight:56, cursor:"pointer", display:"flex",alignItems:"center",gap: isMobile ? "6px 10px" : 14,flexWrap: isMobile ? "wrap" : "nowrap",padding:"10px 8px",borderTop:`1px solid ${G.border}` }}>
+            <div style={{ flex: isMobile ? "1 1 100%" : 1,minWidth:0 }}>
               <div style={{ fontSize:fz(14),...F.medium,color:G.textStrong,overflowWrap:"anywhere" }}>{r.name}</div>
               <div style={{ fontSize:fz(12.5),color:G.textMuted,...F.body }}>{r.ref} · Due {r.dueDate}</div>
             </div>
-            <div style={{ textAlign:"right",flexShrink:0 }}>
+            <div style={{ textAlign: isMobile ? "left" : "right",flexShrink:0 }}>
               <div style={{ fontSize:fz(14),fontWeight:700,color:r.status==="Overdue"?dshInk(DSH_TONE.red):G.textStrong,fontVariantNumeric:"tabular-nums" }}>{formatPeso(r.balance)}</div>
               <div style={{ fontSize:fz(12),color:G.textMuted }}>balance</div>
             </div>
-            <BorrowerPill status={r.status} />
+            <span style={isMobile ? { marginLeft:"auto" } : undefined}><BorrowerPill status={r.status} /></span>
             {!isMobile && <span aria-hidden="true" style={{ display:"flex", transform:"rotate(-90deg)" }}><Icon name="chevronDown" size={16} color={G.textMuted} /></span>}
           </button>
         ))}
@@ -12574,7 +12695,7 @@ function MsmeDashboard({ store = {}, onNav }) {
           { label:t.paid,       value:formatPeso(myRepay?myRepay.paid:0),                    color:G.textSuccess },
           { label:t.balance,    value:formatPeso(myRepay?myRepay.balance:myApp.amount),      color:isOverdue?G.textDanger:G.textStrong },
         ].map(k => (
-          <div key={k.label} style={{ minWidth:0 }}>
+          <div key={k.label} style={{ minWidth:0, ...(isMobile && k.mono ? { gridColumn:"1 / -1" } : null) }}>
             <div style={{ fontSize:fz(isMobile ? 16 : 20), lineHeight:1.2, fontWeight:800, letterSpacing: k.mono ? 0 : "-0.02em", fontVariantNumeric:"tabular-nums", color:k.color, overflowWrap:"anywhere", fontFamily: k.mono ? undefined : "'Inter', sans-serif", ...(k.mono ? F.figure : {}) }}>{k.value}</div>
             <div style={{ marginTop:3, fontSize:fz(isMobile ? 12 : 13.5), color:G.textBody, ...F.body }}>{k.label}</div>
           </div>
@@ -12612,7 +12733,7 @@ function MsmeDashboard({ store = {}, onNav }) {
   return (
     <div style={{ padding: isMobile?16:28 }}>
       {myRepay && (
-        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: isMobile ? 8 : 12, marginBottom:18 }}>
+        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, 1fr)", gap: isMobile ? 8 : 12, marginBottom:18 }}>
           <BorrowerStatTile testId="b-stat-made" isMobile={isMobile} onOpen={openLoan} openLabel={t.seeLoan} icon="check" tone="#2FA866"
             label={t.statMade} value={totalInst ? t.statOf(madeInst, totalInst) : String(madeInst)} />
           <BorrowerStatTile testId="b-stat-next" isMobile={isMobile} onOpen={openLoan} openLabel={t.seeLoan} icon="clock"
@@ -17848,7 +17969,7 @@ function KuwadernoOptional({ store = {}, loan, lang = "en" }) {
     Promise.resolve(store.loadCashflow?.(loan?.id)).then(d => { if (on) setMonths((d?.logs || []).length); });
     return () => { on = false; };
   }, [loan?.id, store.salesLogs]);
-  const shown = open === null ? months > 0 : open;   // no choice yet: open only if months are recorded
+  const shown = open === null ? true : open;   // 2.6: open until the borrower folds it away, and it stays folded once they do
   const toggle = () => { const v = !shown; setOpen(v); try { localStorage.setItem(key, v ? "1" : "0"); } catch {} };
   const fil = lang === "fil";
   return (
@@ -17868,6 +17989,160 @@ function KuwadernoOptional({ store = {}, loan, lang = "en" }) {
   );
 }
 
+// 1.2: the plans waiting for a decision, across every loan, each with Accept and Decline right on it.
+// A loan's open plans are counted from the loan itself (the server) or from the saved plans (demo).
+const openPlanCountOf = (store, r) => r.plansOpen ?? (store.repaymentPlans || []).filter(p => p.repaymentId === r.id && p.status === "Proposed").length;
+function KuwadernoPlanCard({ store, loan, plan, onDecided }) {
+  const { isMobile } = useResponsive();
+  const [why, setWhy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [all, setAll] = useState(false);
+  const key = `plandecide:${plan.id}`;
+  const busy = !!store.isBusy?.(key);
+  const serverErr = store.lastError?.key === key ? store.lastError.message : "";
+  const total = plan.rows.reduce((t, r) => t + r.newAmount, 0);
+  const shown = all ? plan.rows : plan.rows.slice(0, 4);
+  const decide = async (decision) => {
+    if (decision === "Rejected" && why.trim().length < 5) { setMsg("Say why you are declining (at least 5 characters)."); return; }
+    setMsg("");
+    const res = await store.decideCashflowPlan?.(plan.id, decision, why);
+    if (res) onDecided?.(`${decision === "Approved" ? "Accepted" : "Declined"} the plan for ${loan.name} (${loan.ref}).`);
+  };
+  return (
+    <section data-testid="plan-card" aria-label={`Plan for ${loan.name}, ${loan.ref}`} style={{ border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 14 : "16px 18px", background:G.cardBg, marginBottom:12 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap", alignItems:"baseline" }}>
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontSize:fz(15.5), fontWeight:700, fontFamily:"'Inter', sans-serif", color:G.textStrong, overflowWrap:"anywhere" }}>{loan.name}</div>
+          <div style={{ fontSize:fz(12.5), color:G.textMuted, ...F.body }}>{loan.ref} · proposed by {plan.proposedBy || "the system"}</div>
+        </div>
+        <div style={{ fontSize:fz(12.5), color:G.textBody, ...F.body }}>{plan.rows.length} instalment{plan.rows.length === 1 ? "" : "s"} · same total {formatPeso(total)}</div>
+      </div>
+      <div style={{ margin:"10px 0 4px", display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fill, minmax(250px, 1fr))", gap:6 }}>
+        {shown.map(r => {
+          const up = r.newAmount > r.oldAmount + 0.004, down = r.newAmount < r.oldAmount - 0.004;
+          const tone = up ? DSH_TONE.green : down ? DSH_TONE.amber : DSH_TONE.blue;
+          return (
+            <div key={r.instalment} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"7px 10px", borderRadius:10, background:dshTint(tone, "0D", "14"), fontSize:fz(12.5), ...F.figure }}>
+              <span style={{ color:G.textBody, whiteSpace:"nowrap" }}>{r.dueDate}</span>
+              <span style={{ color:G.textStrong, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}><span style={{ color:G.textMuted }}>{formatPeso(r.oldAmount)}</span> → <b>{formatPeso(r.newAmount)}</b> <span aria-hidden="true" style={{ color:dshInk(tone) }}>{up ? "▲" : down ? "▼" : ""}</span></span>
+            </div>
+          );
+        })}
+      </div>
+      {plan.rows.length > 4 && (
+        <button type="button" onClick={() => setAll(v => !v)} style={{ background:"none", border:"none", cursor:"pointer", padding:"6px 0", minHeight:36, color:dshAccent(), fontSize:fz(13), ...F.medium }}>
+          {all ? "Show fewer" : `Show all ${plan.rows.length} instalments`}
+        </button>
+      )}
+      {plan.borrowerReply && (
+        <div role="note" style={{ marginTop:6, padding:"8px 12px", borderRadius:10, background:dshTint(DSH_TONE.blue, "1A", "26"), color:G.textBody, fontSize:fz(12.5), ...F.body }}>
+          <b>The borrower {plan.borrowerReply.answer === "ok" ? "said OK to this plan." : "asked for a change:"}</b>{plan.borrowerReply.answer === "ok" ? "" : ` ${plan.borrowerReply.note}`}
+        </div>
+      )}
+      {(plan.flags || []).length > 0 && (
+        <div role="note" style={{ marginTop:6, padding:"8px 12px", borderRadius:10, background:dshTint(DSH_TONE.amber, "1A", "26"), color:G.textBody, fontSize:fz(12.5), ...F.body }}>
+          <b>Check affordability:</b> {plan.flags.map(f => `${f.dueDate}: ${f.message}`).join(" ")}
+        </div>
+      )}
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"stretch", marginTop:12 }}>
+        <input value={why} onChange={e => { setWhy(e.target.value); setMsg(""); }} maxLength={300} aria-label={`Reason for ${loan.ref} (optional if you accept, needed to decline)`}
+          placeholder="Reason (optional to accept, needed to decline)" style={css.input({ flex:"1 1 220px", minWidth:0, marginBottom:0 })} />
+        <button type="button" className="btn-primary" data-testid="plan-accept" disabled={busy} onClick={() => decide("Approved")} style={{ fontSize:fz(13), padding:"0 18px", minHeight:44 }}>Accept</button>
+        <button type="button" data-testid="plan-decline" disabled={busy} onClick={() => decide("Rejected")}
+          style={{ fontSize:fz(13), padding:"0 18px", minHeight:44, borderRadius:R.pill, border:"none", cursor:"pointer", background:dshTint(DSH_TONE.red, "1A", "26"), color:dshInk(DSH_TONE.red), ...F.medium }}>Decline</button>
+      </div>
+      {(msg || serverErr) && <div role="alert" style={{ marginTop:8, fontSize:fz(12.5), color:G.danger, ...F.body }}>{msg || serverErr}</div>}
+    </section>
+  );
+}
+function KuwadernoPlansList({ store = {} }) {
+  const [items, setItems] = useState(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    let on = true;
+    const loans = (store.repayments || []).filter(r => openPlanCountOf(store, r) > 0);
+    Promise.all(loans.map(async l => {
+      const d = await store.loadCashflow?.(l.id);
+      const plan = (d?.plans || []).find(p => p.status === "Proposed");
+      return plan ? { loan: l, plan } : null;
+    })).then(list => { if (on) setItems(list.filter(Boolean)); });
+    return () => { on = false; };
+  }, [store.repaymentPlans, store.repayments]);
+  return (
+    <div data-testid="plans-list">
+      {note && <div role="status" style={{ marginBottom:12, padding:"10px 14px", borderRadius:12, background:dshTint(DSH_TONE.green, "1A", "26"), color:G.textStrong, fontSize:fz(13.5), ...F.medium }}>{note}</div>}
+      {items === null && <div style={{ color:G.textMuted, fontSize:fz(13.5), ...F.body }}>Loading plans…</div>}
+      {items && items.length === 0 && <DshEmpty icon="check" title="No plans waiting" sub="When a Coop Officer proposes a repayment plan from a borrower's sales, it will be listed here." />}
+      {(items || []).map(({ loan, plan }) => <KuwadernoPlanCard key={plan.id} store={store} loan={loan} plan={plan} onDecided={setNote} />)}
+    </div>
+  );
+}
+
+// 2.6 · the borrower's own summary of their notebook. Everything here is something the borrower can act on.
+function KuwadernoBorrowerInsights({ ins, B, onRecordPrev }) {
+  const { isMobile } = useResponsive();
+  const need = CASHFLOW_LIMITS.minMonths;
+  const peso0 = (n) => formatPeso(Math.round(n));
+  let summary;
+  if (ins.months === 0) summary = B("Start with last month: write down your total sales. It takes about a minute.", "Magsimula sa nakaraang buwan: isulat ang kabuuang benta. Isang minuto lang ito.");
+  else if (ins.months < need) summary = B(`You have ${ins.months} month${ins.months === 1 ? "" : "s"} recorded. ${need - ins.months} more, and your Coop Officer can propose instalments that follow your busy and slow months.`,
+    `May ${ins.months} buwan ka nang naitala. ${need - ins.months} pa, at maaari nang magmungkahi ang Coop Officer ng hulog na sumusunod sa mabenta at matumal mong buwan.`);
+  else if (ins.spread >= 0.2 && ins.best && ins.lean) summary = B(`Your best month is ${cfMonthLabel(ins.best.month)} (${peso0(ins.best.sales)}) and your slowest is ${cfMonthLabel(ins.lean.month)} (${peso0(ins.lean.sales)}). Keep some of a busy month's sales aside for slow months like ${cfMonthLabel(ins.lean.month)}.`,
+    `Pinakamabenta ang ${cfMonthLabel(ins.best.month)} (${peso0(ins.best.sales)}) at pinakamatumal ang ${cfMonthLabel(ins.lean.month)} (${peso0(ins.lean.sales)}). Mag-ipon ng bahagi ng benta sa mabentang buwan para sa matumal na buwan tulad ng ${cfMonthLabel(ins.lean.month)}.`);
+  else summary = B(`Your sales are steady, about ${peso0(ins.mean)} a month, so equal instalments suit you.`, `Panatag ang benta mo, mga ${peso0(ins.mean)} kada buwan, kaya bagay sa iyo ang pantay na hulog.`);
+  const arrow = ins.trend ? (ins.trend.dir === "up" ? "▲" : ins.trend.dir === "down" ? "▼" : "▬") : "";
+  const trendTone = ins.trend?.dir === "up" ? DSH_TONE.green : ins.trend?.dir === "down" ? DSH_TONE.amber : DSH_TONE.blue;
+  const trendText = ins.trend && (ins.trend.dir === "flat"
+    ? B(`${cfMonthLabel(ins.trend.month)} sales are about the same as the ${ins.trend.over === 1 ? "month" : `${ins.trend.over} months`} before.`, `Halos pareho ang benta ng ${cfMonthLabel(ins.trend.month)} sa ${ins.trend.over === 1 ? "naunang buwan" : `naunang ${ins.trend.over} buwan`}.`)
+    : B(`${cfMonthLabel(ins.trend.month)} sales are ${ins.trend.pct}% ${ins.trend.dir === "up" ? "higher" : "lower"} than the ${ins.trend.over === 1 ? "month" : `${ins.trend.over} months`} before.`,
+        `Ang benta ng ${cfMonthLabel(ins.trend.month)} ay ${ins.trend.pct}% na ${ins.trend.dir === "up" ? "mas mataas" : "mas mababa"} kaysa sa ${ins.trend.over === 1 ? "naunang buwan" : `naunang ${ins.trend.over} buwan`}.`));
+  const n = ins.next, share = n?.share;
+  const meterTone = share == null ? DSH_TONE.blue : share > CASHFLOW_LIMITS.affordabilityShare ? DSH_TONE.red : share > 0.10 ? DSH_TONE.amber : DSH_TONE.green;
+  const meterWord = share == null ? "" : share > CASHFLOW_LIMITS.affordabilityShare ? B("heavy", "mabigat") : share > 0.10 ? B("getting tight", "medyo masikip") : B("comfortable", "kaya");
+  const scale = 0.25;   // the bar is full at 25% of a month's sales; the tick marks the 15% the plan limit uses
+  const mLabel = n ? new Date(`${n.dueDate.slice(0, 7)}-01T00:00:00Z`).toLocaleString("en-PH", { month: "long", timeZone: "UTC" }) : "";
+  return (
+    <div data-testid="kuwaderno-insights" style={{ marginBottom: 14, padding: isMobile ? 14 : 16, borderRadius: 16, background: dshTint(DSH_TONE.green, "0D", "14") }}>
+      <div data-testid="kw-summary" style={{ fontSize: fz(14.5), lineHeight: 1.55, color: G.textStrong, ...F.medium }}>{summary}</div>
+      {ins.trend && (
+        <div data-testid="kw-trend" style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "baseline", fontSize: fz(13), color: G.textBody, ...F.body }}>
+          <span aria-hidden="true" style={{ color: dshInk(trendTone), fontSize: fz(14) }}>{arrow}</span><span>{trendText}</span>
+        </div>
+      )}
+      {ins.months < need && (
+        <div data-testid="kw-progress" style={{ marginTop: 10 }}>
+          <div style={{ fontSize: fz(12.5), color: G.textBody, marginBottom: 4, ...F.medium }}>{B(`${ins.months} of ${need} months recorded`, `${ins.months} sa ${need} buwan ang naitala`)}</div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={need} aria-valuenow={ins.months} aria-label={B(`${ins.months} of ${need} months recorded`, `${ins.months} sa ${need} buwan ang naitala`)}
+            style={{ height: 8, borderRadius: 99, background: dshTrack(), overflow: "hidden" }}>
+            <div style={{ width: `${Math.round(ins.months / need * 100)}%`, height: "100%", background: dshAccent(), borderRadius: 99 }} />
+          </div>
+        </div>
+      )}
+      {ins.missingPrev && (
+        <div data-testid="kw-reminder" role="status" style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "10px 12px", borderRadius: 12, background: dshTint(DSH_TONE.amber, "1A", "26"), fontSize: fz(13), color: G.textStrong, ...F.body }}>
+          <span style={{ flex: "1 1 200px" }}>{B(`You haven't recorded ${cfMonthLabel(ins.prevMonth)} yet.`, `Hindi mo pa naitatala ang ${cfMonthLabel(ins.prevMonth)}.`)}</span>
+          <button type="button" data-testid="kw-record-prev" onClick={onRecordPrev} style={{ ...dshSoftBtn(isMobile), minHeight: 40 }}>{B("Record it", "Itala ito")}</button>
+        </div>
+      )}
+      {n && share != null && (
+        <div data-testid="kw-meter" style={{ marginTop: 12 }}>
+          <div style={{ fontSize: fz(12.5), color: G.textBody, marginBottom: 4, ...F.medium }}>{B("Your next instalment compared with your usual sales", "Ang susunod mong hulog kumpara sa karaniwan mong benta")}</div>
+          <div role="img" aria-label={B(`Next instalment ${peso0(n.amount)} is ${Math.round(share * 100)}% of usual sales, ${meterWord}`, `Ang susunod na hulog na ${peso0(n.amount)} ay ${Math.round(share * 100)}% ng karaniwang benta, ${meterWord}`)}
+            style={{ position: "relative", height: 10, borderRadius: 99, background: dshTrack() }}>
+            <div style={{ width: `${Math.min(100, Math.round(share / scale * 100))}%`, height: "100%", borderRadius: 99, background: meterTone }} />
+            <span aria-hidden="true" style={{ position: "absolute", left: `${CASHFLOW_LIMITS.affordabilityShare / scale * 100}%`, top: -3, bottom: -3, width: 2, background: G.textMuted, opacity: 0.6 }} />
+          </div>
+          <div style={{ marginTop: 6, fontSize: fz(13), color: G.textBody, lineHeight: 1.5, ...F.body }}>
+            {B(`${peso0(n.amount)} due ${n.dueDate} is about ${Math.round(share * 100)}% of ${n.basis === "month" ? `your usual ${mLabel} sales (${peso0(n.usual)})` : `an average month of your sales (${peso0(n.usual)}); ${mLabel} is not recorded yet`}. `,
+               `Ang ${peso0(n.amount)} na hulog sa ${n.dueDate} ay mga ${Math.round(share * 100)}% ng ${n.basis === "month" ? `karaniwan mong benta tuwing ${mLabel} (${peso0(n.usual)})` : `karaniwang buwan ng benta mo (${peso0(n.usual)}); wala pang naitala sa ${mLabel}`}. `)}
+            <b style={{ color: dshInk(meterTone) }}>{meterWord}</b>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
   // F7: the borrower reads it in one language, the one they chose; staff read English.
   const B = (en, fil) => (audience === "borrower" ? L(lang, en, fil) : en);
@@ -17880,6 +18155,9 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
   const [form, setForm] = useState({ month: cfPrevMonth(), sales: "", days: "" });
   const [why, setWhy] = useState("");
   const [note, setNote] = useState("");
+  const [asking, setAsking] = useState(false);          // 2.6: the borrower is writing what to change in a proposed plan
+  const [askNote, setAskNote] = useState("");
+  const [sentReply, setSentReply] = useState(null);     // the borrower's own answer, kept on this device when the server does not echo it back
   const [ocr, setOcr] = useState(null);               // what a photo (or the sample page) was read as
   const [ocrTotal, setOcrTotal] = useState("");
   const [ocrChecked, setOcrChecked] = useState(false);
@@ -17904,6 +18182,14 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
   const open = plans.find(p => p.status === "Proposed");
   const decided = plans.find(p => p.status === "Approved" || p.status === "Rejected");
   const enough = idx.months >= CASHFLOW_LIMITS.minMonths;
+  const ins = audience === "borrower" && data ? kuwadernoInsight({ logs: data.logs, schedule: data.schedule, prevMonth: cfPrevMonth() }) : null;
+  const replyKey = open ? `dp_plan_reply_${open.id}` : null;
+  const savedReply = open ? (open.borrowerReply || sentReply || (() => { try { return JSON.parse(localStorage.getItem(replyKey) || "null"); } catch { return null; } })()) : null;
+  const sendReply = async (answer) => {
+    const r = await store.replyToCashflowPlan?.(open.id, answer, answer === "change" ? askNote : "");
+    if (r) { setSentReply(r); setAsking(false); setAskNote(""); try { localStorage.setItem(replyKey, JSON.stringify(r)); } catch {} }
+  };
+  const recordPrev = () => { setForm(f => ({ ...f, month: cfPrevMonth() })); setTimeout(() => document.getElementById(`cf-sales-${loan.id}`)?.focus(), 0); };
 
   const save = async () => {
     setNote("");
@@ -17922,10 +18208,14 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
                                                      confidence: ocr.sample ? null : ocr.confidence });
     if (res) { setOcr(null); setNote(`Saved ${cfMonthLabel(res.month)}: ${formatPeso(res.sales)}${ocr.sample ? " (from the sample page)" : " (read from the photo, checked by you)"}.`); refresh(); }
   };
-  const propose = async () => { setNote(""); const p = await store.proposeCashflowPlan?.(loan.id); if (p) { setNote("Plan proposed. Check it below, then approve or reject it."); refresh(); } };
+  const propose = async () => { setNote(""); const p = await store.proposeCashflowPlan?.(loan.id); if (p) { setNote("Plan proposed. Check it below, then accept or decline it."); refresh(); } };
+  const [whyErr, setWhyErr] = useState("");
   const decide = async (decision) => {
+    // Declining needs a reason; accepting does not. The rule is said in words, not by a dimmed button.
+    if (decision === "Rejected" && why.trim().length < 5) { setWhyErr("Say why you are declining (at least 5 characters)."); return; }
+    setWhyErr("");
     const p = await store.decideCashflowPlan?.(open.id, decision, why);
-    if (p) { setWhy(""); setNote(decision === "Approved" ? "Plan approved. The instalments below now follow the sales." : "Plan rejected. The schedule stays as it was."); refresh(); }
+    if (p) { setWhy(""); setNote(decision === "Approved" ? "Plan accepted. The instalments below now follow the sales." : "Plan declined. The schedule stays as it was."); refresh(); }
   };
   const barColor = (r) => r >= 1.1 ? G.primaryStrong : r <= 0.9 ? G.warning : G.textMuted;
   const box = { padding: isMobile ? 14 : 18, borderRadius: R.md, border: `1px solid ${G.border}`, background: G.white, marginBottom: 14 };
@@ -17939,8 +18229,10 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
           ? (lang === "fil"
               ? <>Isulat ang kabuuang benta bawat buwan mula sa inyong kuwaderno. Kapag may 3 buwan na, maaaring ihanda ng Coop Officer ang mga hulog na sumusunod sa inyong benta: mas mababa sa matumal na buwan, mas mataas sa mabentang buwan. <b>Pareho pa rin ang kabuuan at walang interes.</b></>
               : <>Record each month's total sales from your notebook. With 3 months, the Coop Officer can prepare instalments that follow your sales: lower in slow months, higher in busy months. <b>Same total, still zero interest.</b></>)
-          : <>Monthly sales from the borrower's notebook (kuwaderno). With at least 3 months, the system proposes instalments that follow the business's busy and slow months. The total stays the same, each instalment stays within 0.6×–1.4× of what it was, and a person approves every plan.</>}
+          : <>Monthly sales from the borrower's notebook (kuwaderno). With at least 3 months, the system proposes instalments that follow the business's busy and slow months. The total stays the same, each instalment stays within 0.6×–1.4× of what it was, and a person accepts every plan.</>}
       </div>
+
+      {ins && <KuwadernoBorrowerInsights ins={ins} B={B} onRecordPrev={recordPrev} />}
 
       <div style={box}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
@@ -18130,29 +18422,61 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
                 <b>{B("Check affordability:", "Suriin kung kaya:")}</b> {open.flags.map(f => `${f.dueDate}: ${f.message}`).join(" ")}
               </div>
             )}
+            {isStaff && open.borrowerReply && (
+              <div role="note" data-testid="cf-borrower-said" style={{ marginTop: 10, padding: "8px 12px", borderRadius: R.sm, background: G.accentTint, border: `1px solid ${G.accentLight}`, color: G.accentText, fontSize: fz(12.5), ...F.body }}>
+                <b>The borrower {open.borrowerReply.answer === "ok" ? "said OK to this plan." : "asked for a change:"}</b>{open.borrowerReply.answer === "ok" ? "" : ` ${open.borrowerReply.note}`}
+              </div>
+            )}
             {isStaff ? (
               <div style={{ marginTop: 12 }}>
-                <label htmlFor={`cf-why-${loan.id}`} style={label}>Reason for your decision</label>
-                <textarea id={`cf-why-${loan.id}`} rows={2} value={why} onChange={e => setWhy(e.target.value)}
+                <label htmlFor={`cf-why-${loan.id}`} style={label}>Reason <span style={{ color: G.textMuted }}>(optional if you accept, needed to decline)</span></label>
+                <textarea id={`cf-why-${loan.id}`} rows={2} value={why} onChange={e => { setWhy(e.target.value); setWhyErr(""); }}
                   placeholder="e.g. Matches her slow January–February and busy December" style={css.input({ marginBottom: 8, resize: "vertical" })} />
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button type="button" className="btn-primary" style={{ fontSize: fz(13), padding: "10px 16px" }}
-                    disabled={why.trim().length < 5 || store.isBusy?.(`plandecide:${open.id}`)} onClick={() => decide("Approved")}>Approve plan</button>
-                  <button type="button" className="btn-secondary" style={{ fontSize: fz(13), padding: "10px 16px" }}
-                    disabled={why.trim().length < 5 || store.isBusy?.(`plandecide:${open.id}`)} onClick={() => decide("Rejected")}>Reject</button>
-                  <span style={{ fontSize: fz(12), color: G.textMuted, alignSelf: "center", ...F.body }}>A reason of at least 5 characters is needed.</span>
+                  <button type="button" className="btn-primary" style={{ fontSize: fz(13), padding: "10px 16px" }} data-testid="cf-accept"
+                    disabled={store.isBusy?.(`plandecide:${open.id}`)} onClick={() => decide("Approved")}>Accept plan</button>
+                  <button type="button" className="btn-secondary" style={{ fontSize: fz(13), padding: "10px 16px" }} data-testid="cf-decline"
+                    disabled={store.isBusy?.(`plandecide:${open.id}`)} onClick={() => decide("Rejected")}>Decline</button>
                 </div>
-                {errorBox(err(`plandecide:${open.id}`))}
+                {errorBox(whyErr || err(`plandecide:${open.id}`))}
               </div>
             ) : (
-              <div style={{ fontSize: fz(12.5), color: G.textSecondary, marginTop: 10, ...F.body }}>{B("Waiting for the Coop Officer's decision.", "Hinihintay ang desisyon ng Coop Officer.")}</div>
+              <div style={{ marginTop: 10 }} data-testid="cf-borrower-reply">
+                <div style={{ fontSize: fz(12.5), color: G.textSecondary, ...F.body }}>{B("Waiting for the Coop Officer's decision. Does this plan work for you?", "Hinihintay ang desisyon ng Coop Officer. Kaya ba ng plano na ito?")}</div>
+                {savedReply ? (
+                  <div role="status" data-testid="cf-reply-sent" style={{ marginTop: 8, padding: "10px 12px", borderRadius: 12, background: dshTint(DSH_TONE.green, "1A", "26"), fontSize: fz(13), color: G.textStrong, ...F.medium }}>
+                    {savedReply.answer === "ok" ? B("You told your Coop Officer: OK.", "Sinabi mo sa Coop Officer: OK.") : B(`You asked for a change: ${savedReply.note}`, `Humiling ka ng pagbabago: ${savedReply.note}`)}
+                    <span style={{ color: G.textMuted, ...F.body }}> {B("The officer still decides.", "Ang officer pa rin ang magpapasya.")}</span>
+                  </div>
+                ) : asking ? (
+                  <div style={{ marginTop: 8 }}>
+                    <label htmlFor={`cf-ask-${loan.id}`} style={label}>{B("What would you like changed?", "Ano ang gusto mong baguhin?")}</label>
+                    <textarea id={`cf-ask-${loan.id}`} rows={2} maxLength={300} value={askNote} onChange={e => setAskNote(e.target.value)}
+                      placeholder={B("e.g. January is a slow month for me", "hal. matumal ang Enero sa akin")} style={css.input({ marginBottom: 8, resize: "vertical" })} />
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button type="button" className="btn-primary" data-testid="cf-ask-send" style={{ fontSize: fz(13), padding: "10px 16px", minHeight: 44 }}
+                        disabled={askNote.trim().length < 5 || store.isBusy?.(`planreply:${open.id}`)} onClick={() => sendReply("change")}>{B("Send", "Ipadala")}</button>
+                      <button type="button" className="btn-ghost" style={{ fontSize: fz(13), padding: "10px 16px", minHeight: 44 }} onClick={() => { setAsking(false); setAskNote(""); }}>{B("Cancel", "Kanselahin")}</button>
+                      <span style={{ fontSize: fz(12), color: G.textMuted, alignSelf: "center", ...F.body }}>{askNote.trim().length < 5 ? B("Write at least 5 characters.", "Magsulat ng hindi bababa sa 5 titik.") : ""}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                    <button type="button" className="btn-primary" data-testid="cf-reply-ok" style={{ fontSize: fz(13), padding: "10px 16px", minHeight: 44 }}
+                      disabled={store.isBusy?.(`planreply:${open.id}`)} onClick={() => sendReply("ok")}>{B("OK, this works for me", "OK, kaya ito")}</button>
+                    <button type="button" className="btn-secondary" data-testid="cf-reply-change" style={{ fontSize: fz(13), padding: "10px 16px", minHeight: 44 }} onClick={() => setAsking(true)}>{B("Ask for a change", "Humiling ng pagbabago")}</button>
+                  </div>
+                )}
+                {errorBox(err(`planreply:${open.id}`))}
+                <div style={{ fontSize: fz(12), color: G.textMuted, marginTop: 6, ...F.body }}>{B("Saying OK does not approve the plan. Your Coop Officer reads your answer and decides.", "Ang pagsabi ng OK ay hindi pag-apruba. Babasahin ng Coop Officer ang sagot mo at siya ang magpapasya.")}</div>
+              </div>
             )}
           </div>
         )}
 
         {decided && (
           <div style={{ fontSize: fz(12.5), color: G.textSecondary, marginTop: open ? 14 : 10, paddingTop: open ? 10 : 0, borderTop: open ? `1px solid ${G.divider}` : "none", ...F.body }}>
-            {B("Latest decision:", "Huling desisyon:")} <b style={{ color: decided.status === "Approved" ? G.primaryStrong : G.danger }}>{B(decided.status, decided.status === "Approved" ? "Aprubado" : "Hindi inaprubahan")}</b>
+            {B("Latest decision:", "Huling desisyon:")} <b style={{ color: decided.status === "Approved" ? G.primaryStrong : G.danger }}>{B(decided.status === "Approved" ? "Accepted" : "Declined", decided.status === "Approved" ? "Aprubado" : "Hindi inaprubahan")}</b>
             {decided.decidedBy ? ` ${B("by", "ni")} ${decided.decidedBy}` : ""}{decided.decidedAt ? ` ${B("on", "noong")} ${new Date(decided.decidedAt).toLocaleDateString("en-PH", { year:"numeric", month:"short", day:"numeric" })}` : ""}{decided.reason ? ` — ${decided.reason}` : ""}
           </div>
         )}
@@ -18304,26 +18628,32 @@ function AccountsPage({ store = {} }) {
 
   const actionsOf = (r, block) => {
     const count = r.paymentHistory?.length || 0;
-    return (<>
-      {/* P4 (27 Nov): the column was headed "History" but held the actions. */}
+    const canRecord = can(user, "payment.record") && r.balance > 0;
+    const canPlan = can(user, "view.program") && r.balance > 0;
+    // P4 (27 Nov): the column was headed "History" but held the actions.
+    const history = (
       <ClxPillBtn tone="grey" size="sm" block={block} testId="account-history" onClick={()=>setProfileFor(r)}
         ariaLabel={`Payment history of ${r.name}: ${count} payment${count===1?"":"s"}`}>
         History · {count} payment{count===1?"":"s"}
       </ClxPillBtn>
-      {/* Recording lived only in Collections. An officer looking
-          at a borrower here had to navigate away to post — which
-          is where a walk-in payment gets forgotten. */}
-      {can(user, "payment.record") && r.balance > 0 && (
-        <ClxPillBtn size="sm" block={block} onClick={()=>onRecord?.(r)}>Record payment</ClxPillBtn>
-      )}
-      {/* N1 · H7 flexibility: the sales and plan sit one click from the loan they shape. */}
-      {can(user, "view.program") && r.balance > 0 && (
-        <ClxPillBtn tone="grey" size="sm" block={block} onClick={()=>setCashflowFor(r)}
-          ariaLabel={`Kuwaderno: sales and repayment plan for ${r.name}`}>
-          Kuwaderno{openPlansOf(r) ? ` · ${openPlansOf(r)} to decide` : ""}
-        </ClxPillBtn>
-      )}
-    </>);
+    );
+    // Recording lived only in Collections. An officer looking at a borrower here had to navigate
+    // away to post, which is where a walk-in payment gets forgotten.
+    const record = canRecord && <ClxPillBtn size="sm" block={block} onClick={()=>onRecord?.(r)}>Record payment</ClxPillBtn>;
+    // N1 · H7 flexibility: the sales and plan sit one click from the loan they shape.
+    const plan = canPlan && (
+      <ClxPillBtn tone="grey" size="sm" block={block} onClick={()=>setCashflowFor(r)}
+        ariaLabel={`Kuwaderno: sales and repayment plan for ${r.name}`}>
+        Kuwaderno{openPlansOf(r) ? ` · ${openPlansOf(r)} to decide` : ""}
+      </ClxPillBtn>
+    );
+    // 2.1 mobile pass: on a phone each card has one main action; the rest wait under "More".
+    if (block) {
+      return record
+        ? (<>{record}<MoreActions>{history}{plan}</MoreActions></>)
+        : (<>{history}{plan && <MoreActions>{plan}</MoreActions>}</>);
+    }
+    return (<>{history}{record}{plan}</>);
   };
 
   return (
@@ -18762,6 +19092,32 @@ function cashflowIndex(logs) {
   const byMonth = {};
   for (const m of Object.keys(sums)) byMonth[m] = mean > 0 ? cfRound2(sums[m] / counts[m] / mean) : 1;
   return { mean: cfRound2(mean), byMonth, months: usable.length };
+}
+
+// 2.6 · what the borrower is told about their own notebook: a plain summary, progress to a plan, a reminder, how the
+// next instalment compares with their usual sales for that month, and the direction of the last month's sales.
+function kuwadernoInsight({ logs, schedule, prevMonth }) {
+  const sorted = [...(logs || [])].filter(l => l.month).sort((a, b) => a.month.localeCompare(b.month));
+  const idx = cashflowIndex(sorted);
+  const recent = sorted.slice(-12);
+  let best = null, lean = null;
+  for (const l of recent) { if (!best || l.sales > best.sales) best = l; if (!lean || l.sales < lean.sales) lean = l; }
+  const spread = idx.mean > 0 && best && lean ? (best.sales - lean.sales) / idx.mean : 0;
+  let trend = null;
+  if (sorted.length >= 2) {
+    const last = sorted[sorted.length - 1], before = sorted.slice(-4, -1);
+    const base = before.reduce((t, l) => t + Number(l.sales), 0) / before.length;
+    if (base > 0) { const pct = (Number(last.sales) - base) / base; trend = { dir: pct > 0.05 ? "up" : pct < -0.05 ? "down" : "flat", pct: Math.round(Math.abs(pct) * 100), month: last.month, over: before.length }; }
+  }
+  const have = new Set(sorted.map(l => l.month));
+  const nextRow = (schedule || []).find(x => x.status !== "Paid" && Number(x.paidAmount || 0) < Number(x.amount));
+  let next = null;
+  if (nextRow && idx.months >= 1 && idx.mean > 0) {
+    const mm = cfMonthOf(nextRow.dueDate), ratio = idx.byMonth[mm];
+    const usual = Math.round(idx.mean * (ratio ?? 1));
+    next = { amount: Number(nextRow.amount), dueDate: nextRow.dueDate, usual, basis: ratio == null ? "average" : "month", share: usual > 0 ? Number(nextRow.amount) / usual : null };
+  }
+  return { months: idx.months, mean: idx.mean, best, lean, spread, trend, next, missingPrev: idx.months >= 1 && !have.has(prevMonth), prevMonth };
 }
 
 function cfFitWithinBounds(weights, lo, hi, total) {
@@ -19236,7 +19592,7 @@ function CouncilorDashboard({ store = {} }) {
         </div>
       </div>
 
-      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(auto-fit, minmax(180px, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(180px, 1fr))", gap: isMobile ? 8 : 12, marginBottom:gap }}>
         {[
           { icon:"money", label:"Total Personal Capital",  value:`${formatPeso(totalContrib)}`, tone:DSH_TONE.purple },
           { icon:"clock", label:"Currently on Loan",       value:`${formatPeso(outstanding)}`,  tone:DSH_TONE.amber },
@@ -25243,7 +25599,6 @@ function AppShell() {
   const themeChoice = user ? (THEME_CHOICES.includes(user.theme) ? user.theme : "system") : loginTheme;
   const [, setSystemTick] = useState(0);
   if (THEME.choice !== themeChoice || THEME.dark !== resolveDark(themeChoice)) applyTheme(themeChoice);
-  SANS_HEADINGS = user?.role === "msme_borrower";   // borrowers see Inter everywhere, headings included
   // A1 · display settings: this account's, on this device; the defaults on the sign-in screen.
   const [displayPrefs, setDisplayPrefs] = useState(() => loadDisplay(user));
   const [displayOpen, setDisplayOpen] = useState(false);

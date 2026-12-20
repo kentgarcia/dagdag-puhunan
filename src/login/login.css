@@ -4,7 +4,7 @@
    on small screens (brand, copy, card, pills) so the form is never far down. */
 
 .lg-page {
-  --lg-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lg-font: "Inter", sans-serif;
   --lg-ink:        #0F3F22;   /* headings, labels */
   --lg-green:      #1B8548;   /* headline accent, label icons (large text / icons only) */
   --lg-primary:    #166534;   /* buttons, selected tab */

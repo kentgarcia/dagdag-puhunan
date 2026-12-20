@@ -36,7 +36,7 @@
 /* ── Menu ── */
 .sb-nav { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 12px 10px; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.28) transparent; }
 .sb-group + .sb-group { margin-top:14px; }
-.sb-group-label { padding:0 14px 6px; font-size:calc(11.5px * var(--dp-text,1)); font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.55); }
+.sb-group-label { padding:0 14px 6px; font-size:calc(12px * var(--dp-text,1)); font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.55); }
 
 /* the tab: a pill; the open page is lit green with a soft glow and a solid icon */
 .sb-item { position:relative; display:flex; align-items:center; gap:12px; width:100%; min-height:40px; margin:0 0 2px; padding:4px 14px 4px 14px;
