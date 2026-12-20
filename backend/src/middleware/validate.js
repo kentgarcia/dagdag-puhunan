@@ -67,7 +67,13 @@ const schemas = {
     amount: z.number().int().min(2000, "the minimum loan is 2,000").max(50000, "the maximum loan is 50,000"),   // item 1.3
     term_months: z.union([z.literal(6), z.literal(12), z.literal(18), z.literal(24)]),
     purpose: z.string().trim().max(300).optional(),
-  }).refine((d) => !!d.full_name || (!!d.surname && !!d.first_name),
+    // An exact spot recorded when the application is taken (optional). Always saved as
+    // unverified; staff confirm it on the map. Same service-area box as the database check.
+    latitude: z.number().min(14.30).max(14.42).optional(),
+    longitude: z.number().min(120.98).max(121.12).optional(),
+  }).refine((d) => (d.latitude === undefined) === (d.longitude === undefined),
+    { message: "a pin needs both a latitude and a longitude", path: ["latitude"] })
+    .refine((d) => !!d.full_name || (!!d.surname && !!d.first_name),
     { message: "enter the borrower's surname and first name", path: ["surname"] })
     .refine((d) => d.category_slug !== "other" || (d.category_other || "").length >= 3,
     { message: "describe the business type for an 'Other' category", path: ["category_other"] }),

@@ -151,6 +151,8 @@ router.post("/assisted", requireCap("app.encode"), handleUpload("thumbmark"),
     for (const k of Object.keys(raw)) if (raw[k] === "") delete raw[k];
     if (raw.amount !== undefined) raw.amount = Number(raw.amount);
     if (raw.term_months !== undefined) raw.term_months = Number(raw.term_months);
+    if (raw.latitude !== undefined) raw.latitude = Number(raw.latitude);
+    if (raw.longitude !== undefined) raw.longitude = Number(raw.longitude);
     const parsed = schemas.application.safeParse(raw);
     if (!parsed.success) {
       const first = parsed.error.issues[0];
