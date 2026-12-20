@@ -24781,9 +24781,15 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const upper = yOf(pos.y) > vh / 2;
   const panelPlace = isMobile ? { left:8, right:8, bottom: safeBottom(8) }
     : { [pos.side]: 18, ...(upper ? { top: Math.max(topInset, Math.min(vh - yOf(pos.y) - SIZE, vh - H - 12)) } : { bottom: Math.max(12, Math.min(yOf(pos.y), vh - H - topInset)) }) };
-  const chip = { border:`1px solid ${G.border}`, background:G.white, color:G.textBody, borderRadius:999, padding:"4px 10px", fontSize:fz(12), cursor:"pointer", whiteSpace:"nowrap" };
+  const chip = { border:`1px solid ${G.border}`, background:G.white, color:G.textBody, borderRadius:999, padding: isMobile ? "8px 12px" : "4px 10px", fontSize:fz(12), cursor:"pointer", whiteSpace:"nowrap" };
   const iconBtn = { border:"none", background:"transparent", color:G.textMuted, cursor:"pointer", padding:"2px 6px", lineHeight:1, borderRadius:6 };
   const localLine = !useLocal ? "local AI off" : !localStatus ? "checking for a local AI…" : localStatus.available ? `local AI on (${localStatus.model})` : "local AI not running";
+  const engineStatus = (
+    <div data-testid="kausap-engine" style={{ fontSize:fz(12), color:G.textMuted }}>
+      <span aria-hidden="true" style={{ display:"inline-block", width:7, height:7, borderRadius:"50%", background:G.successFill, marginRight:5, verticalAlign:"middle" }} />
+      Ready · built-in engine · {localLine} · no data leaves this computer
+    </div>
+  );
   const dot = unread && (
     <span aria-hidden="true" data-testid="kausap-unread" style={{ position:"absolute", top:-2, [pos.side === "right" ? "right" : "left"]:-2, width:14, height:14, borderRadius:"50%", background:"#DC2626", border:"2px solid #fff", zIndex:2 }} />
   );
@@ -24846,16 +24852,14 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
           style={{ position:"fixed", ...panelPlace, zIndex:60,
                    width:isMobile ? "auto" : W, height:isMobile ? "78dvh" : H, maxHeight:`calc(100dvh - ${topInset + 12}px)`, display:"flex", flexDirection:"column",
                    background:G.white, color:G.textBody, border:`1px solid ${G.border}`, borderRadius:16, boxShadow:"0 12px 40px rgba(0,0,0,0.22)", ...F.body }}>
-          <header style={{ position:"relative", display:"flex", alignItems:"center", gap:6, padding:"10px 10px 10px 14px", borderBottom:`1px solid ${G.border}` }}>
+          <header style={{ position:"relative", display:"flex", alignItems:"center", gap:6, padding:"10px 10px 10px 14px", borderBottom:`1px solid ${G.border}`, flexWrap: isMobile ? "wrap" : "nowrap" }}>
             <SampaguitaIcon size={30} />
             <div style={{ flex:1, minWidth:0 }}>
               <h2 style={{ margin:0, fontSize:fz(15), color:G.textStrong }}>Kausap</h2>
-              <div data-testid="kausap-engine" style={{ fontSize:fz(12), color:G.textMuted }}>
-                <span aria-hidden="true" style={{ display:"inline-block", width:7, height:7, borderRadius:"50%", background:G.successFill, marginRight:5, verticalAlign:"middle" }} />
-                Ready · built-in engine · {localLine} · no data leaves this computer
-              </div>
+              {/* On a phone the status line sits on its own row below the buttons, so it cannot squeeze the title into a column. */}
+              {!isMobile && engineStatus}
             </div>
-            {msgs.length > 0 && <button type="button" onClick={clearChat} style={{ ...chip, padding:"3px 8px", fontSize:fz(12) }}>New chat</button>}
+            {msgs.length > 0 && !isMobile && <button type="button" onClick={clearChat} style={{ ...chip, padding:"3px 8px", fontSize:fz(12), whiteSpace:"nowrap", flexShrink:0 }}>New chat</button>}
             <button type="button" data-testid="kausap-chats" aria-pressed={showHist} aria-label="Your chats in this sign-in" title="Chats (this sign-in)"
               onClick={() => { setShowHist(v => !v); setSettings(false); }} style={{ ...iconBtn, fontSize:fz(15) }}>☰</button>
             <button type="button" data-testid="kausap-settings" aria-label="Kausap settings" aria-expanded={settings} title="Settings" onClick={() => setSettings(v => !v)} style={{ ...iconBtn, fontSize:fz(16) }}>⚙</button>
@@ -24866,6 +24870,12 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
               style={{ ...iconBtn, fontSize:fz(22), fontWeight:700 }}>–</button>
             <button type="button" data-testid="kausap-end" onClick={endChat} aria-label="End chat (clears the conversation)" title="End chat (clears the conversation)"
               style={{ ...iconBtn, fontSize:fz(20) }}>×</button>
+            {isMobile && (
+              <div style={{ flexBasis:"100%", lineHeight:1.4, display:"flex", alignItems:"center", gap:8 }}>
+                <div style={{ flex:1, minWidth:0 }}>{engineStatus}</div>
+                {msgs.length > 0 && <button type="button" onClick={clearChat} style={{ ...chip, fontSize:fz(12), whiteSpace:"nowrap", flexShrink:0 }}>New chat</button>}
+              </div>
+            )}
             {settings && (
               <div data-testid="kausap-settings-menu" role="group" aria-label="Kausap settings"
                 style={{ position:"absolute", right:8, top:"100%", marginTop:4, zIndex:3, width:260, background:G.white, color:G.textBody, border:`1px solid ${G.border}`,
@@ -24923,8 +24933,8 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
                           <div style={{ fontSize:fz(13), fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{c.pinned ? "📌 " : ""}{titleOf(c)}</div>
                           <div style={{ fontSize:fz(12), color:G.textMuted }}>{(c.msgs || []).filter(m => m.who === "me").length} question{(c.msgs || []).filter(m => m.who === "me").length === 1 ? "" : "s"} · {kausapTime(c.updated)}{c.id === activeId ? " · open now" : ""}</div>
                         </button>
-                        <button type="button" data-testid="kausap-hist-pin" aria-pressed={!!c.pinned} aria-label={`${c.pinned ? "Unpin" : "Pin"} ${titleOf(c)}`} onClick={() => editConv(c.id, { pinned: !c.pinned })} style={{ ...chip, padding:"2px 8px", fontSize:fz(12) }}>{c.pinned ? "Unpin" : "Pin"}</button>
-                        <button type="button" data-testid="kausap-hist-rename" aria-label={`Rename ${titleOf(c)}`} onClick={() => setRenaming({ id: c.id, value: titleOf(c) })} style={{ ...chip, padding:"2px 8px", fontSize:fz(12) }}>Rename</button>
+                        <button type="button" data-testid="kausap-hist-pin" aria-pressed={!!c.pinned} aria-label={`${c.pinned ? "Unpin" : "Pin"} ${titleOf(c)}`} onClick={() => editConv(c.id, { pinned: !c.pinned })} style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{c.pinned ? "Unpin" : "Pin"}</button>
+                        <button type="button" data-testid="kausap-hist-rename" aria-label={`Rename ${titleOf(c)}`} onClick={() => setRenaming({ id: c.id, value: titleOf(c) })} style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>Rename</button>
                       </div>
                     )}
                   </li>
@@ -24977,7 +24987,7 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
                     Narrowed to:
                     {m.used.map(u => <button key={u.key} type="button" aria-label={`Remove ${u.label} and ask again`}
                       onClick={() => ask(m.asked.q, { prev: m.asked.prev, drop: [...(m.asked.drop || []), u.key], echo: `Without ${u.label}` })}
-                      style={{ ...chip, padding:"2px 8px", fontSize:fz(12) }}>{u.label} ✕</button>)}
+                      style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{u.label} ✕</button>)}
                   </div>
                 )}
                 {(m.readAs || m.intent === "unsure") && (m.suggest || []).length > 0 && i === lastIdx && (
@@ -25006,20 +25016,21 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
                     <ul style={{ margin:"4px 0 0", paddingLeft:18 }}>{m.basis.map((l, j) => <li key={j}>{l}</li>)}</ul>
                   </details>
                 )}
-                <div style={{ display:"flex", alignItems:"center", gap:6, marginTop:8, fontSize:fz(12), color:G.textMuted }}>
-                  {!m.clarify && !m.failed && m.intent !== "greet" && <button type="button" data-testid="kausap-copy" onClick={() => copy(m, i)} style={{ ...chip, padding:"2px 8px", fontSize:fz(12) }}>{copied === i ? "Copied" : "Copy"}</button>}
+                <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:6, marginTop:8, fontSize:fz(12), color:G.textMuted }}>
+                  {!m.clarify && !m.failed && m.intent !== "greet" && <button type="button" data-testid="kausap-copy" onClick={() => copy(m, i)} style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{copied === i ? "Copied" : "Copy"}</button>}
                   {!m.clarify && !m.failed && m.asked && ((m.basis || []).length > 0 || (m.tables || []).length > 0) && (
                     <button type="button" data-testid="kausap-refresh" onClick={() => refresh(m, i)} disabled={refreshing !== null || busy} aria-label="Refresh this answer with the latest records"
-                      style={{ ...chip, padding:"2px 8px", fontSize:fz(12) }}>{refreshing === i ? "Refreshing…" : "Refresh"}</button>
+                      style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{refreshing === i ? "Refreshing…" : "Refresh"}</button>
                   )}
                   {m.at && <time>{m.checkedAt ? <span data-testid="kausap-nochange">No change since {kausapTime(m.at)} (checked {kausapTime(m.checkedAt)})</span> : kausapTime(m.at)}</time>}
                   {!m.clarify && !m.failed && m.intent !== "greet" && <>
-                    <span style={{ marginLeft:"auto" }}>{rated[i] ? "Thanks. Only the question type is recorded." : "Helpful?"}</span>
+                    <span style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>{rated[i] ? "Thanks. Only the question type is recorded." : "Helpful?"}
                     {["up", "down"].map(d => (
                       <button key={d} type="button" data-testid={`kausap-rate-${d}`} aria-label={d === "up" ? "Helpful" : "Not helpful"} aria-pressed={rated[i] === d}
                         disabled={!!rated[i] && rated[i] !== d} onClick={() => rate(m, i, d === "up")}
-                        style={{ ...chip, padding:"2px 8px", fontSize:fz(12), background: rated[i] === d ? G.successFill : G.white, color: rated[i] === d ? "#fff" : G.textBody }}>{d === "up" ? "👍" : "👎"}</button>
+                        style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12), background: rated[i] === d ? G.successFill : G.white, color: rated[i] === d ? "#fff" : G.textBody }}>{d === "up" ? "👍" : "👎"}</button>
                     ))}
+                    </span>
                   </>}
                 </div>
                 {(m.followups || []).length > 0 && i === lastIdx && !busy && (
@@ -25036,16 +25047,16 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
           </div>
           {!msgs.length && (
             <div style={{ display:"flex", flexWrap:"wrap", gap:6, padding:"0 14px 8px", flexShrink:0 }} aria-label="Suggested questions" role="group">
-              {chips.map(c => <button key={c} type="button" onClick={() => ask(c)} disabled={busy} style={chip}>{c}</button>)}
+              {(isMobile ? chips.slice(0, 3) : chips).map(c => <button key={c} type="button" onClick={() => ask(c)} disabled={busy} style={chip}>{c}</button>)}
             </div>
           )}
           <form onSubmit={e => { e.preventDefault(); ask(q); }} style={{ display:"flex", alignItems:"flex-end", gap:8, padding:"10px 14px 6px", borderTop:`1px solid ${G.border}` }}>
             <label htmlFor="kausap-q" style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Your question (Enter to send, Shift+Enter for a new line)</label>
             {/* U8: grows to four lines; Enter sends, Shift+Enter starts a new line */}
-            <textarea id="kausap-q" ref={inputRef} value={q} rows={1} maxLength={400} placeholder="Ilan ang overdue sa Landayan?" autoComplete="off"
+            <textarea id="kausap-q" ref={inputRef} value={q} rows={1} maxLength={400} placeholder={isMobile ? "Type your question" : "Ilan ang overdue sa Landayan?"} autoComplete="off"
               onChange={e => { setQ(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 92)}px`; }}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); ask(q); } }}
-              style={{ flex:1, minWidth:0, padding:"9px 12px", borderRadius:10, border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, fontSize:fz(14), resize:"none", fontFamily:"inherit", lineHeight:1.4, maxHeight:92 }} />
+              style={{ flex:1, minWidth:0, padding:"9px 12px", borderRadius:10, border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, fontSize:fz(14), resize:"none", fontFamily:"inherit", lineHeight:1.4, maxHeight:92, minHeight:40, boxSizing:"border-box" }} />
             {busy
               ? <button type="button" data-testid="kausap-stop" onClick={stop} style={{ border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, borderRadius:10, padding:"0 12px", height:38, fontWeight:700, cursor:"pointer" }}>Stop</button>
               : <button type="button" onClick={() => ask(q)} disabled={!q.trim()} style={{ border:"none", background:G.successFill, color:"#fff", borderRadius:10, padding:"0 14px", height:38, fontWeight:700, cursor:!q.trim() ? "default" : "pointer", opacity:!q.trim() ? 0.6 : 1 }}>Ask</button>}
