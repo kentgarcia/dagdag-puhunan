@@ -1,0 +1,127 @@
+{
+ "run": "2026-11-24T17:47:43.557Z",
+ "positives": 108,
+ "negatives": 648,
+ "res": [
+  {
+   "th": "0.6/0.3",
+   "right": 44,
+   "wrongPassage": 35,
+   "notFromHelp": 29,
+   "negativesToHelp": 29,
+   "score": -20
+  },
+  {
+   "th": "0.6/0.4",
+   "right": 41,
+   "wrongPassage": 28,
+   "notFromHelp": 39,
+   "negativesToHelp": 26,
+   "score": -13
+  },
+  {
+   "th": "0.6/0.5",
+   "right": 34,
+   "wrongPassage": 29,
+   "notFromHelp": 45,
+   "negativesToHelp": 22,
+   "score": -17
+  },
+  {
+   "th": "0.6/0.6",
+   "right": 31,
+   "wrongPassage": 19,
+   "notFromHelp": 58,
+   "negativesToHelp": 20,
+   "score": -8
+  },
+  {
+   "th": "0.66/0.3",
+   "right": 43,
+   "wrongPassage": 35,
+   "notFromHelp": 30,
+   "negativesToHelp": 29,
+   "score": -21
+  },
+  {
+   "th": "0.66/0.4",
+   "right": 40,
+   "wrongPassage": 28,
+   "notFromHelp": 40,
+   "negativesToHelp": 26,
+   "score": -14
+  },
+  {
+   "th": "0.66/0.5",
+   "right": 33,
+   "wrongPassage": 29,
+   "notFromHelp": 46,
+   "negativesToHelp": 22,
+   "score": -18
+  },
+  {
+   "th": "0.66/0.6",
+   "right": 30,
+   "wrongPassage": 19,
+   "notFromHelp": 59,
+   "negativesToHelp": 20,
+   "score": -9
+  },
+  {
+   "th": "0.66/0.66",
+   "right": 29,
+   "wrongPassage": 17,
+   "notFromHelp": 62,
+   "negativesToHelp": 20,
+   "score": -8
+  },
+  {
+   "th": "0.75/0.3",
+   "right": 43,
+   "wrongPassage": 35,
+   "notFromHelp": 30,
+   "negativesToHelp": 29,
+   "score": -21
+  },
+  {
+   "th": "0.75/0.4",
+   "right": 40,
+   "wrongPassage": 28,
+   "notFromHelp": 40,
+   "negativesToHelp": 26,
+   "score": -14
+  },
+  {
+   "th": "0.75/0.5",
+   "right": 33,
+   "wrongPassage": 29,
+   "notFromHelp": 46,
+   "negativesToHelp": 22,
+   "score": -18
+  },
+  {
+   "th": "0.75/0.6",
+   "right": 30,
+   "wrongPassage": 19,
+   "notFromHelp": 59,
+   "negativesToHelp": 20,
+   "score": -9
+  },
+  {
+   "th": "0.75/0.66",
+   "right": 29,
+   "wrongPassage": 17,
+   "notFromHelp": 62,
+   "negativesToHelp": 20,
+   "score": -8
+  },
+  {
+   "th": "0.75/0.75",
+   "right": 28,
+   "wrongPassage": 13,
+   "notFromHelp": 67,
+   "negativesToHelp": 20,
+   "score": -5
+  }
+ ]
+}

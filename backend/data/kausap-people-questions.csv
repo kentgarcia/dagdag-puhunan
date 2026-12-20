@@ -1,0 +1,4 @@
+question,meant,barangay,month,borrower,written_by,notes
+"Ilan na ang late magbayad sa Narra?",overdue accounts,Narra,,,example,"Example row — delete or leave; rows written_by=example are skipped"
+"Sino ang susunod na magbabayad?",payments due soon,,,,example,
+"Magkano pa ang utang ni Imelda Mendiola?",one borrower's loan,,,Imelda V. Mendiola,example,

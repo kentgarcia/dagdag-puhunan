@@ -1,0 +1,4057 @@
+{
+"built": "2026-11-25",
+"seed": 25,
+"size": 792,
+"counts": {
+"greet": {
+"hand": 20,
+"pattern": 16
+},
+"help": {
+"hand": 22,
+"pattern": 14
+},
+"overdue_count": {
+"hand": 28,
+"pattern": 8
+},
+"collected": {
+"hand": 25,
+"pattern": 11
+},
+"disbursed": {
+"hand": 24,
+"pattern": 12
+},
+"repayment_rate": {
+"hand": 23,
+"pattern": 13
+},
+"collection_rate": {
+"hand": 20,
+"pattern": 16
+},
+"applications": {
+"hand": 21,
+"pattern": 15
+},
+"needs_decision": {
+"hand": 22,
+"pattern": 14
+},
+"pending_verification": {
+"hand": 20,
+"pattern": 16
+},
+"compare": {
+"hand": 20,
+"pattern": 16
+},
+"worst_barangay": {
+"hand": 18,
+"pattern": 18
+},
+"sector": {
+"hand": 19,
+"pattern": 17
+},
+"visit_first": {
+"hand": 22,
+"pattern": 14
+},
+"plan_route": {
+"hand": 20,
+"pattern": 16
+},
+"make_report": {
+"hand": 21,
+"pattern": 15
+},
+"borrower": {
+"hand": 20,
+"pattern": 16
+},
+"due_soon": {
+"hand": 24,
+"pattern": 12
+},
+"define": {
+"hand": 18,
+"pattern": 18
+},
+"why": {
+"hand": 20,
+"pattern": 16
+},
+"todo": {
+"hand": 20,
+"pattern": 16
+},
+"howto": {
+"hand": 26,
+"pattern": 10
+}
+},
+"examples": [
+{
+"intent": "greet",
+"text": "hello",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hi kausap",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "kumusta",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "magandang umaga",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "good afternoon",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hey there",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "magandang hapon po",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "good evening",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hi po",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hello kausap",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "kamusta ka",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "magandang tanghali",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "yo",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "good day",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hey kausap",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "magandang araw po",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hi again",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "hello ulit",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "uy kausap",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "morning",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "ano ang kaya mong gawin",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "what can you do",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "paano ka gamitin",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "help",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "tulong",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "what can i ask you",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "anong pwede kong itanong sayo",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "how do i use kausap",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "ano ang mga tanong na alam mo",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "what are you for",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "paano kita magagamit",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "pakitulungan ako",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "i need help",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "what questions do you understand",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "ano ang silbi mo",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "can you help me",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "ano ang alam mo",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "show me examples of questions",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "mga halimbawa ng tanong",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "saan ka magaling",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "tulungan mo ako dito",
+"source": "hand"
+},
+{
+"intent": "help",
+"text": "how does kausap work",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang overdue",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "how many loans are overdue",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang late magbayad sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "overdue accounts in <brgy>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "sino ang hindi nakabayad",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "list of overdue borrowers",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "may overdue ba sa <cat>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "how much is past due",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "magkano ang overdue",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "delinquent accounts",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilang borrower ang lampas sa due date",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "overdue amount <brgy>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang may atraso",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "number of late accounts",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "mga hindi nakapagbayad sa oras",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "past due loans",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang delayed ang bayad",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "how many missed their instalment",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "sino ang late sa bayad",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "total overdue",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "loans in arrears",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang hindi pa nakakabayad kahit lampas na",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "may late ba",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "check overdue accounts",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "overdue sa <cat>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang overdue ngayon sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "who missed payments",
+"source": "hand"
+},
+{
+"intent": "overdue_count",
+"text": "count of borrowers behind schedule",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang nakolekta",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "how much did we collect <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "total collections <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang naibayad ngayong <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "payments received <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "koleksyon sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "how much was paid in <month>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "collected amount",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang nabayaran <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "total payments from borrowers",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "kabuuang koleksyon",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "how much came in from repayments",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang pumasok na hulog",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "repayments received in <brgy>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "nakolektang bayad noong <month>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "collections from <cat>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano na ang bayad na natanggap",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "money collected <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "sum of payments <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang hulog na pumasok <period>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "how much have borrowers paid",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "koleksyon noong <month>",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "magkano ang nakuha sa koleksyon",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "payments collected so far",
+"source": "hand"
+},
+{
+"intent": "collected",
+"text": "bayad na nakolekta sa <brgy> <period>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang nailabas na pautang",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "how much did we release <period>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "total disbursed",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "ilang loan ang na-release",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "loans released in <month>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "disbursement <period>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "average loan amount",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang average na utang",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang naipautang",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "how many loans were given out",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "total amount lent",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "ilang borrower ang nabigyan ng puhunan",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "releases <period>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang na-release sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "loans released to <cat>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "how much money went out as loans",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "pautang na nailabas noong <month>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "number of loans disbursed",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang nailabas na puhunan <period>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "total releases this year",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "average na halaga ng loan",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "ilang pautang ang naibigay",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "disbursed amount in <brgy>",
+"source": "hand"
+},
+{
+"intent": "disbursed",
+"text": "how much capital did we give",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "ano ang repayment rate",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "what is our repayment rate",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate ng <brgy>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "gaano kahusay magbayad ang mga borrower",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate <period>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "how well are borrowers paying",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment performance <cat>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "porsyento ng nagbabayad",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate sa <cat>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "ilang porsyento ang nababayaran",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "how good is our repayment",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "rate ng pagbabayad",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "maayos ba ang bayad ng mga borrower",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment percentage",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "what percent of dues are paid",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate as of <month>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "paid versus due overall",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate natin ngayon",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "how is repayment in <brgy>",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "gaano kalaki ang nababayaran",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment ratio",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "kumusta ang bayaran",
+"source": "hand"
+},
+{
+"intent": "repayment_rate",
+"text": "overall repayment",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection rate <period>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "ilang porsyento ang nakolekta sa dapat bayaran",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collected versus due",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection efficiency",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "how much of what was due did we collect",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "nakolekta kumpara sa due",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection rate sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "ilang porsyento ng due ang nabayaran <period>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection rate noong <month>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "rate of collection",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "porsyento ng nakolekta",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection percentage <period>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collected over amount due",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "gaano kahusay ang koleksyon <period>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection efficiency in <brgy>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "how efficient are our collectors",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "nakolekta laban sa dapat",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "collection performance <period>",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "ratio of collected to due",
+"source": "hand"
+},
+{
+"intent": "collection_rate",
+"text": "porsyento ng koleksyon",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilang application ang dumating",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "how many applications <period>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "bagong aplikante <period>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "applications received",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "number of applicants in <brgy>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilan ang nag-apply",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "new loan applications",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "applications by status",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilan ang aplikasyon <period>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "how many applied in <month>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "applicants from <cat>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilan ang bagong nag-file",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "count of applications",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "mga bagong aplikasyon sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "applications submitted <period>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilang tao ang nag-apply ng loan",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "how many new applicants",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "dami ng aplikante",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "applications filed in <brgy>",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "loan requests received",
+"source": "hand"
+},
+{
+"intent": "applications",
+"text": "ilang loan application ang pumasok",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "ano ang kailangan kong aprubahan",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "what needs my decision",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "pending approval",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "awaiting decision",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "mga naghihintay ng approval",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "which applications are waiting for me",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "for approval",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "ano ang aaprubahan ko",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "for my decision",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "applications waiting for the admin",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "ilan ang for approval",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "ano ang naghihintay sa approval ko",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "pending decisions",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "loans awaiting approval",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "kailangan ng desisyon",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "ready for decision",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "approve queue",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "mga application na under ci na",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "which ones can i approve",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "anong mga loan ang dapat kong i-approve",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "decision queue",
+"source": "hand"
+},
+{
+"intent": "needs_decision",
+"text": "naghihintay na aprubahan",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "pending verification",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "ilan ang hindi pa na-verify",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "applications waiting for document checking",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "under verification",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "sino ang kailangang i-verify",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "kulang na requirements",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "mga hindi pa nasusuring papeles",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "documents to check",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "pending na papeles",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "for verification",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "ilan ang pending pa",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "applications with incomplete documents",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "kulang ang dokumento",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "verification queue",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "unchecked applications",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "ilan ang naghihintay ng verification",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "papers not yet verified",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "ano ang ive-verify ko",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "pending sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "pending_verification",
+"text": "mga pending na aplikasyon",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "compare <period> and <period>",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "ikumpara ngayong buwan sa nakaraang buwan",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "what changed this month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "ano ang nagbago",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "are we doing better than last month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "mas maganda ba ngayon kaysa noong nakaraan",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "month over month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "trend this month vs last month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "kumpara sa nakaraang buwan",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "how are we doing versus last month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "this month versus last month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "pagkakaiba ngayon at noong isang buwan",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "comparison with <month>",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "ikumpara ang <month> at <month>",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "better or worse this month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "anong improvement ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "month comparison",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "changes from last month",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "ano ang lagay natin ngayon kumpara dati",
+"source": "hand"
+},
+{
+"intent": "compare",
+"text": "difference between this month and the last",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "aling barangay ang may pinakamaraming overdue",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "which barangay has the most overdue",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "worst barangay",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "saang barangay mahina ang bayad",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "barangay with highest delinquency",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "top barangays by overdue",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "problem areas",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "saan pinakamaraming late",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "barangay ranking by overdue",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "aling barangay ang may problema sa bayaran",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "which area has the most late payers",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "barangay na mahina magbayad",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "highest overdue share by barangay",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "saang lugar pinakamaraming hindi nakabayad",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "worst performing barangays",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "rank the barangays",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "barangay na may pinakamataas na atraso",
+"source": "hand"
+},
+{
+"intent": "worst_barangay",
+"text": "where is repayment weakest",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "aling negosyo ang pinakamahusay magbayad",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "which business type pays best",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "repayment by business type",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "anong klase ng negosyo ang mahina",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "sector performance",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "which sector has the most overdue",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "business category performance",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "food versus transport",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "repayment per sector",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "anong negosyo ang madalas late",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "best sector",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "worst sector",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "uri ng negosyo at repayment",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "which industry pays worst",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "performance by category",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "sari-sari versus food",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "anong negosyo ang maaasahan",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "repayment rate by industry",
+"source": "hand"
+},
+{
+"intent": "sector",
+"text": "compare business types",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang dapat kong bisitahin",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "who should i visit first",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang uunahin ko bukas",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "high risk borrowers",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "who is likely to miss a payment",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "bantay bayad",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "early warning list",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang delikado",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang posibleng hindi makabayad",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "at risk borrowers",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "who to follow up",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang kailangang puntahan",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "risk list",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "borrowers likely to default",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang may mataas na risk",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "priority visits",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "who needs a home visit",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "delikadong borrower sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "watch list",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "risk scores",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "sino ang babantayan",
+"source": "hand"
+},
+{
+"intent": "visit_first",
+"text": "borrowers to watch in <brgy>",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "plan a collection round",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "gumawa ng ruta ng koleksyon",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "route for collection <brgy>",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "saan ako dadaan bukas",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "collection route",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "ayusin ang lakad singil",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "map the visits",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "shortest route for collecting",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "lakad singil",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "plan my route",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "ruta para sa mga babayaran",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "best route to collect",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "gawan mo ng ruta",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "field collection plan",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "plano ng pag-iikot",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "collection itinerary",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "route from <brgy>",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "ikot para sa koleksyon",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "plan the field route",
+"source": "hand"
+},
+{
+"intent": "plan_route",
+"text": "saan magsisimula ang ikot",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "gumawa ng report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "make the collection report for <month>",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "generate overdue report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "print the disbursement report <period>",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "gawan mo ako ng portfolio report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "prepare the barangay performance report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "report para sa council",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "pdf of the application status report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "create a report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "pakigawa ng ulat",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "export report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "report ng koleksyon <period>",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "sector report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "kailangan ko ng report para sa <month>",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "print report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "monthly report",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "generate a pdf",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "download report for excel",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "report sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "ulat para sa meeting",
+"source": "hand"
+},
+{
+"intent": "make_report",
+"text": "make a formal report",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "magkano ang utang ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "loan of <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "status ng loan ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "how much does <name> owe",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "kailan ang due ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "show <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "balance ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "account of <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "magkano pa ang babayaran ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "nakabayad na ba si <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "late na ba si <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "hulog ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "remaining balance of <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "loan details <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "kumusta ang loan ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "<name> payment status",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "may utang pa ba si <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "when does <name> pay",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "susunod na bayad ni <name>",
+"source": "hand"
+},
+{
+"intent": "borrower",
+"text": "next due date of <name>",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang due ngayon",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "who is due today",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "due this week",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "upcoming payments",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "mga babayaran ngayong linggo",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "who pays tomorrow",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "due in seven days",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang magbabayad bukas",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang susunod na maghuhulog",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "which borrower pays after this",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "next na magbabayad",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "kasunod na due",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang sunod",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "next instalment coming up",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "mga hulog na parating",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang may due bukas",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "instalments coming up",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "due sa <brgy>",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "who is due next",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "sino ang malapit na ang due",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "instalments due soon",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "listahan ng due ngayong linggo",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "earliest due",
+"source": "hand"
+},
+{
+"intent": "due_soon",
+"text": "kailan ang susunod na hulog",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "ano ang ibig sabihin ng repayment rate",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "what does collection rate mean",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "define outstanding principal",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "paano kinukuwenta ang overdue",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "how is average loan computed",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "meaning of disbursed",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "explain the repayment rate",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "ano ang collection rate",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "ano ba ang outstanding",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "what is meant by overdue amount",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "paano kinukuha ang repayment rate",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "definition of collection rate",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "ano ang total disbursed",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "how is overdue defined",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "ano ang amount due",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "what does outstanding mean",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "paano binibilang ang overdue account",
+"source": "hand"
+},
+{
+"intent": "define",
+"text": "how do you compute repayment rate",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "why",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit tumaas ang overdue",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "why did collections drop",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "ano ang dahilan",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "explain the change",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit bumaba ang koleksyon",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "why is the repayment rate lower",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "what caused the increase",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit dumami ang late",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "reason for the drop",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "saan galing ang pagtaas",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit ganun",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "what explains this",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit mas mababa",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "why higher",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "ano ang sanhi",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "bakit kumonti ang releases",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "why so many overdue",
+"source": "hand"
+},
+{
+"intent": "why",
+"text": "explain the drop",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang dapat kong gawin ngayon",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "what should i do today",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "anong uunahin ko ngayong araw",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "my tasks",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "to do list",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang trabaho ko ngayon",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "daily briefing",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "what needs attention",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang kailangang asikasuhin",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "where do i start today",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "priorities for today",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "anong gagawin ko",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "briefing",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang agenda ko",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "what's on my plate",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "mga gawain ngayon",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "what is urgent",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang urgent",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "start of day summary",
+"source": "hand"
+},
+{
+"intent": "todo",
+"text": "ano ang dapat unahin",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang requirements",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "what documents are needed to apply",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "paano mag apply ng loan",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how do i release a loan",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "what is a routing slip",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang ci",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "paano gumawa ng edit request",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "what is an assisted application",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how does verification work",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang poverty scorecard",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how to record a payment",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "what happens after approval",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "paano i confirm ang pin sa mapa",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang proseso",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how does the loan process work",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "sino ang pwedeng mag reject",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "sino ang nagre-release",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "who checks the documents",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "paano ang credit investigation",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang mga hakbang",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how do i unlock a file",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "what does this page do",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang laman ng page na ito",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "who approves loans",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "ano ang bi ci checklist",
+"source": "hand"
+},
+{
+"intent": "howto",
+"text": "how long is the edit window",
+"source": "hand"
+},
+{
+"intent": "greet",
+"text": "po yo please",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "pakisabi magandang araw po",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "kausap, uy kausap nga",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "kausap, hey there ngayon",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "hi again nga",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "po good day",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "kausap, yo",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "hi kausap po",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "can you tell me good day ngayon",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "tanong lang, morning",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "tanong lang, good day",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "can you tell me magandang araw po nga",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "good evening po",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "po good afternoon",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "paki-check uy kausap please",
+"source": "pattern"
+},
+{
+"intent": "greet",
+"text": "tanong lang, magandang tanghali ngayon",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "tanong lang, ano ang silbi mo ba",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "pakisabi pakitulungan ako ba",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "please show paano kita magagamit po",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "mga halimbawa ng tanong please",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "pakisabi ano ang alam mo",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "what can you do please",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "kausap, what questions do you understand nga",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "kausap, mga halimbawa ng tanong",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "please show paano ka gamitin",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "kausap, paano kita magagamit po",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "tanong lang, what are you for please",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "pakisabi pakitulungan ako please",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "pakisabi what can you do ba",
+"source": "pattern"
+},
+{
+"intent": "help",
+"text": "paki-check paano ka gamitin ngayon",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "tanong lang, how many loans are overdue sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "kausap, overdue amount <brgy>",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "paki-check delinquent accounts sa <cat> please",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "overdue sa <cat> nga",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "po number of late accounts sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "loans in arrears sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "ilan ang delayed ang bayad sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "overdue_count",
+"text": "paki-check ilan ang hindi pa nakakabayad kahit lampas na sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "how much came in from repayments <period>",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "tanong lang, magkano ang naibayad ngayong <period>",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "total collections <period> po",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "tanong lang, total collections <period>",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "can you tell me bayad na nakolekta sa <brgy> <period> please",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "payments collected so far noong <month> ba",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "kausap, magkano ang nakuha sa koleksyon sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "how much did we collect <period> please",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "kausap, payments collected so far noong <month> po",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "koleksyon sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "collected",
+"text": "po magkano ang hulog na pumasok <period> ba",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "disbursement <period> po",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "can you tell me how many loans were given out noong <month> po",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "can you tell me total disbursed noong <month>",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "paki-check how many loans were given out <period>",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "can you tell me disbursement <period>",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "po total amount lent noong <month> po",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "can you tell me total amount lent noong <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "po ilang borrower ang nabigyan ng puhunan <period> nga",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "average na halaga ng loan noong <month>",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "ilang pautang ang naibigay <period> ba",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "magkano ang naipautang sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "disbursed",
+"text": "can you tell me ilang borrower ang nabigyan ng puhunan noong <month> please",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "how good is our repayment sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "tanong lang, repayment rate as of <month> po",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "pakisabi what is our repayment rate sa <cat> ba",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "ano ang repayment rate <period>",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "how good is our repayment sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "ano ang repayment rate sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "what is our repayment rate sa <cat>",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "kausap, repayment ratio sa <cat> please",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "can you tell me gaano kahusay magbayad ang mga borrower sa <cat> ngayon",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "can you tell me how is repayment in <brgy>",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "gaano kalaki ang nababayaran sa <cat>",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "repayment rate sa <cat> ba",
+"source": "pattern"
+},
+{
+"intent": "repayment_rate",
+"text": "kausap, repayment percentage sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "tanong lang, how much of what was due did we collect <period> nga",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "please show collection rate noong <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "pakisabi collection performance <period> nga",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "please show gaano kahusay ang koleksyon <period>",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "please show nakolekta laban sa dapat <period>",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "please show nakolekta kumpara sa due <period> nga",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "nakolekta laban sa dapat sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "paki-check rate of collection <period> please",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "can you tell me collection rate noong <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "tanong lang, collection efficiency sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "paki-check ilang porsyento ng due ang nabayaran <period> please",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "paki-check collection efficiency noong <month> nga",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "can you tell me ilang porsyento ang nakolekta sa dapat bayaran sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "po ratio of collected to due sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "kausap, collection rate <period>",
+"source": "pattern"
+},
+{
+"intent": "collection_rate",
+"text": "please show ratio of collected to due <period> ngayon",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "po ilan ang bagong nag-file sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "po how many applications <period>",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "can you tell me applications submitted <period> ba",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "please show ilang tao ang nag-apply ng loan noong <month>",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "tanong lang, applicants from <cat> ba",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "pakisabi applications filed in <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "pakisabi applicants from <cat> please",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "applications by status sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "ilan ang nag-apply sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "please show new loan applications sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "tanong lang, applications received noong <month> nga",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "tanong lang, bagong aplikante <period>",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "please show ilang tao ang nag-apply ng loan <period> nga",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "ilang loan application ang pumasok sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "applications",
+"text": "new loan applications <period>",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "can you tell me mga application na under ci na nga",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "please show ano ang aaprubahan ko",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "paki-check for my decision ba",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "tanong lang, loans awaiting approval",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "pakisabi decision queue ngayon",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "po decision queue",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "awaiting decision ba",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "loans awaiting approval nga",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "approve queue po",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "po awaiting decision nga",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "ilan ang for approval po",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "decision queue ngayon",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "please show mga naghihintay ng approval po",
+"source": "pattern"
+},
+{
+"intent": "needs_decision",
+"text": "kausap, ano ang naghihintay sa approval ko",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "tanong lang, kulang ang dokumento sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "kausap, kulang ang dokumento sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "paki-check ano ang ive-verify ko sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "applications waiting for document checking sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "paki-check kulang na requirements sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "kausap, documents to check sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "tanong lang, papers not yet verified sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "mga hindi pa nasusuring papeles sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "kausap, mga pending na aplikasyon sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "under verification sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "pakisabi ilan ang hindi pa na-verify sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "pakisabi kulang na requirements sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "please show mga pending na aplikasyon sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "paki-check verification queue sa <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "pakisabi ano ang ive-verify ko sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "pending_verification",
+"text": "pakisabi mga pending na aplikasyon sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "paki-check are we doing better than last month ngayon",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "kausap, difference between this month and the last",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "kausap, comparison with <month> ba",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "pakisabi ikumpara ang <month> at <month> ba",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "ikumpara ngayong buwan sa nakaraang buwan po",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "paki-check ano ang lagay natin ngayon kumpara dati nga",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "kausap, trend this month vs last month",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "month comparison po",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "tanong lang, ikumpara ang <month> at <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "paki-check how are we doing versus last month",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "compare <period> and <period> please",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "this month versus last month please",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "kausap, compare <period> and <period> please",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "po kumpara sa nakaraang buwan please",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "ano ang nagbago nga",
+"source": "pattern"
+},
+{
+"intent": "compare",
+"text": "please show trend this month vs last month nga",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check worst barangay ba",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "can you tell me worst performing barangays",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "can you tell me top barangays by overdue ngayon",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check which area has the most late payers po",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "can you tell me top barangays by overdue",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check barangay na may pinakamataas na atraso",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "kausap, problem areas nga",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check worst performing barangays ba",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "pakisabi which area has the most late payers",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check highest overdue share by barangay",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "kausap, worst barangay po",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "paki-check worst barangay please",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "please show aling barangay ang may problema sa bayaran ngayon",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "kausap, top barangays by overdue ba",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "can you tell me barangay with highest delinquency",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "kausap, barangay na may pinakamataas na atraso ba",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "which area has the most late payers please",
+"source": "pattern"
+},
+{
+"intent": "worst_barangay",
+"text": "top barangays by overdue ba",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "please show aling negosyo ang pinakamahusay magbayad ba",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "pakisabi sector performance ngayon",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "tanong lang, repayment by business type",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "paki-check sector performance",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "po anong negosyo ang madalas late please",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "pakisabi performance by category please",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "paki-check uri ng negosyo at repayment",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "repayment rate by industry ba",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "can you tell me repayment per sector nga",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "can you tell me sari-sari versus food please",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "pakisabi uri ng negosyo at repayment",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "paki-check business category performance po",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "paki-check food versus transport po",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "kausap, which business type pays best please",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "tanong lang, which business type pays best ba",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "tanong lang, best sector ba",
+"source": "pattern"
+},
+{
+"intent": "sector",
+"text": "repayment by business type nga",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "po who is likely to miss a payment ngayong linggo po",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "po high risk borrowers ngayong linggo po",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "paki-check who to follow up ngayong linggo",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "paki-check early warning list ngayong linggo nga",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "can you tell me borrowers to watch in <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "please show sino ang kailangang puntahan sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "please show who needs a home visit ngayong linggo please",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "po who should i visit first ngayong linggo please",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "tanong lang, early warning list sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "please show high risk borrowers sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "early warning list sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "kausap, sino ang uunahin ko bukas sa <brgy> ba",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "kausap, high risk borrowers ngayong linggo",
+"source": "pattern"
+},
+{
+"intent": "visit_first",
+"text": "tanong lang, who needs a home visit sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "field collection plan mula <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "tanong lang, ruta para sa mga babayaran bukas please",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "shortest route for collecting mula <brgy>",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "can you tell me gumawa ng ruta ng koleksyon mula <brgy>",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "kausap, saan ako dadaan bukas bukas",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "please show route from <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "plan a collection round mula <brgy>",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "saan ako dadaan bukas bukas nga",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "tanong lang, ikot para sa koleksyon mula <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "kausap, best route to collect mula <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "can you tell me saan magsisimula ang ikot bukas",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "saan ako dadaan bukas bukas",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "po ikot para sa koleksyon mula <brgy> nga",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "kausap, plano ng pag-iikot mula <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "collection route bukas",
+"source": "pattern"
+},
+{
+"intent": "plan_route",
+"text": "paki-check map the visits mula <brgy>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "kausap, make the collection report for <month> nga",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "tanong lang, monthly report para <month> nga",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "create a report <period> ngayon",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "please show sector report para <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "print report <period>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "pakisabi report sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "pdf of the application status report para <month> ba",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "can you tell me prepare the barangay performance report <period>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "can you tell me gawan mo ako ng portfolio report para <month> ngayon",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "can you tell me sector report para <month>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "can you tell me make a formal report <period> please",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "please show prepare the barangay performance report <period>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "kausap, ulat para sa meeting para <month> po",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "pdf of the application status report para <month>",
+"source": "pattern"
+},
+{
+"intent": "make_report",
+"text": "please show report ng koleksyon <period> po",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "po balance ni <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "can you tell me kailan ang due ni <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "nakabayad na ba si <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "po loan details <name> ba",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "po how much does <name> owe please",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "please show nakabayad na ba si <name>",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "can you tell me balance ni <name> ba",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "pakisabi hulog ni <name>",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "po show <name>",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "kailan ang due ni <name> nga",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "tanong lang, nakabayad na ba si <name> ba",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "late na ba si <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "tanong lang, loan of <name> ba",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "paki-check loan details <name> please",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "paki-check may utang pa ba si <name>",
+"source": "pattern"
+},
+{
+"intent": "borrower",
+"text": "kausap, remaining balance of <name> ba",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "can you tell me instalments due soon sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "kausap, earliest due sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "paki-check sino ang sunod sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "paki-check sino ang may due bukas ngayong linggo",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "please show due this week sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "please show earliest due sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "tanong lang, instalments due soon ngayong linggo ngayon",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "next instalment coming up sa <brgy>",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "can you tell me upcoming payments sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "sino ang may due bukas ngayong linggo ngayon",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "due in seven days ngayong linggo ngayon",
+"source": "pattern"
+},
+{
+"intent": "due_soon",
+"text": "tanong lang, due in seven days sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "paki-check paano kinukuwenta ang overdue ngayon",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "can you tell me ano ang total disbursed",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "please show how do you compute repayment rate",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "po define outstanding principal",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "kausap, definition of collection rate nga",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "po what does collection rate mean please",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "can you tell me paano binibilang ang overdue account ba",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "ano ang ibig sabihin ng repayment rate ba",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "tanong lang, define outstanding principal",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "kausap, paano kinukuwenta ang overdue ba",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "kausap, paano kinukuwenta ang overdue",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "paki-check paano kinukuwenta ang overdue",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "kausap, what does collection rate mean",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "can you tell me paano kinukuwenta ang overdue please",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "can you tell me explain the repayment rate please",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "please show what does collection rate mean nga",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "po paano kinukuha ang repayment rate",
+"source": "pattern"
+},
+{
+"intent": "define",
+"text": "pakisabi paano kinukuha ang repayment rate",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "pakisabi why ngayong buwan",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "paki-check why is the repayment rate lower please",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "tanong lang, reason for the drop ngayong buwan ngayon",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "pakisabi saan galing ang pagtaas nga",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "tanong lang, saan galing ang pagtaas ngayong buwan please",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "paki-check bakit tumaas ang overdue nga",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "po bakit tumaas ang overdue ba",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "why so many overdue po",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "po bakit tumaas ang overdue please",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "can you tell me why so many overdue please",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "po bakit kumonti ang releases ngayong buwan ngayon",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "pakisabi bakit tumaas ang overdue ngayong buwan",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "please show what caused the increase ngayong buwan ngayon",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "please show bakit mas mababa ngayong buwan",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "why ngayong buwan ba",
+"source": "pattern"
+},
+{
+"intent": "why",
+"text": "tanong lang, bakit ngayong buwan",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "tanong lang, daily briefing please",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "what's on my plate please",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "what is urgent po",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "please show ano ang dapat unahin",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "can you tell me ano ang dapat kong gawin ngayon ba",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "ano ang urgent please",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "tanong lang, ano ang agenda ko ba",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "pakisabi to do list ngayon",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "ano ang urgent ngayon",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "kausap, ano ang dapat unahin",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "paki-check ano ang kailangang asikasuhin po",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "tanong lang, briefing",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "priorities for today ngayon",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "daily briefing ngayon",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "ano ang trabaho ko ngayon please",
+"source": "pattern"
+},
+{
+"intent": "todo",
+"text": "kausap, where do i start today",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "tanong lang, ano ang requirements po",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "how does verification work ba",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "paki-check what does this page do please",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "kausap, ano ang poverty scorecard",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "po how does verification work nga",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "po what is an assisted application nga",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "please show paano mag apply ng loan",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "how do i release a loan ba",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "paki-check what happens after approval",
+"source": "pattern"
+},
+{
+"intent": "howto",
+"text": "pakisabi what happens after approval",
+"source": "pattern"
+}
+]
+}

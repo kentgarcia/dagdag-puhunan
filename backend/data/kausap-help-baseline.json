@@ -1,0 +1,33 @@
+{
+ "when": "2026-11-25 before help wordings (T2)",
+ "right": 14,
+ "total": 40,
+ "missed": [
+  "what documents does a new client need → howto ",
+  "who releases the money → disbursed ",
+  "paano i-verify ang application → pending_verification ",
+  "how long does an approved edit request stay open → howto ",
+  "where do I record a payment → howto ",
+  "ano-ano ang dapat dalhin ng bagong borrower → todo ",
+  "anong papeles ang hinihingi sa nag-aapply → unsure ",
+  "sino ang nag-aapruba ng pautang → needs_decision ",
+  "after CI, what happens → howto step-ci",
+  "paano malalaman kung saan na ang application → howto ",
+  "who handles the house visit → visit_first ",
+  "ano ang ginagawa sa credit investigation → howto ",
+  "paano kung may mali sa approved na file → howto ",
+  "can I still edit an approved application → needs_decision ",
+  "ilang oras bukas ang file kapag na-approve ang edit request → howto ",
+  "sino ang nagre-record ng bayad → howto ",
+  "kailan nagiging overdue ang loan → overdue_count ",
+  "what does Program Monitoring show → help ",
+  "what can I see in Activity Logs → help ",
+  "para saan ang Reports page → make_report ",
+  "ano ang laman ng dashboard → howto ",
+  "sino ang pumipirma sa routing slip → howto ",
+  "what happens once the loan is released → howto ",
+  "who verifies documents → pending_verification ",
+  "ano ang mangyayari kung hindi nakabayad → overdue_count ",
+  "paano mag-encode para sa borrower na walang cellphone → unsure "
+ ]
+}

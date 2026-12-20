@@ -1,0 +1,51 @@
+{
+  "name": "dagdag-puhunan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dagdag Puhunan zero-interest MSME loan system, City of San Pedro, Laguna. React app (Vite) and Express API on Vercel, data on Supabase.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:live": "VITE_API_BASE=/api VITE_SHOW_DEMO_UI= vite",
+    "dev:api": "node --env-file=.env.development --watch backend/src/server.js",
+    "build": "NODE_ENV=production vite build",
+    "preview": "vite preview",
+    "check:deploy": "node scripts/check-deploy.cjs",
+    "check:dev": "node --env-file=.env.development scripts/check-deploy.cjs",
+    "migrate": "node backend/scripts/migrate.js",
+    "migrate:dev": "node --env-file=.env.development backend/scripts/migrate.js",
+    "seed": "node backend/scripts/seed.js",
+    "seed:dev": "node --env-file=.env.development backend/scripts/seed.js",
+    "seed:dev:reset": "node --env-file=.env.development backend/scripts/seed.js --reset",
+    "test:api": "cd backend && node --test",
+    "set-password": "node scripts/set-password.cjs",
+    "add-system-admin": "node scripts/add-system-admin.cjs",
+    "link-borrowers": "node scripts/link-borrower-accounts.cjs",
+    "fill-addresses": "node scripts/fill-seed-addresses.cjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.15.4",
+    "@google-cloud/vision": "^4.3.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "multer": "^2.0.1",
+    "nodemailer": "^9.0.3",
+    "pg": "^8.12.0",
+    "pino": "^9.3.2",
+    "pino-http": "^10.2.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

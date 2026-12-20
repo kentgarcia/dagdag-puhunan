@@ -1,0 +1,145 @@
+{
+ "when": "2026-11-25, before the T1 question bank (188 training examples)",
+ "trainingExamples": 188,
+ "eval1": {
+  "right": 66,
+  "total": 72,
+  "accuracy": 91.7
+ },
+ "eval2": {
+  "right": 122,
+  "total": 173,
+  "accuracy": 70.5,
+  "details": "26/32"
+ },
+ "next": {
+  "right": 9,
+  "total": 15,
+  "accuracy": 60,
+  "details": "3/15"
+ },
+ "eval2PerType": {
+  "overdue_count": {
+   "right": 7,
+   "total": 9
+  },
+  "collected": {
+   "right": 7,
+   "total": 9
+  },
+  "disbursed": {
+   "right": 4,
+   "total": 9
+  },
+  "repayment_rate": {
+   "right": 7,
+   "total": 9
+  },
+  "collection_rate": {
+   "right": 5,
+   "total": 8
+  },
+  "applications": {
+   "right": 7,
+   "total": 8
+  },
+  "needs_decision": {
+   "right": 7,
+   "total": 8
+  },
+  "pending_verification": {
+   "right": 6,
+   "total": 8
+  },
+  "compare": {
+   "right": 4,
+   "total": 8
+  },
+  "worst_barangay": {
+   "right": 6,
+   "total": 8
+  },
+  "sector": {
+   "right": 5,
+   "total": 8
+  },
+  "visit_first": {
+   "right": 3,
+   "total": 8
+  },
+  "plan_route": {
+   "right": 4,
+   "total": 8
+  },
+  "make_report": {
+   "right": 7,
+   "total": 8
+  },
+  "borrower": {
+   "right": 8,
+   "total": 8
+  },
+  "due_soon": {
+   "right": 5,
+   "total": 8
+  },
+  "define": {
+   "right": 4,
+   "total": 8
+  },
+  "why": {
+   "right": 4,
+   "total": 8
+  },
+  "todo": {
+   "right": 8,
+   "total": 8
+  },
+  "howto": {
+   "right": 8,
+   "total": 9
+  },
+  "greet": {
+   "right": 4,
+   "total": 4
+  },
+  "help": {
+   "right": 2,
+   "total": 4
+  }
+ },
+ "eval2Confusions": [
+  [
+   "compare → unsure",
+   4
+  ],
+  [
+   "due_soon → unsure",
+   3
+  ],
+  [
+   "overdue_count → unsure",
+   2
+  ],
+  [
+   "disbursed → collected",
+   2
+  ],
+  [
+   "disbursed → overdue_count",
+   2
+  ],
+  [
+   "collection_rate → collected",
+   2
+  ],
+  [
+   "sector → repayment_rate",
+   2
+  ],
+  [
+   "visit_first → overdue_count",
+   2
+  ]
+ ]
+}

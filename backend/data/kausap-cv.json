@@ -1,0 +1,295 @@
+{
+ "run": "2026-11-24T17:42:43.174Z",
+ "folds": 5,
+ "bank": 792,
+ "results": [
+  {
+   "algo": "lr",
+   "chars": true,
+   "n": 792,
+   "top1": 71.2,
+   "best": {
+    "th": 0.3,
+    "right": 537,
+    "wrong": 182,
+    "unsure": 73,
+    "score": 355
+   },
+   "byThreshold": [
+    {
+     "th": 0,
+     "right": 558,
+     "wrong": 225,
+     "unsure": 9,
+     "score": 333
+    },
+    {
+     "th": 0.1,
+     "right": 558,
+     "wrong": 221,
+     "unsure": 13,
+     "score": 337
+    },
+    {
+     "th": 0.15,
+     "right": 556,
+     "wrong": 215,
+     "unsure": 21,
+     "score": 341
+    },
+    {
+     "th": 0.2,
+     "right": 551,
+     "wrong": 211,
+     "unsure": 30,
+     "score": 340
+    },
+    {
+     "th": 0.25,
+     "right": 542,
+     "wrong": 199,
+     "unsure": 51,
+     "score": 343
+    },
+    {
+     "th": 0.3,
+     "right": 537,
+     "wrong": 182,
+     "unsure": 73,
+     "score": 355
+    },
+    {
+     "th": 0.4,
+     "right": 507,
+     "wrong": 156,
+     "unsure": 129,
+     "score": 351
+    },
+    {
+     "th": 0.5,
+     "right": 468,
+     "wrong": 124,
+     "unsure": 200,
+     "score": 344
+    }
+   ],
+   "trainMs5Folds": 5449
+  },
+  {
+   "algo": "lr",
+   "chars": false,
+   "n": 792,
+   "top1": 66.3,
+   "best": {
+    "th": 0.25,
+    "right": 486,
+    "wrong": 177,
+    "unsure": 129,
+    "score": 309
+   },
+   "byThreshold": [
+    {
+     "th": 0,
+     "right": 524,
+     "wrong": 259,
+     "unsure": 9,
+     "score": 265
+    },
+    {
+     "th": 0.1,
+     "right": 520,
+     "wrong": 249,
+     "unsure": 23,
+     "score": 271
+    },
+    {
+     "th": 0.15,
+     "right": 515,
+     "wrong": 235,
+     "unsure": 42,
+     "score": 280
+    },
+    {
+     "th": 0.2,
+     "right": 504,
+     "wrong": 213,
+     "unsure": 75,
+     "score": 291
+    },
+    {
+     "th": 0.25,
+     "right": 486,
+     "wrong": 177,
+     "unsure": 129,
+     "score": 309
+    },
+    {
+     "th": 0.3,
+     "right": 462,
+     "wrong": 158,
+     "unsure": 172,
+     "score": 304
+    },
+    {
+     "th": 0.4,
+     "right": 411,
+     "wrong": 104,
+     "unsure": 277,
+     "score": 307
+    },
+    {
+     "th": 0.5,
+     "right": 359,
+     "wrong": 71,
+     "unsure": 362,
+     "score": 288
+    }
+   ],
+   "trainMs5Folds": 1775
+  },
+  {
+   "algo": "nb",
+   "chars": true,
+   "n": 792,
+   "top1": 58.7,
+   "best": {
+    "th": 0.5,
+    "right": 447,
+    "wrong": 282,
+    "unsure": 63,
+    "score": 165
+   },
+   "byThreshold": [
+    {
+     "th": 0,
+     "right": 460,
+     "wrong": 323,
+     "unsure": 9,
+     "score": 137
+    },
+    {
+     "th": 0.1,
+     "right": 460,
+     "wrong": 323,
+     "unsure": 9,
+     "score": 137
+    },
+    {
+     "th": 0.15,
+     "right": 459,
+     "wrong": 323,
+     "unsure": 10,
+     "score": 136
+    },
+    {
+     "th": 0.2,
+     "right": 457,
+     "wrong": 320,
+     "unsure": 15,
+     "score": 137
+    },
+    {
+     "th": 0.25,
+     "right": 457,
+     "wrong": 317,
+     "unsure": 18,
+     "score": 140
+    },
+    {
+     "th": 0.3,
+     "right": 457,
+     "wrong": 313,
+     "unsure": 22,
+     "score": 144
+    },
+    {
+     "th": 0.4,
+     "right": 454,
+     "wrong": 303,
+     "unsure": 35,
+     "score": 151
+    },
+    {
+     "th": 0.5,
+     "right": 447,
+     "wrong": 282,
+     "unsure": 63,
+     "score": 165
+    }
+   ],
+   "trainMs5Folds": 69
+  },
+  {
+   "algo": "nb",
+   "chars": false,
+   "n": 792,
+   "top1": 56.1,
+   "best": {
+    "th": 0.4,
+    "right": 311,
+    "wrong": 154,
+    "unsure": 327,
+    "score": 157
+   },
+   "byThreshold": [
+    {
+     "th": 0,
+     "right": 444,
+     "wrong": 339,
+     "unsure": 9,
+     "score": 105
+    },
+    {
+     "th": 0.1,
+     "right": 440,
+     "wrong": 332,
+     "unsure": 20,
+     "score": 108
+    },
+    {
+     "th": 0.15,
+     "right": 423,
+     "wrong": 314,
+     "unsure": 55,
+     "score": 109
+    },
+    {
+     "th": 0.2,
+     "right": 405,
+     "wrong": 266,
+     "unsure": 121,
+     "score": 139
+    },
+    {
+     "th": 0.25,
+     "right": 385,
+     "wrong": 235,
+     "unsure": 172,
+     "score": 150
+    },
+    {
+     "th": 0.3,
+     "right": 352,
+     "wrong": 207,
+     "unsure": 233,
+     "score": 145
+    },
+    {
+     "th": 0.4,
+     "right": 311,
+     "wrong": 154,
+     "unsure": 327,
+     "score": 157
+    },
+    {
+     "th": 0.5,
+     "right": 265,
+     "wrong": 112,
+     "unsure": 415,
+     "score": 153
+    }
+   ],
+   "trainMs5Folds": 50
+  }
+ ]
+}

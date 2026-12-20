@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.*
+!.env.example
+!.env.development.example
+*.log
+.DS_Store
+
+# Internal working documents (specs, audits). Not part of the deployed project.
+docs/

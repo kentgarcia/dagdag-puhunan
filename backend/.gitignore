@@ -1,0 +1,19 @@
+# Secrets. The service key bypasses row level security entirely — a leaked one
+# in a public repository is one of the most common ways a Supabase project gets
+# emptied. Never commit this file.
+.env
+.env.local
+.env.*.local
+
+node_modules/
+npm-debug.log*
+*.log
+
+# Service-account credentials for Google Cloud Vision
+*-service-account.json
+gcp-*.json
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

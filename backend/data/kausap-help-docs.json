@@ -1,0 +1,208 @@
+{
+ "note": "Snapshot of the help sections Kausap answers from (frontend kausapDocs, LGU Admin), for server-side tests. Regenerate from the app if the help text changes.",
+ "docs": [
+  {
+   "id": "page:dashboard",
+   "title": "Dashboard page",
+   "pageTitle": "Dashboard",
+   "page": "dashboard",
+   "text": "A summary of the programme and of what needs attention. Numbers open the list they count."
+  },
+  {
+   "id": "page:applications",
+   "title": "Applications page",
+   "pageTitle": "Applications",
+   "page": "applications",
+   "text": "Every application. Use the status buttons to filter. Encode for a Borrower starts a new one from the paper form; View opens a file. The LGU Admin approves or rejects from “Awaiting your decision”."
+  },
+  {
+   "id": "page:ci_reports",
+   "title": "CI Reports page",
+   "pageTitle": "CI Reports",
+   "page": "ci_reports",
+   "text": "Completed credit investigation reports. Click a borrower's name to open the application file; download or print the formatted report."
+  },
+  {
+   "id": "page:borrowers",
+   "title": "Borrowers page",
+   "pageTitle": "Borrowers",
+   "page": "borrowers",
+   "text": "Every borrower and their loan history."
+  },
+  {
+   "id": "page:collections",
+   "title": "Collections page",
+   "pageTitle": "Collections",
+   "page": "collections",
+   "text": "Record payments at the counter or post a field round. Accounts that are overdue come first, then those due soonest."
+  },
+  {
+   "id": "page:accounts",
+   "title": "Loan Accounts page",
+   "pageTitle": "Loan Accounts",
+   "page": "accounts",
+   "text": "Every released loan with its payments, balance and payment status."
+  },
+  {
+   "id": "page:map",
+   "title": "Borrower Map page",
+   "pageTitle": "Borrower Map",
+   "page": "map",
+   "text": "Where borrowers are. Filter by status, barangay or loan type; staff can confirm a pin."
+  },
+  {
+   "id": "page:monitoring",
+   "title": "Program Monitoring page",
+   "pageTitle": "Program Monitoring",
+   "page": "monitoring",
+   "text": "Programme analytics: status distribution, repayment rate by business type and coverage by barangay."
+  },
+  {
+   "id": "page:reports",
+   "title": "Reports page",
+   "pageTitle": "Reports",
+   "page": "reports",
+   "text": "Read and filter reports; export only when you need to send one."
+  },
+  {
+   "id": "page:logs",
+   "title": "Activity Logs page",
+   "pageTitle": "Activity Logs",
+   "page": "logs",
+   "text": "Who did what, and when. Filter by role, person, module or date."
+  },
+  {
+   "id": "page:settings",
+   "title": "User Management page",
+   "pageTitle": "User Management",
+   "page": "settings",
+   "text": "Accounts, approvals and, for the System Administrator, borrower online access and the sign-in page messages."
+  },
+  {
+   "id": "term:CI (credit investigation)",
+   "title": "CI (credit investigation)",
+   "text": "The field check of a borrower: home and business visit, character references and a weighted score."
+  },
+  {
+   "id": "term:BI/CI checklist (MU-2)",
+   "title": "BI/CI checklist (MU-2)",
+   "text": "The cooperative's credit investigation form, one of the four forms in an application file."
+  },
+  {
+   "id": "term:Routing slip",
+   "title": "Routing slip",
+   "text": "The form that records who verified, prepared, investigated and approved an application."
+  },
+  {
+   "id": "term:Poverty scorecard",
+   "title": "Poverty scorecard",
+   "text": "The household questionnaire that is part of every application."
+  },
+  {
+   "id": "term:Assisted application",
+   "title": "Assisted application",
+   "text": "An application a staff member encodes for a borrower who cannot use the system, with the borrower's thumbmarked paper form."
+  },
+  {
+   "id": "term:Overdue",
+   "title": "Overdue",
+   "text": "A loan with an instalment unpaid after its due date. It turns overdue the day after."
+  },
+  {
+   "id": "term:Repayment rate",
+   "title": "Repayment rate",
+   "text": "Money collected divided by the money that had fallen due by today."
+  },
+  {
+   "id": "term:Edit request",
+   "title": "Edit request",
+   "text": "A request to change a decided, locked application file; the LGU Admin approves or denies it."
+  },
+  {
+   "id": "requirements",
+   "title": "Requirements for a new borrower",
+   "pageTitle": "Verification",
+   "text": "A new borrower's application needs: Application form with 1×1 picture; Photocopy of government ID; Certificate of Indigency; Voter's certificate from COMELEC. The verification checklist ticks each one; scans can be kept with the application as documents (Application Form (scan), Valid ID, Certificate of Indigency, Voter's Certificate, 1x1 Picture)."
+  },
+  {
+   "id": "poverty",
+   "title": "Poverty scorecard questions",
+   "text": "The poverty scorecard has 10 household questions, such as household members aged 14 or younger, children aged 6–14 attending school, highest education of the female head or spouse. It is one of the forms in every application."
+  },
+  {
+   "id": "process",
+   "title": "Application steps",
+   "page": "applications",
+   "pageTitle": "Applications",
+   "text": "An application moves Pending → Under Verification → Under CI → Approved → Released → Active → Closed. It can be rejected while Pending, Under Verification, Under CI, Approved. An active loan turns Overdue when an instalment is unpaid after its due date and returns to Active when it is paid up."
+  },
+  {
+   "id": "step-verify",
+   "title": "Verification step",
+   "page": "applications",
+   "pageTitle": "Applications",
+   "text": "Coop Officer checks the papers of a Pending application against the requirements checklist, then forwards it to credit investigation (Under CI) or rejects it."
+  },
+  {
+   "id": "step-ci",
+   "title": "Credit investigation step",
+   "page": "applications",
+   "pageTitle": "Applications",
+   "text": "Coop Officer conducts the credit investigation: the home and business visit, character references and a weighted score. The report recommends; it does not decide."
+  },
+  {
+   "id": "step-approve",
+   "title": "Approving or rejecting an application",
+   "page": "applications",
+   "pageTitle": "Applications",
+   "text": "LGU Admin approves or rejects an application after the credit investigation, from “Awaiting your decision” on the Applications page."
+  },
+  {
+   "id": "step-release",
+   "title": "Releasing a loan",
+   "page": "applications",
+   "pageTitle": "Applications",
+   "text": "LGU Admin releases an approved loan. The loan account then shows its repayment schedule, and the loan becomes Active."
+  },
+  {
+   "id": "step-pay",
+   "title": "Recording a payment",
+   "page": "collections",
+   "pageTitle": "Collections",
+   "text": "LGU Admin or Coop Officer records payments on the Collections page, at the counter or as a field round. Overdue accounts are listed first."
+  },
+  {
+   "id": "edit-window",
+   "title": "Changing a locked application file",
+   "text": "Once an application is approved, its forms, notes and papers are locked. To change them, the officer sends an edit request; LGU Admin approves or denies it. An approved request opens the file to that officer alone for 24 hours, and every change is written onto the request."
+  },
+  {
+   "id": "page:ocr",
+   "title": "Ledger Digitizer page",
+   "pageTitle": "Ledger Digitizer",
+   "page": "ocr",
+   "text": "Photograph a repayment ledger page to read it. Paper application forms are uploaded from Applications › Encode for a Borrower."
+  },
+  {
+   "id": "page:verification",
+   "title": "Verification page",
+   "pageTitle": "Verification",
+   "page": "verification",
+   "text": "Applications waiting for their papers to be checked. Tick each requirement; ticks save as you make them. Forward to CI opens once every form and paper is complete."
+  },
+  {
+   "id": "page:ci",
+   "title": "Credit Investigation page",
+   "pageTitle": "Credit Investigation",
+   "page": "ci",
+   "text": "Credit investigations. Score the three criteria, record the home visit and character notes, attach evidence and submit the report. The report recommends; the LGU Admin decides."
+  },
+  {
+   "id": "page:councilor_dashboard",
+   "title": "Personal Fund page",
+   "pageTitle": "Personal Fund",
+   "page": "councilor_dashboard",
+   "text": "Funds contributed personally by the Councilor, kept separate from LGU funds."
+  }
+ ]
+}
