@@ -394,3 +394,21 @@ html.lg-theming::view-transition-new(lg-theme) { animation:none; }
   .lg-rules-list li.is-ok svg { animation:none; }
   .lg-theme--moved .lg-theme-btn[aria-checked="true"] svg { animation:none; }
 }
+
+/* ── "I am not a robot" box ─────────────────────────────────────────────────
+   Large on purpose: a big tick box and 18px print, so it is easy to see and hit
+   on a phone and easy to read for older people. Colours follow the card. */
+.lg-human { margin:2px 0 var(--lg-gap, 16px); }
+.lg-human altcha-widget {
+  display:block; width:100%; max-width:none; font-size:calc(18px * var(--dp-text,1)); font-family:var(--lg-font);
+  --altcha-max-width:100%;
+  --altcha-border-color:var(--lg-line); --altcha-border-width:1.5px; --altcha-border-radius:16px;
+  --altcha-color-base:var(--lg-field); --altcha-color-base-content:var(--lg-text);
+  --altcha-color-primary:var(--lg-primary); --altcha-color-primary-content:#FFFFFF;
+  --altcha-color-success:var(--lg-primary); --altcha-color-success-content:#FFFFFF;
+  --altcha-color-error:#B42318; --altcha-color-error-content:#FFFFFF;
+  --altcha-checkbox-size:32px; --altcha-checkbox-border-width:2px; --altcha-checkbox-border-radius:8px;
+  --altcha-checkbox-border-color:var(--lg-primary);
+  --altcha-padding:14px 16px; --altcha-shadow:none; --altcha-spinner-color:var(--lg-primary);
+}
+.lg-human-wait { min-height:62px; display:flex; align-items:center; padding:0 16px; border:1.5px solid var(--lg-line); border-radius:16px; color:var(--lg-muted); font-size:calc(16px * var(--dp-text,1)); }

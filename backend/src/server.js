@@ -37,7 +37,7 @@ app.use(cors({
 app.use(express.json({ limit: "1mb" }));
 app.use(pinoHttp({
   // Never log a credential, a token, or a reset code.
-  redact: ["req.headers.authorization", "req.body.password", "req.body.new_password", "req.body.token"],
+  redact: ["req.headers.authorization", "req.body.password", "req.body.new_password", "req.body.token", "req.body.captcha"],
 }));
 
 app.use("/api", rateLimit({ windowMs: 60_000, max: 300, standardHeaders: true, legacyHeaders: false }));
@@ -46,6 +46,7 @@ app.use(require("./lib/timings").middleware);
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "dagdag-puhunan-api", time: new Date().toISOString() }));
 
+app.use("/api/captcha", require("./routes/captcha"));   // the "I am not a robot" challenge
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/applications", require("./routes/applications"));
 app.use("/api/investigations", require("./routes/investigations"));

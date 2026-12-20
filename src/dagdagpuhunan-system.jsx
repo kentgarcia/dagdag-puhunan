@@ -1,6 +1,8 @@
 import { createPortal } from "react-dom";
 import { Component, Fragment, createContext, useContext, useState, useEffect, useCallback, useRef, useLayoutEffect, useMemo } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, BarChart, Bar, LabelList, AreaChart, Area } from "recharts";
+import HumanCheck from "./login/HumanCheck.jsx";
+import { humanCheck, HUMAN_MESSAGE } from "./login/humanCheck.js";
 import { LoginLayout, LoginThemeSwitch, CardTitle, PortalTabs, Field, PasswordField, PasswordRules, Btn, LinkBtn, Notice, OrDivider, Dialog, DemoItem, LoginFoot, LgIcon, GoogleG } from "./login/LoginShell.jsx";
 import { PANEL_ART } from "./dashboard/heroConfig.js";
 import { NavIcon } from "./shell/NavIcon.jsx";
@@ -3978,7 +3980,16 @@ const apiUserOf = u => ({ id: u.id, name: u.full_name, username: u.username, rol
 
 const api = USE_BACKEND ? {
   // Every call answers { ok, status, data } or { ok:false, status, error } — it never throws.
-  async call(method, path, body, { auth = true } = {}) {
+  // The four forms that carry the "I am not a robot" check get its answer added here
+  // (login/humanCheck.js); every other call goes straight through.
+  async call(method, path, body, opts = {}) {
+    if (!humanCheck.guards(path)) return api.raw(method, path, body, opts);
+    const sent = body && typeof body === "object" ? { ...body, ...humanCheck.fields(path, body) } : body;
+    const r = await api.raw(method, path, sent, opts);
+    humanCheck.settle(path, r, body);
+    return r;
+  },
+  async raw(method, path, body, { auth = true } = {}) {
     const s = apiSession.get();
     const headers = { Accept: "application/json" };
     const isForm = typeof FormData !== "undefined" && body instanceof FormData;
@@ -6211,7 +6222,9 @@ function useAppStore(currentUser) {
     // IMP-03: live mode asks the API, which emails the code; the reply is the
     // same whether or not the account exists.
     if (USE_BACKEND) {
-      await api.call("POST", "/auth/forgot", { identifier }, { auth:false });
+      const r = await api.call("POST", "/auth/forgot", { identifier }, { auth:false });
+      // Anything else is answered the same whether or not the account exists; only a refused check is said out loud.
+      if (!r.ok && String(r.data?.code || "").startsWith("captcha_")) return { ok:false, blocked: r.error };
       return { ok:true, demoToken:null };
     }
     const acct = findAccount(users, identifier);
@@ -9058,6 +9071,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
     setRecErr(""); setRecBusy(true);
     try {
       const r = await api.call("POST", "/auth/pin/forgot", { identifier: email.trim(), password }, { auth:false });
+    if (!humanCheck.ready("/auth/pin/forgot")) { setRecErr(HUMAN_MESSAGE); return; }
       if (r.ok) { setRecNote(r.data?.message || "A code has been sent."); setResendAt(Date.now() + (r.data?.resend_in || 60) * 1000); setNowTick(Date.now()); setRecCode(""); setRecover("code"); return; }
       if (r.status === 429 && r.data?.retry_in) { setResendAt(Date.now() + r.data.retry_in * 1000); setNowTick(Date.now()); setRecover("code"); }
       setRecErr(r.error || "No code could be sent. Please try again.");
@@ -9173,6 +9187,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
     setLoading(true);
     try {
       // IMP-03: with a server configured, the API checks the password (Supabase
+    if (live && !humanCheck.ready("/auth/sign-in", email)) { setError(HUMAN_MESSAGE); return; }
       // Auth), the account's status and the borrower switch, and limits attempts.
       // The one-time code step stays in the demo only (decided 16 Nov 2026).
       if (live) {
@@ -9292,6 +9307,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
     if (typeof onResetPassword?.request !== "function") {
       setReset(r=>({ ...r, err:"Password reset is unavailable in this build. Please contact the LGU office." }));
       return;
+    if (USE_BACKEND && !humanCheck.ready("/auth/forgot")) { setReset(r=>({...r, err:HUMAN_MESSAGE})); return; }
     }
     const res = await onResetPassword.request(reset.identifier);
     if (res?.blocked) { setReset(r=>({ ...r, err: res.blocked })); return; }   // R1
@@ -9322,6 +9338,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
     setReg(r=>({...r, busy:true}));
     if (typeof onRegister !== "function") {
       setReg(r=>({...r, busy:false, err:"Registration is unavailable in this build."})); return;
+    if (USE_BACKEND && !humanCheck.ready("/auth/register")) { setReg(r=>({...r, err:HUMAN_MESSAGE})); return; }
     }
     const res = await onRegister({ code:reg.code, fullName:reg.fullName, username:reg.username, password:reg.pw });
     setReg(r=>({...r, busy:false}));
@@ -9378,6 +9395,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
         {error && <Notice tone="bad">{error}</Notice>}
 
         <Btn id="lg-login-btn" icon="login" busy={loading} disabled={loading} onClick={handleEmailLogin} data-testid="login-submit">
+        {live && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
           {loading ? "Logging in…" : "Log In"}
         </Btn>
 
@@ -9450,6 +9468,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
             {reset.err && <Notice tone="bad">{reset.err}</Notice>}
             <Btn id="send-reset" onClick={sendReset}>Send reset code</Btn>
           </div>
+            {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
         ) : (
           <div onKeyDown={enterRuns(confirmReset)}>
             <Notice tone="ok">{reset.msg}</Notice>
@@ -9498,6 +9517,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
         {reg.err && <Notice tone="bad">{reg.err}</Notice>}
         <Btn busy={reg.busy} disabled={reg.busy} onClick={submitRegister}>{reg.busy ? "Creating account…" : "Create account"}</Btn>
         <Btn variant="text" className="lg-gap" onClick={toCredentials}><LgIcon name="arrowLeft" size={18} />Back to log in</Btn>
+        {USE_BACKEND && <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />}
       </div>
     </>
   );
@@ -9528,6 +9548,7 @@ function LoginScreen({ onLogin, users = [], references = [], onRegister, onReset
             <Btn data-testid="rec-send" busy={recBusy} disabled={recBusy} onClick={sendRecoveryCode}>{recBusy ? "Sending…" : "Email me a code"}</Btn>
           </div>
         )}
+            <HumanCheck challengeUrl={`${API_BASE}/captcha/challenge`} />
         {live && recover === "code" && (
           <div onKeyDown={enterRuns(() => { if (/^\d{6}$/.test(recCode)) { setRecErr(""); setRecover("newpin"); } else setRecErr("Enter the 6-digit code from the email."); })}>
             <p className="lg-sub" style={{ marginTop:0, marginBottom:18 }}>Step 2 of 3. {recNote || "Enter the 6-digit code from the email."}</p>

@@ -15,7 +15,7 @@
 require("dotenv").config();
 const { createClient } = require("@supabase/supabase-js");
 
-const REQUIRED = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY"];
+const REQUIRED = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "CAPTCHA_HMAC_KEY"];
 const RECOMMENDED = ["CORS_ORIGIN", "UPLOAD_MAX_MB", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"];
 const OPTIONAL = ["DATABASE_URL", "GOOGLE_APPLICATION_CREDENTIALS", "TRUST_PROXY_HOPS", "MAX_LOGIN_ATTEMPTS", "RESET_TOKEN_TTL_MINUTES", "RETENTION_YEARS"];
 // One table each migration creates, to tell whether it was applied.
@@ -36,6 +36,8 @@ const note = (m) => console.log(`  NOTE  ${m}`);
   for (const k of REQUIRED) (process.env[k] ? ok : bad)(`${k}${process.env[k] ? " is set" : " is missing (required)"}`);
   for (const k of RECOMMENDED) process.env[k] ? ok(`${k} is set`) : note(`${k} is not set (see DEPLOY.md)`);
   for (const k of OPTIONAL) if (process.env[k]) ok(`${k} is set`);
+  if (process.env.CAPTCHA_HMAC_KEY && process.env.CAPTCHA_HMAC_KEY.trim().length < 16) bad("CAPTCHA_HMAC_KEY is shorter than 16 characters: use a long random value (openssl rand -hex 32)");
+  if (process.env.CAPTCHA_DISABLED === "1") bad("CAPTCHA_DISABLED=1: the human check is OFF. Remove it before going live.");
   if (process.env.UPLOAD_MAX_MB && Number(process.env.UPLOAD_MAX_MB) > 4) bad("UPLOAD_MAX_MB is above 4: Vercel refuses request bodies over 4.5 MB");
   if (process.env.SUPABASE_URL && !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(process.env.SUPABASE_URL.trim()))
     note("SUPABASE_URL does not look like https://<project>.supabase.co (fine for a custom domain)");

@@ -19,6 +19,7 @@ const mail = require("../lib/mail");
 
 const settings = require("../lib/settings");
 const PIN = require("../lib/pin");
+const { requireCaptcha, issuePass } = require("../lib/captcha");
 const { authenticate } = require("../middleware/auth");
 
 const router = express.Router();
@@ -41,7 +42,7 @@ const signInLimiter = rateLimit({
 const resetLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, standardHeaders: true });
 
 /** POST /api/auth/sign-in */
-router.post("/sign-in", signInLimiter, asyncRoute(async (req, res) => {
+router.post("/sign-in", requireCaptcha, signInLimiter, asyncRoute(async (req, res) => {
   const { identifier, password } = req.body || {};
   if (!identifier || !password) return res.status(422).json({ error: "Enter your username or email and password." });
 
@@ -101,7 +102,7 @@ router.post("/sign-in", signInLimiter, asyncRoute(async (req, res) => {
     }
     const row = got.data;
     if (!row) {
-      if (!new_pin) { await end(); return res.json({ pin_required: "set" }); }
+      if (!new_pin) { await end(); return res.json({ pin_required: "set", human_pass: issuePass(identifier) }); }
       const why = PIN.problem(new_pin);
       if (why) { await end(); return res.status(422).json({ error: why, pin_required: "set" }); }
       const { error: e1 } = await admin().from("user_pins").insert({ user_id: profile.id, pin_hash: await PIN.hash(new_pin) });
@@ -109,7 +110,7 @@ router.post("/sign-in", signInLimiter, asyncRoute(async (req, res) => {
       req.user = profile;
       await audit.record(req, { module: "Authentication", action: "Set sign-in PIN", record: profile.username });
     } else {
-      if (!pin && !PIN.lockedFor(row)) { await end(); return res.json({ pin_required: "enter" }); }
+      if (!pin && !PIN.lockedFor(row)) { await end(); return res.json({ pin_required: "enter", human_pass: issuePass(identifier) }); }
       const r = await PIN.check(row, pin);
       if (r.update) await admin().from("user_pins").update(r.update).eq("user_id", profile.id);
       if (!r.ok) {
@@ -139,7 +140,7 @@ router.post("/sign-in", signInLimiter, asyncRoute(async (req, res) => {
 }));
 
 /** POST /api/auth/register — redeems a reference number issued on approval. */
-router.post("/register", validate(schemas.registration), asyncRoute(async (req, res) => {
+router.post("/register", requireCaptcha, validate(schemas.registration), asyncRoute(async (req, res) => {
   const { code, full_name, username, password } = req.body;
   const db = admin();   // the registrant has no session yet, by definition
 
@@ -235,7 +236,7 @@ router.post("/register", validate(schemas.registration), asyncRoute(async (req, 
 }));
 
 /** POST /api/auth/forgot — always answers the same, whether or not the account exists. */
-router.post("/forgot", resetLimiter, asyncRoute(async (req, res) => {
+router.post("/forgot", requireCaptcha, resetLimiter, asyncRoute(async (req, res) => {
   const identifier = String(req.body?.identifier || "").trim().toLowerCase();
   const minutes = Number(process.env.RESET_TOKEN_TTL_MINUTES || 15);
   const db = admin();
@@ -391,7 +392,7 @@ async function staffByPassword(identifier, password) {
 }
 
 /** POST /api/auth/pin/forgot {identifier, password} → emails a code (generic reply). */
-router.post("/pin/forgot", pinRecoverIpLimiter, pinRecoverLimiter, asyncRoute(async (req, res) => {
+router.post("/pin/forgot", requireCaptcha, pinRecoverIpLimiter, pinRecoverLimiter, asyncRoute(async (req, res) => {
   if (!mail.configured()) return res.status(503).json({ error: NO_MAIL, code: "mail_not_configured" });
   const who = await staffByPassword(req.body?.identifier, req.body?.password);
   if (!who) return res.json({ ok: true, message: GENERIC_SENT });          // no hint whether the account exists
