@@ -541,7 +541,7 @@ const srv = app.listen(0, async () => {
     const p2 = await prop();
     ok("N1 a new proposal replaces the one still waiting", p2.status === 201 && state.cf.plans.filter(p => p.status === "Proposed").length === 1 && state.cf.plans[0].status === "Superseded");
     const dec = (t, json) => call("POST", `/api/loans/plans/${p2.body.data.id}/decide`, { token:t, json });
-    ok("N1 a decision needs a reason", (await dec("tC", { decision:"Approved", reason:"ok" })).status === 422);
+    ok("N1 declining needs a reason of 5 or more characters", (await dec("tC", { decision:"Rejected", reason:"no" })).status === 422 && (await dec("tC", { decision:"Rejected" })).status === 422);
     ok("N1 the borrower cannot approve their own plan", (await dec("tB", { decision:"Approved", reason:"Fits my store" })).status === 403);
     state.rpc = []; state.notifs = [];
     const d1 = await dec("tC", { decision:"Approved", reason:"Follows her lean and peak months" });
@@ -551,7 +551,7 @@ const srv = app.listen(0, async () => {
        && state.cf.sched.slice(1).some(s => s.amount !== 2000));
     ok("N1 the borrower is told the plan was approved", (state.notifs || []).some(n => n.title === "Repayment Plan Approved"));
     ok("N1 an approved plan cannot be decided again", (await dec("tL", { decision:"Rejected", reason:"Changed my mind" })).status === 409);
-    ok("N1 the decision is in the API's log with its reason", state.audit.some(a => a.action === "Approved cash-flow repayment plan — Follows her lean and peak months"));
+    ok("N1 the decision is in the API's log with its reason", state.audit.some(a => a.action === "Accepted cash-flow repayment plan — Follows her lean and peak months"));
     // the notebook photo
     const page = () => { const f = new FormData(); f.append("document", new Blob([new Uint8Array(900)], { type:"image/jpeg" }), "page.jpg"); return f; };
     const prevCred = process.env.GOOGLE_APPLICATION_CREDENTIALS; delete process.env.GOOGLE_APPLICATION_CREDENTIALS;

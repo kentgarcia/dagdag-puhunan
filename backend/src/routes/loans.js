@@ -233,16 +233,20 @@ router.post("/:id/plans/propose", requireCap("payment.record"), asyncRoute(async
 router.post("/plans/:planId/decide", requireCap("payment.record"), asyncRoute(async (req, res) => {
   const decision = req.body?.decision;
   const reason = String(req.body?.reason || "").trim();
-  if (!["Approved", "Rejected"].includes(decision)) return res.status(422).json({ error: "Choose Approve or Reject." });
-  if (reason.length < 5 || reason.length > 300) return res.status(422).json({ error: "Say why (5 to 300 characters)." });
-  const { data, error } = await req.db.rpc("apply_repayment_plan", { p_plan: Number(req.params.planId), p_decision: decision, p_reason: reason });
+  if (!["Approved", "Rejected"].includes(decision)) return res.status(422).json({ error: "Choose Accept or Decline." });
+  // The reason is optional when accepting and needed when declining. The stored function wants 5 or more
+  // characters, so an accepted plan with no reason is recorded as "Accepted as proposed."
+  if (reason.length > 300) return res.status(422).json({ error: "Keep the reason under 300 characters." });
+  if (decision === "Rejected" && reason.length < 5) return res.status(422).json({ error: "Say why you are declining (at least 5 characters)." });
+  const why = reason || "Accepted as proposed.";
+  const { data, error } = await req.db.rpc("apply_repayment_plan", { p_plan: Number(req.params.planId), p_decision: decision, p_reason: why });
   if (error) {
     await audit.refused(req, { module: "Loan Accounts", action: "Repayment plan decision refused", record: req.params.planId, updatedValue: error.message });
     return res.status(denied(error)).json({ error: error.message });
   }
   const loanRow = await loanById(req, data.repayment_id);
   const ref = loanRow?.ref || `plan ${data.id}`;
-  await audit.record(req, { module: "Loan Accounts", action: `${decision} cash-flow repayment plan — ${reason}`, record: ref });
+  await audit.record(req, { module: "Loan Accounts", action: `${decision === "Approved" ? "Accepted" : "Declined"} cash-flow repayment plan — ${why}`, record: ref });
   await notify(req, { userId: loanRow ? await ownerOf(req, loanRow.ref) : null,
                       title: decision === "Approved" ? "Repayment Plan Approved" : "Repayment Plan Not Approved",
                       message: decision === "Approved"
@@ -250,6 +254,33 @@ router.post("/plans/:planId/decide", requireCap("payment.record"), asyncRoute(as
                         : `${ref} — the proposed plan was not approved: ${reason}. Your schedule stays as it was.`,
                       type: "payment", module: "accounts", recordLabel: ref });
   res.json({ data });
+}));
+
+/**
+ * POST /api/loans/plans/:planId/response — { answer: 'ok' | 'change', note } (2.6). The borrower says OK to a plan
+ * made from their sales, or asks for a change. This decides nothing: the plan stays Proposed and the officer
+ * accepts or declines it. The officers are told, and the answer is in the activity log.
+ */
+router.post("/plans/:planId/response", requireCap("view.own"), asyncRoute(async (req, res) => {
+  if (req.user.role !== "msme_borrower") return res.status(403).json({ error: "Only the borrower can answer a plan made from their own sales." });
+  const answer = req.body?.answer;
+  const note = String(req.body?.note || "").trim();
+  if (!["ok", "change"].includes(answer)) return res.status(422).json({ error: "Choose OK or Ask for a change." });
+  if (note.length > 300) return res.status(422).json({ error: "Keep the note under 300 characters." });
+  if (answer === "change" && note.length < 5) return res.status(422).json({ error: "Say what you would like changed (at least 5 characters)." });
+  // the borrower's own session only sees the plans of their own loan (policy plans_read)
+  const { data: plan } = await req.db.from("repayment_plans").select("id, repayment_id, status").eq("id", Number(req.params.planId)).maybeSingle();
+  if (!plan) return res.status(404).json({ error: "Plan not found." });
+  if (plan.status !== "Proposed") return res.status(409).json({ error: `This plan was already ${String(plan.status).toLowerCase()}.` });
+  const loanRow = await loanById(req, plan.repayment_id);
+  if (!loanRow) return res.status(404).json({ error: "Loan account not found." });
+  const said = answer === "ok" ? "said OK to" : "asked for a change to";
+  await audit.record(req, { module: "Loan Accounts", action: `Borrower ${said} the proposed repayment plan${note ? ` — ${note}` : ""}`, record: loanRow.ref });
+  await notify(req, { roles: ["coop_officer", "lgu_admin"], title: answer === "ok" ? "Borrower agrees with the plan" : "Borrower asks for a plan change",
+                      message: answer === "ok" ? `${loanRow.ref} — the borrower said OK to the proposed repayment plan. It is still waiting for your decision.`
+                                               : `${loanRow.ref} — the borrower asks for a change to the proposed plan: ${note}`,
+                      type: "payment", module: "accounts", recordLabel: loanRow.ref });
+  res.json({ data: { plan_id: plan.id, answer, note } });
 }));
 
 /** POST /api/loans/overdue-check — runs the due-date check now (also meant for a daily job). */
