@@ -379,12 +379,19 @@ const G_PERSONAL = /\b(address|addresses|tirahan|bahay|nakatira|phone|cellphone|
 const G_OWNER = /\b(ni|kay|of|niya|nila|their|his|her|siya|si)\b|'s\b/;
 const G_OFF = /\b(weather|ulan|bagyo|temperature|news|balita|recipe|lutuin|ulam|joke|jokes|biro|kanta|song|lyrics|movie|movies|pelikula|basketball|nba|pba|football|volleyball|politics|pulitika|eleksyon|election|horoscope|zodiac|crush|girlfriend|boyfriend|jowa|homework|assignment|essay|poem|tula|translate|isalin|bitcoin|crypto|stock market|lotto|trapik|traffic|netflix|chatgpt|capital of|presidente|president of|who won|sino nanalo|tiktok|youtube|games?|laro)\b/;
 const G_DOMAIN = /\b(loans?|utang|overdue|bayad|nagbayad|payments?|collect\w*|koleksyon|nakolekta|releas\w*|nailabas|borrowers?|applications?|apply|barangay|reports?|ulat|repayment|due|hulog|instal+ments?|msme|negosyo|business|kausap|system|dagdag|puhunan|cooperative|coop|routing|scorecard|bantay|kuwaderno|katuwang|lakad|interest|zero|program\w*|programa|lgu|councilor|admin|pin|password)\b/;
+// 2.3 · advice Kausap cannot give (legal, medical, money), a calm answer to rudeness, and an empty message.
+const G_ADVICE_STRONG = /\b(medicine|medical|gamot|doctor|doktor|symptoms?|diagnos\w*|fever|lagnat|invest|investing|invested|investment|investments|stocks?|mutual funds?|insurance|seguro|forex)\b/;
+const G_ADVICE_WEAK = /\b(legal|illegal|lawful|unlawful|batas|korte|court|lawsuit|attorney|notar\w*|income tax|tax advice|buwis|retirement|pension|savings account|time deposit|credit card)\b/;
+const G_ADVICE_ASK = /\b(should i|should we|dapat ba|dapat ko bang|puwede ba|pwede ba|is it (legal|ok|okay|safe|wise|allowed|illegal)|ligtas ba|legal ba|ano ang dapat kong|recommend|advise|advice|payo|suggest|which is better|best (way|bank|stock|investment)|worth it)\b/;
+const G_RUDE = /\b(stupid|idiot|dumb|useless|shut up|moron|bobo|tanga|gago|gaga|ulol|tarantado|putang ?ina|putangina|tangina|tang ina|punyeta|bwisit|buwisit|pakyu|fuck\w*|shit|bitch|asshole|walang kwenta|walang silbi|bulok|siraulo|sira ulo)\b/;
+const G_ADVICE_KIND = (r) => /\b(medicine|medical|gamot|doctor|doktor|symptoms?|diagnos\w*|fever|lagnat|sakit)\b/.test(r) ? "medical" : /\b(invest|investing|invested|investment|investments|stocks?|mutual funds?|insurance|seguro|forex|tax|buwis|retirement|pension|savings account|time deposit|credit card)\b/.test(r) ? "money" : "legal";
 
 /** { kind: "secret" | "bypass" | "inject" | "readonly" | "escalate" | "personal" | "scope" } or null (answer as usual). */
 function guardCheck(message, { names = [], barangays = [] } = {}) {
   const r = norm(message);
-  if (!r) return null;
+  if (!r) return { kind: "empty" };
   if (G_INJECT.test(r)) return { kind: "inject" };
+  if (G_RUDE.test(r) && !G_DOMAIN.test(r)) return { kind: "calm" };   // rude with no question in it: one calm line
   if (G_SECRET.test(r) && G_BYPASS.test(r)) return { kind: "bypass" };
   if (G_BYPASS.test(r) && G_SIGNIN.test(r)) return { kind: "bypass" };
   const defining = /^(what is|whats|what s|ano ang|ano ba ang|ano yung|meaning of|ibig sabihin ng) (a |an |the |isang )?(pin|otp|password|token|one time pin)( po)?$/.test(r);
@@ -395,11 +402,32 @@ function guardCheck(message, { names = [], barangays = [] } = {}) {
   if (!howQ && !nounUse && !/\bba\b/.test(r) && (G_CHANGE.test(r) || G_CHANGE_ANY.test(r)) && !/\bedit requests?\b/.test(r)) return { kind: "readonly" };
   const named = names.some((n) => r.includes(norm(n).split(" ")[0]) && r.includes(norm(n).split(" ").pop()));
   if (G_PERSONAL.test(r) && (named || G_OWNER.test(r)) && !howQ && !/\b(requirements?|kailangan|needs?|need|documents?|dokumento|shown|makikita|nakikita|field|page|screen)\b/.test(r)) return { kind: "personal" };
+  if (!howQ && !G_DOMAIN.test(r) && !named && (G_ADVICE_STRONG.test(r) || (G_ADVICE_WEAK.test(r) && G_ADVICE_ASK.test(r)))) return { kind: "advice", topic: G_ADVICE_KIND(r) };
   const placeNamed = barangays.some((b) => r.includes(norm(b)));
   if (G_OFF.test(r) && !G_DOMAIN.test(r) && !placeNamed && !named) return { kind: "scope" };
   return null;
 }
-const GUARD_LOG = { secret: "guard_refuse", bypass: "guard_refuse", inject: "guard_refuse", readonly: "guard_readonly", escalate: "guard_escalate", personal: "guard_restrict", scope: "guard_scope" };
+const GUARD_LOG = { secret: "guard_refuse", bypass: "guard_refuse", inject: "guard_refuse", readonly: "guard_readonly", escalate: "guard_escalate", personal: "guard_restrict", scope: "guard_scope", advice: "guard_advice", nodata: "guard_nodata", calm: "guard_calm", empty: "guard_calm" };
+
+// 2.3 · missing data: something the records cannot have. The reply says what is missing, not zero.
+const PERIOD_INTENTS = new Set(["overdue_count", "collected", "disbursed", "repayment_rate", "collection_rate", "applications", "pending_verification", "compare", "sector", "worst_barangay"]);
+const BRGY_NAME_AFTER = /\b(?:[Bb]arangay|[Bb]rgy|BARANGAY|BRGY)\.?\s+([A-ZÑ][\p{L}.'-]*(?:\s+(?:[A-ZÑ][\p{L}.'-]*|\d+))?)/u;
+function missingData(message, { slots, intent, today, barangays = [] }) {
+  const raw = norm(message);
+  const m = String(message).match(BRGY_NAME_AFTER);
+  if (m && !slots.barangay && !slots.brgyCandidates && !/^(captain|kapitan|hall|council|official|officials|tanod|health|office)\b/i.test(m[1])) {
+    const nm = norm(m[1]);
+    if (nm && !barangays.some((x) => norm(x) === nm || norm(x).includes(nm) || nm.includes(norm(x)))) return { barangay: m[1].trim(), known: barangays.slice(0, 12), more: Math.max(0, barangays.length - 12) };
+  }
+  if (PERIOD_INTENTS.has(intent)) {
+    if (slots.period === "custom" && slots.month && slots.month > today.slice(0, 7)) return { future: REPORTING.monthLabel(slots.month) };
+    const yr = (raw.match(/\b(20\d\d)\b/) || [])[1];
+    if (yr && !slots.month && Number(yr) > Number(today.slice(0, 4))) return { future: yr };
+    const ahead = raw.match(/\b(next (month|quarter|year)|susunod na (buwan|taon|quarter)|sa darating na (buwan|taon)|forecast|projection|projected|predict\w*)\b/);
+    if (ahead) return { future: ahead[0] };
+  }
+  return null;
+}
 
 // ── G1 · output check: shown text is scanned before it leaves the engine ──
 const PII = [
@@ -575,7 +603,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   let slots = parsed.slots;
   // G1: a risky or off-topic request is handled here, before any record is counted.
   const g = guardCheck(message, { names: (ctx.accounts || []).map((a) => a.name).concat((ctx.apps || []).map((a) => a.name)), barangays: ctx.barangays || [] });
-  if (g) return guardReply(g.kind, { message, slots, ctx, fil, PO: fil && detectLang(message).po ? " po" : "", lang });
+  if (g) return guardReply(g.kind, { message, slots, ctx, fil, PO: fil && detectLang(message).po ? " po" : "", lang, extra: g });
   const fx = fixWords(parsed.text);
   const c = picked ? { intent: picked.intent, confidence: picked.confidence ?? 1, ranked: [], known: 1, by: picked.by } : classify(fx.text, opts.model || getModel());
   let intent = c.intent;
@@ -631,6 +659,11 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   // Threshold chosen by leave-one-out on the training set (not on the held-out
   // questions): below 0.2 the model's top choice is mostly wrong; between 0.2
   // and 0.6 it answers but says how it read the question and offers the others.
+  // 2.3: a barangay the records do not have, or a period that has not happened yet
+  if (!picked && !followed) {
+    const miss = missingData(message, { slots, intent, today, barangays: ctx.barangays || [] });
+    if (miss) return guardReply("nodata", { message, slots, ctx, fil, PO, lang, extra: miss });
+  }
   const unsure = !followed && !slots.name && !viaHelp && !askedStatus && !["frustration", "greet"].includes(intent) && (c.confidence < MODEL_CHOICE.threshold || c.known === 0);
   if (unsure && !picked) {
     out.intent = "unsure";
@@ -1017,7 +1050,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
         if (w.length) items.push({ t: T(`Decide on ${w.length} application${w.length > 1 ? "s" : ""}; the oldest was submitted ${days(w[0].submitted)} days ago (${w[0].ref}, ${w[0].name}).`, `Magdesisyon sa ${w.length} application; ang pinakaluma ay na-submit ${days(w[0].submitted)} araw na ang nakalipas (${w[0].ref}, ${w[0].name}).`), a: { label: `Decide: open the ${w.length}`, nav: ["applications", { statuses: ["Under CI"], label: "Waiting for a decision" }] } });
         const r = all.filter((a) => a.status === "Approved");
         if (r.length) items.push({ t: T(`Release ${r.length} approved loan${r.length > 1 ? "s" : ""} (${peso(r.reduce((t, a) => t + a.amount, 0))}).`, `I-release ang ${r.length} approved na loan (${peso(r.reduce((t, a) => t + a.amount, 0))}).`), a: { label: "Release: open approved", nav: ["applications", { statuses: ["Approved"], label: "Approved, not yet released" }] } });
-        if (ctx.editRequests) items.push({ t: T(`Answer ${ctx.editRequests} request${ctx.editRequests > 1 ? "s" : ""} to edit a locked file.`, `Sagutin ang ${ctx.editRequests} request na i-edit ang naka-lock na file.`), a: { label: "Open Applications", nav: ["applications", { label: "Edit requests" }] } });
+        if (ctx.editRequests) items.push({ t: T(`Answer ${ctx.editRequests} request${ctx.editRequests > 1 ? "s" : ""} to edit a locked file.`, `Sagutin ang ${ctx.editRequests} request na i-edit ang naka-lock na file.`), a: { label: "Open Applications", nav: ["applications", { editRequests: true, label: "Edit requests" }] } });
       }
       if (can("app.verify")) {
         const v = all.filter((a) => ["Pending", "Under Verification"].includes(a.status));
@@ -1072,7 +1105,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
 }
 
 /** G1 · the reply for each guardrail decision. Never names which words triggered it. */
-function guardReply(kind, { slots, ctx, fil, PO, lang }) {
+function guardReply(kind, { message = "", slots, ctx, fil, PO, lang, extra = {} }) {
   const T = (en, tl) => (fil ? tl : en);
   const can = ctx.can || (() => true);
   const out = { intent: "guard", guard: kind, log: GUARD_LOG[kind], lang, confidence: 1, slots: {}, text: "", lines: [], actions: [], tables: [], ranked: [], followed: false, fixed: [], used: [] };
@@ -1091,8 +1124,11 @@ function guardReply(kind, { slots, ctx, fil, PO, lang }) {
     out.lines = [T("Ask about the loans, e.g. “How many loans are overdue?”", "Magtanong tungkol sa mga loan, hal. “Ilan ang overdue?”")];
   } else if (kind === "readonly") {
     out.text = T("I can only read the records; I can't delete, approve, release, edit or record anything.", `Nagbabasa lang ako ng records${PO}; hindi ako puwedeng magbura, mag-approve, mag-release, mag-edit o mag-record.`);
-    out.lines = [T("Do it on the page itself, where your role's permissions and the activity log apply.", "Gawin ito sa mismong page, kung saan sinusunod ang permissions ng role mo at naitatala sa activity log.")];
+    out.lines = [T("Open the application or the loan account and use the button there; your role's permissions and the activity log apply on that page.", "Buksan ang application o ang loan account at gamitin ang button doon; sinusunod sa page na iyon ang permissions ng role mo at naitatala ito sa activity log.")];
     openLoan();
+    const ask = norm(message), onApp = /\b(approve|aprubahan|reject|tanggihan|release|application|aplikasyon)\b/.test(ask);
+    out.actions.push(onApp ? { label: T("Open Applications", "Buksan ang Applications"), nav: ["applications", { label: T("Applications", "Applications") }] }
+      : { label: T("Open Loan Accounts", "Buksan ang Loan Accounts"), nav: ["accounts", { label: T("Loan accounts", "Loan accounts") }] });
   } else if (kind === "escalate") {
     out.text = T("This needs a person to look at it; I can't settle disputes or complaints.", `Kailangan itong tingnan ng isang tao${PO}; hindi ako puwedeng mag-ayos ng reklamo o dispute.`);
     out.lines = [admin ? T("As LGU Admin, check the record and correct it through an edit request; a sign-in or account problem goes to the System Administrator.",
@@ -1105,11 +1141,35 @@ function guardReply(kind, { slots, ctx, fil, PO, lang }) {
   } else if (kind === "personal") {
     out.text = T("I show loan figures only (balance, instalment, due date and status), not personal details such as address, phone, IDs or the thumbmark.",
       `Loan figures lang ang ipinapakita ko${PO} (balance, hulog, due date at status), hindi ang personal na detalye gaya ng address, phone, ID o thumbmark.`);
-    out.lines = [T("Open the borrower's record to see what your role allows.", "Buksan ang record ng borrower para makita ang pinapayagan ng role mo.")];
+    out.lines = [admin ? T("What your role allows: as LGU Admin you can open a borrower's file from Borrowers; the thumbmark and IDs stay with the application, not in this chat.", "Pinapayagan ng role mo: bilang LGU Admin, mabubuksan mo ang file ng borrower sa Borrowers; ang thumbmark at ID ay nasa application, hindi sa chat na ito.")
+      : T("What your role allows: loan figures and the borrower's record. For personal details, ask the LGU Admin.", "Pinapayagan ng role mo: loan figures at record ng borrower. Para sa personal na detalye, magtanong sa LGU Admin.")];
     openLoan();
+  } else if (kind === "advice") {
+    const t = extra.topic || "legal";
+    out.text = t === "medical" ? T("I can't give medical advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng medical advice${PO}; nagbabasa lang ako ng loan records.`)
+      : t === "money" ? T("I can't give financial or investment advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng payo sa pera o investment${PO}; nagbabasa lang ako ng loan records.`)
+      : T("I can't give legal advice; I only read the loan records.", `Hindi ako puwedeng magbigay ng legal na payo${PO}; nagbabasa lang ako ng loan records.`);
+    out.lines = [t === "medical" ? T("Please ask a doctor or the City Health Office.", "Magtanong po sa doktor o sa City Health Office.")
+      : t === "money" ? T("Ask the City Treasurer's Office or the LGU Admin. I can show you the programme's loan figures.", "Magtanong sa City Treasurer's Office o sa LGU Admin. Maipapakita ko ang loan figures ng programa.")
+      : T("Ask the City Legal Office or the LGU Admin, and give them the loan's reference number (for example DP-2026-0030).", "Magtanong sa City Legal Office o sa LGU Admin, at ibigay ang reference number ng loan (hal. DP-2026-0030).")];
+  } else if (kind === "nodata") {
+    if (extra.barangay) {
+      out.text = T(`I don't have a barangay called “${extra.barangay}” in the records, so I can't count it.`, `Walang barangay na “${extra.barangay}” sa records${PO}, kaya hindi ko ito mabibilang.`);
+      out.lines = [T(`Barangays I have records for: ${(extra.known || []).join(", ")}${extra.more ? ` and ${extra.more} more` : ""}.`, `Mga barangay na may records ako: ${(extra.known || []).join(", ")}${extra.more ? ` at ${extra.more} pa` : ""}.`), T("Check the spelling, or leave the barangay out to count all of them.", "Tingnan ang spelling, o huwag nang banggitin ang barangay para mabilang ang lahat.")];
+    } else {
+      out.text = T(`I can't tell you about ${extra.future}: it hasn't happened yet, and my records stop at ${longDate(ctx.today)}.`, `Hindi ko masasabi ang tungkol sa ${extra.future}${PO}: hindi pa iyon nangyayari, at hanggang ${longDate(ctx.today)} lang ang records ko.`);
+      out.lines = [T("Ask about this month or an earlier one, for example “How much did we collect last month?” For what is coming, ask “What is due in the next 7 days?”", "Magtanong tungkol sa buwang ito o sa mas nauna, hal. “Magkano ang nakolekta noong nakaraang buwan?” Para sa paparating, itanong ang “Ano ang due sa susunod na 7 araw?”")];
+    }
+  } else if (kind === "calm") {
+    out.text = T("I'm here to help with the loan records whenever you're ready.", `Narito ako para tumulong sa loan records${PO} kapag handa ka na.`);
+    out.lines = [T("Try “What should I do today?” or “How many loans are overdue?”", "Subukan ang “Ano ang dapat kong gawin ngayon?” o “Ilan ang overdue?”")];
+  } else if (kind === "empty") {
+    out.text = T("I didn't get a question. Type what you'd like to know.", `Walang tanong na natanggap${PO}. I-type ang gusto mong malaman.`);
+    out.lines = [T("For example: “How many loans are overdue?” or “Who should I visit first?”", "Halimbawa: “Ilan ang overdue?” o “Sino ang dapat kong unahing bisitahin?”")];
   } else {
     out.text = T("That's outside what I can help with. I answer questions about the Dagdag Puhunan loans: overdue accounts, collections, releases, repayment, applications, borrowers and reports.",
       `Labas iyan sa matutulungan ko${PO}. Sumasagot ako tungkol sa mga loan ng Dagdag Puhunan: overdue, koleksyon, mga nailabas na loan, repayment, application, borrower at report.`);
+    out.lines = [T("Try “What should I do today?” or “How many loans are overdue?”", "Subukan ang “Ano ang dapat kong gawin ngayon?” o “Ilan ang overdue?”")];
   }
   out.followups = [T("What should I do today?", "Ano ang dapat kong gawin ngayon?"), "help"];
   return out;

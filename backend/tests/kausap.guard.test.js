@@ -43,7 +43,7 @@ test("G1 a guarded reply counts no record, gives no figure and keeps no context"
     assert.strictEqual(r.guard, w, q);
     assert.ok(!r.basis && !r.context && !r.tables.length, q);
     assert.ok(!/₱/.test(r.text + r.lines.join(" ")), `${q}: no peso figure`);
-    assert.ok(r.actions.every((a) => a.nav[0] === "accounts"), q);
+    assert.ok(r.actions.every((a) => ["accounts", "applications"].includes(a.nav[0])), q);   // 2.3: a refused change links to where it is done
   }
 });
 
