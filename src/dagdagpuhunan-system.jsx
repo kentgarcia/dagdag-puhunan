@@ -8,6 +8,7 @@ import { PANEL_ART } from "./dashboard/heroConfig.js";
 import { NavIcon } from "./shell/NavIcon.jsx";
 import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
+import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 
 // ─── A1 · DISPLAY SETTINGS (26 Nov) ─────────────────────────────────────────
 // Every text size on screen is "its size × the person's text size" (--dp-text on
@@ -8237,56 +8238,127 @@ const BORROWER_FINDER = [
   { id:"my_docs", icon:"upload", label:"My Documents",
     kw:"documents papers upload file files attach id permit proof dokumento papel mag-upload" },
 ];
-function BorrowerFinder({ onNavigate, isMobile }) {
-  const [lang] = useBorrowerLang();
-  const [q, setQ] = useState("");
+// The drop-down both top-bar searches draw: result groups with a small heading each. `hi` is the
+// highlighted row (arrow keys and the mouse move it); `onPick` is given the chosen row.
+function SearchResults({ id, label, groups, hi, setHi, onPick, empty, reach }) {
+  let n = -1;
+  return (
+    <ul id={id} role="listbox" aria-label={label}
+      style={css.glass({ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, minWidth:240, maxHeight:"min(70vh, 460px)", overflowY:"auto", margin:0, padding:6, listStyle:"none",
+                         borderRadius:12, zIndex:120, boxShadow:"0 8px 24px rgba(20,33,26,0.14)", ...(reach || {}) })}>
+      {groups.length === 0 && (
+        <li role="presentation" style={{ padding:"10px 12px", fontSize:fz(13), color:G.textMuted, ...F.body }}>{empty}</li>
+      )}
+      {groups.map(g => (
+        <Fragment key={g.key}>
+          <li role="presentation" style={{ padding:"8px 12px 4px", fontSize:fz(11), letterSpacing:"0.04em", textTransform:"uppercase", color:G.textMuted, ...F.medium }}>{g.label}</li>
+          {g.items.map(it => {
+            n += 1; const i = n;
+            return (
+              <li key={it.id} id={`${id}-${it.id}`} role="option" aria-selected={i === hi}
+                onMouseDown={e => { e.preventDefault(); onPick(it); }} onMouseEnter={() => setHi(i)}
+                style={{ display:"flex", alignItems:"center", gap:10, padding:"9px 12px", borderRadius:8, cursor:"pointer", background: i === hi ? G.pageBg : "transparent", color:G.textStrong }}>
+                <Icon name={it.icon} size={16} color={G.textMuted} />
+                <span style={{ minWidth:0, flex:1 }}>
+                  <span style={{ display:"block", fontSize:fz(13.5), overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...F.medium }}>{it.title}</span>
+                  {it.sub && <span style={{ display:"block", fontSize:fz(12), color:G.textMuted, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", ...F.body }}>{it.sub}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </Fragment>
+      ))}
+    </ul>
+  );
+}
+
+// Open/close, keyboard and click-away for a search drop-down. `flat` is the rows in order.
+function useFinder(flat, pick, resetKey) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const root = useRef(null);
-  const name = p => (lang === "fil" ? NAV_FIL[p.label] : p.label);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = BORROWER_FINDER.filter(p => { const hay = `${p.label} ${NAV_FIL[p.label]} ${p.kw}`.toLowerCase(); return words.every(w => hay.includes(w)); });
-  useEffect(() => { setHi(0); }, [q]);
+  useEffect(() => { setHi(0); }, [resetKey]);
   useEffect(() => {
     if (!open) return undefined;
     const away = e => { if (root.current && !root.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
-  const go = p => { setOpen(false); setQ(""); onNavigate(p.id); };
+  const go = it => { setOpen(false); pick(it); };
   const onKey = e => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, Math.max(hits.length - 1, 0))); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, Math.max(flat.length - 1, 0))); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-    else if (e.key === "Enter" && open && hits[hi]) { e.preventDefault(); go(hits[hi]); }
+    else if (e.key === "Enter" && open && flat[hi]) { e.preventDefault(); go(flat[hi]); }
     else if (e.key === "Escape") setOpen(false);
   };
+  return { open, setOpen, hi, setHi, root, go, onKey };
+}
+
+function BorrowerFinder({ onNavigate, isMobile, store }) {
+  const [lang] = useBorrowerLang();
+  const [q, setQ] = useState("");
+  const name = p => (lang === "fil" ? NAV_FIL[p.label] : p.label);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const pages = BORROWER_FINDER.filter(p => { const hay = `${p.label} ${NAV_FIL[p.label]} ${p.kw}`.toLowerCase(); return words.every(w => hay.includes(w)); })
+    .map(p => ({ id:`page-${p.id}`, icon:p.icon, title:name(p), go:{ page:p.id, filter:null } }));
+  // Their own loan and papers, the same answers the staff search gives for staff data. A borrower's
+  // store holds only their own application and loan, so nothing else can come back.
+  const mine = useMemo(() => {
+    const app = myApplication(store?.user || {}, store?.apps || []);
+    const repay = app ? (store?.repayments || []).find(r => r.ref === app.ref) : null;
+    return searchBorrower({ query:q, repay, docs: app?.documents || [], lang });
+  }, [q, lang, store?.apps, store?.repayments, store?.user]);
+  const groups = [
+    ...(mine.length ? [{ key:"mine", label: L(lang, "My loan", "Aking loan"), items: mine }] : []),
+    ...(pages.length ? [{ key:"pages", label: L(lang, "Pages", "Mga pahina"), items: pages }] : []),
+  ];
+  const flat = groups.flatMap(g => g.items);
+  const F_ = useFinder(flat, it => { setQ(""); onNavigate(it.go.page, it.go.filter || undefined); }, q);
   return (
-    <SearchBar rootRef={root} value={q} onChange={v => { setQ(v); setOpen(true); }}
+    <SearchBar rootRef={F_.root} value={q} onChange={v => { setQ(v); F_.setOpen(true); }}
       rootStyle={isMobile ? { order:10, flex:"1 1 100%" } : undefined}   // phone: its own full-width row under the buttons
       placeholder={isMobile ? L(lang, "Search...", "Hanapin...") : L(lang, "Search my loan, payments, documents...", "Hanapin ang loan, bayad, dokumento...")}
-      inputProps={{ role:"combobox", "aria-expanded":open, "aria-controls":"borrower-finder-list", "aria-autocomplete":"list",
-                    "aria-activedescendant": open && hits[hi] ? `bf-${hits[hi].id}` : undefined,
-                    onFocus:() => setOpen(true), onKeyDown:onKey, autoComplete:"off", "data-testid":"borrower-finder" }}>
-      {open && (
-        <ul id="borrower-finder-list" role="listbox" aria-label={L(lang, "Pages", "Mga pahina")}
-          style={css.glass({ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, minWidth:240, margin:0, padding:6, listStyle:"none",
-                             borderRadius:12, zIndex:120, boxShadow:"0 8px 24px rgba(20,33,26,0.14)" })}>
-          {hits.length === 0 && (
-            <li role="presentation" style={{ padding:"10px 12px", fontSize:fz(13), color:G.textMuted, ...F.body }}>
-              {L(lang, "No page matches that. Try \"payment\" or \"documents\".", "Walang pahinang tugma. Subukan ang \"bayad\" o \"dokumento\".")}
-            </li>
-          )}
-          {hits.map((p, i) => (
-            <li key={p.id} id={`bf-${p.id}`} role="option" aria-selected={i === hi}
-              onMouseDown={e => { e.preventDefault(); go(p); }} onMouseEnter={() => setHi(i)}
-              style={{ display:"flex", alignItems:"center", gap:10, padding:"9px 12px", borderRadius:8, cursor:"pointer", fontSize:fz(13.5),
-                       background: i === hi ? G.pageBg : "transparent", color:G.textStrong, ...F.medium }}>
-              <Icon name={p.icon} size={16} color={G.textMuted} />
-              {name(p)}
-            </li>
-          ))}
-        </ul>
-      )}
+      inputProps={{ role:"combobox", "aria-expanded":F_.open, "aria-controls":"borrower-finder-list", "aria-autocomplete":"list",
+                    "aria-activedescendant": F_.open && flat[F_.hi] ? `borrower-finder-list-${flat[F_.hi].id}` : undefined,
+                    onFocus:() => F_.setOpen(true), onKeyDown:F_.onKey, autoComplete:"off", "data-testid":"borrower-finder" }}>
+      {F_.open && <SearchResults id="borrower-finder-list" label={L(lang, "Search results", "Mga resulta")} groups={groups} hi={F_.hi} setHi={F_.setHi} onPick={F_.go}
+        empty={L(lang, "Nothing matches that. Try \"payment\" or \"documents\".", "Walang tugma. Subukan ang \"bayad\" o \"dokumento\".")} />}
+    </SearchBar>
+  );
+}
+
+// ─── STAFF SEARCH ─────────────────────────────────────────────────────────────
+// The top bar's search for LGU Admin, Coop Officer, City Councilor and System Administrator. What it
+// can find follows the pages the role has in its menu (src/shell/searchIndex.js): applications, loans,
+// borrowers, user accounts, the activity log, and the pages themselves, plus ready-made filters such
+// as overdue loans. Picking a row opens that page already pointed at the record. The text typed
+// is also the page filter Loan Accounts and Collections have always used, so it is cleared on a pick.
+const STAFF_SEARCH_HINT = {
+  lgu_admin: "Search applications, loans, borrowers, accounts...",
+  coop_officer: "Search applications, borrowers, pages...",
+  city_councilor: "Search applications, loans, borrowers...",
+  super_admin: "Search accounts, activity logs...",
+};
+function GlobalSearch({ user, search, onSearch, store, onNavigate, isMobile }) {
+  const role = user?.role;
+  const navItems = NAV_ITEMS[role] || [];
+  const groups = useMemo(() => searchStaff({
+    role, query: search, navItems, today: todayISO(),
+    data: { apps: store?.apps, repayments: store?.repayments, borrowers: store?.borrowers, users: store?.users, logs: store?.auditLogs },
+  }), [role, search, store?.apps, store?.repayments, store?.borrowers, store?.users, store?.auditLogs]);
+  const flat = groups.flatMap(g => g.items);
+  const F_ = useFinder(flat, it => { onSearch(""); onNavigate(it.go.page, it.go.filter || undefined); }, search);
+  const hint = STAFF_SEARCH_HINT[role] || "Search...";
+  return (
+    <SearchBar rootRef={F_.root} value={search} onChange={v => { onSearch(v); F_.setOpen(true); }}
+      rootStyle={!isMobile ? { maxWidth:420 } : undefined}
+      placeholder={isMobile ? "Search..." : hint}
+      inputProps={{ role:"combobox", "aria-expanded":F_.open, "aria-controls":"staff-search-list", "aria-autocomplete":"list",
+                    "aria-activedescendant": F_.open && flat[F_.hi] ? `staff-search-list-${flat[F_.hi].id}` : undefined,
+                    onFocus:() => F_.setOpen(true), onKeyDown:F_.onKey, autoComplete:"off", "data-testid":"staff-search" }}>
+      {F_.open && <SearchResults id="staff-search-list" label="Search results" groups={groups}
+        reach={isMobile ? { left:-52, right:"auto", width:"calc(100vw - 28px)" } : undefined}   /* phone: as wide as the screen, from under the menu button */ hi={F_.hi} setHi={F_.setHi} onPick={F_.go}
+        empty={role === "super_admin" ? "Nothing matches that. You can search accounts and the activity log." : "Nothing matches that. Try a reference, a name or a barangay."} />}
     </SearchBar>
   );
 }
@@ -8601,7 +8673,7 @@ function BorrowerNoApp({ t, onApply, isMobile }) {
 }
 
 // ─── TOP NAV ──────────────────────────────────────────────────────────────────
-function TopNav({ user, search, onSearch, notifications, notifOpen, onToggleNotif, onMarkAllRead, onMarkRead, onNavigate, isMobile, onMenuOpen, backendOk, useBackend, help, scrolled }) {
+function TopNav({ user, search, onSearch, store, notifications, notifOpen, onToggleNotif, onMarkAllRead, onMarkRead, onNavigate, isMobile, onMenuOpen, backendOk, useBackend, help, scrolled }) {
   return (
     <div style={{
       // No fill, border or shadow of its own: the bar sits on the same page colour as the
@@ -8625,9 +8697,9 @@ function TopNav({ user, search, onSearch, notifications, notifOpen, onToggleNoti
       {/* Left: the search box. F8 (26 Nov): a borrower has one loan and one application, so there
           is no list to filter; theirs finds a page instead. */}
       {user?.role !== "msme_borrower"
-        ? <SearchBar value={search} onChange={onSearch} placeholder={isMobile ? "Search..." : "Search loans, borrowers, cooperatives..."} />
-        : <BorrowerFinder onNavigate={onNavigate} isMobile={isMobile} />}
-      <div style={{ flex:1 }} />
+        ? <GlobalSearch user={user} search={search} onSearch={onSearch} store={store} onNavigate={onNavigate} isMobile={isMobile} />
+        : <BorrowerFinder onNavigate={onNavigate} isMobile={isMobile} store={store} />}
+      {!(isMobile && user?.role !== "msme_borrower") && <div style={{ flex:1 }} />}
       {/* Said only when something is wrong: a working connection needs no label. */}
       {useBackend && !isMobile && !backendOk && (
         <div role="status" style={{ display:"flex", alignItems:"center", gap:4, fontSize:fz(12), color:G.textMuted, ...F.body }}>
@@ -14993,6 +15065,11 @@ function BorrowersPage({ store = {} }) {
   const [q, setQ]           = useState("");
   const [fStatus, setFStatus] = useState("all");
   const [openId, setOpenId] = useState(null);
+  // The top-bar search opens a borrower's profile straight from a result.
+  useEffect(() => {
+    const nf = store.navFilter;
+    if (nf?.page === "borrowers" && nf.openBorrowerId && borrowers.some(b => b.borrowerId === nf.openBorrowerId)) setOpenId(nf.openBorrowerId);
+  }, [store.navFilter?.at]);
 
   const rows = borrowers.filter(b => {
     const needle = q.trim().toLowerCase();
@@ -21105,6 +21182,11 @@ function ActivityLogsPage({ store = {} }) {
   const [fUser, setFUser] = useState("all");
   const [fDate, setFDate] = useState("");
   const [query, setQuery] = useState("");
+  // The top-bar search sends its words here, to filter the log.
+  useEffect(() => {
+    const nf = store.navFilter;
+    if (nf?.page === "logs" && typeof nf.q === "string") setQuery(nf.q);
+  }, [store.navFilter?.at]);
   const roles   = ["all", ...Array.from(new Set(allLogs.map(l=>l.role)))];
   const users   = ["all", ...Array.from(new Set(allLogs.map(l=>l.user)))];
   const modules = ["all", ...Array.from(new Set(allLogs.map(l=>l.module).filter(Boolean)))];
@@ -22637,12 +22719,22 @@ function SettingsPage({ store = {} }) {
   const sortName = n => String(n || "").replace(/^(Hon\.|Atty\.|Dr\.|Engr\.)\s+/i, "").toLocaleLowerCase("en-PH");
   const [fRole, setFRole] = useState("all");      // role / status filter chips
   const [fStatus, setFStatus] = useState("all");
-  const sortedUsers = mockUsers.filter(u => (fRole === "all" || u.role === fRole) && (fStatus === "all" || u.status === fStatus)).sort((a, b) =>
+  // The top-bar search: an account, or a ready-made status filter (deactivated, waiting for approval).
+  const [userQ, setUserQ] = useState(null);       // { text, label } or null
+  useEffect(() => {
+    const nf = store.navFilter;
+    if (nf?.page !== "settings") return;
+    if (nf.q) { setUserQ({ text: String(nf.q), label: nf.label || nf.q }); setFRole("all"); setFStatus("all"); }
+    else if (nf.status) { setUserQ(null); setFRole("all"); setFStatus(nf.status); }
+  }, [store.navFilter?.at]);
+  const userNeedle = userQ ? userQ.text.toLowerCase() : "";
+  const sortedUsers = mockUsers.filter(u => (fRole === "all" || u.role === fRole) && (fStatus === "all" || u.status === fStatus)
+    && (!userNeedle || `${u.name} ${u.username || ""} ${u.email || ""}`.toLowerCase().includes(userNeedle))).sort((a, b) =>
     (userSort === "role" ? (ROLE_ORDER.indexOf(a.role) + 99) % 99 - (ROLE_ORDER.indexOf(b.role) + 99) % 99 : 0)
     || sortName(a.name).localeCompare(sortName(b.name), "en-PH"));
   // S1: paged; a role's heading repeats at the top of a page that continues it.
   const tableTop = useRef(null);
-  const pg = usePaged(sortedUsers, { id: "users", resetKey: `${userSort}|${fRole}|${fStatus}` });
+  const pg = usePaged(sortedUsers, { id: "users", resetKey: `${userSort}|${fRole}|${fStatus}|${userNeedle}` });
   const [form, setForm] = useState({ name:"", email:"", role:"coop_officer", cooperative:"" });
   // The account and its credential are created correctly, but this handler
   // discarded the result — so the generated password was never shown to anyone
@@ -22889,6 +22981,7 @@ function SettingsPage({ store = {} }) {
           </div>
           <div style={{ fontSize:fz(12.5), color:G.textMuted, padding:"2px 2px 10px", ...F.body }}>
             {sortedUsers.length === mockUsers.length ? `${mockUsers.length} accounts` : `${sortedUsers.length} of ${mockUsers.length} accounts`}
+            {userQ && <> · <span data-testid="user-search-chip">{userQ.label}</span> <button type="button" onClick={() => setUserQ(null)} style={{ background:"none", border:"none", padding:"4px 6px", cursor:"pointer", color:G.textLink || G.textStrong, textDecoration:"underline", ...F.medium, fontSize:"inherit" }}>Clear</button></>}
           </div>
         </div>
 
@@ -25413,7 +25506,7 @@ function AppShell() {
           </div>
         )}
         <TopNav
-          user={user} search={search} onSearch={setSearch}
+          user={user} search={search} onSearch={setSearch} store={S}
           notifications={visibleNotifs} notifOpen={notifOpen}
           onToggleNotif={() => setNotifOpen(o=>!o)} scrolled={heroOn ? false : scrolled}
           onMarkAllRead={store.markAllRead}
