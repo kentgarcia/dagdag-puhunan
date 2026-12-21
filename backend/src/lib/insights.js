@@ -282,7 +282,7 @@ function programInsights(rep, per, prev, allApps = rep.apps) {
       sure: insSure(dueLoans.length),
       implication: low ? "Instalments left unpaid become overdue accounts." : "No collection shortfall needs action this period.",
       action: low ? "Follow up the loans that are due and overdue now." : "None; keep monitoring.",
-      link: low ? { page: "collections", filter: { label: "Due and overdue" }, label: "Open Loans & Collections › To collect" } : { page: "reports", filter: { tab: "generate", type: "collection", from: per.from, to: per.to }, label: "Open the Collection and Repayment Report" } });
+      link: low ? { page: "collections", filter: { label: "Due and overdue" }, label: "Open Loans › To collect" } : { page: "reports", filter: { tab: "generate", type: "collection", from: per.from, to: per.to }, label: "Open the Collection and Repayment Report" } });
   }
 
   // 2 · long overdue

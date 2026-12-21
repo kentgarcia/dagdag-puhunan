@@ -215,12 +215,20 @@ export function searchStaff({ role, query, navItems, data = {}, today, limit = 5
   }
 
   // pages, last: "reports", "map", "monitoring"
+  // A menu item that holds several pages as tabs is found by its own name and by each tab's name
+  // ("verification" opens Applications › Verification).
   const pageRows = [];
   for (const g of navItems || []) for (const it of g.items) {
-    const s = score(words, [it.label], norm(`${it.label} ${g.group}`));
-    if (s) pageRows.push({ s, it });
+    const head = (it.tabs || []).find((t) => t.id === it.id);   // the item's own page, named as a tab ("All accounts")
+    const own = score(words, [it.label], norm(`${it.label} ${g.group} ${head ? head.label : ""}`));
+    if (own) pageRows.push({ s: own, it, page: it.id, title: it.label, sub: "Page" });
+    for (const t of it.tabs || []) {
+      if (t.id === it.id) continue;
+      const ts = score(words, [t.label], norm(t.label));   // a tab matches its own name, not its parent's
+      if (ts) pageRows.push({ s: ts, it, page: t.id, title: `${it.label} › ${t.label}`, sub: "Page" });
+    }
   }
-  const pageItems = take(pageRows).map(({ it }) => ({ id: `page-${it.id}`, icon: it.icon, title: it.label, sub: "Page", go: { page: it.id, filter: null } }));
+  const pageItems = take(pageRows).map(({ it, page, title, sub }) => ({ id: `page-${page}`, icon: it.icon, title, sub, go: { page, filter: null } }));
   if (pageItems.length) groups.push({ key: "pages", label: "Pages", items: pageItems });
 
   return groups;

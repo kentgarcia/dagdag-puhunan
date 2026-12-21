@@ -9,6 +9,7 @@ import { NavIcon } from "./shell/NavIcon.jsx";
 import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
+import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
 
 // ─── A1 · DISPLAY SETTINGS (26 Nov) ─────────────────────────────────────────
 // Every text size on screen is "its size × the person's text size" (--dp-text on
@@ -8709,112 +8710,11 @@ function SessionLock({ user, users = [], onUnlock, onSignOut, onAudit = null }) 
 }
 
 // ─── NAV ITEMS ────────────────────────────────────────────────────────────────
-const NAV_ITEMS = {
-  // REV-P01 · H2, H4: each menu follows the loan's own order (intake →
-  // assessment → servicing → oversight), so the sidebar reads as the lending
-  // procedure. Look-alike names were split: "Payment Monitoring" is now "Loan
-  // Accounts" and "Monitoring" is "Program Monitoring". Page ids are unchanged,
-  // so capability checks and saved links are unaffected.
-  lgu_admin: [
-    { group:"Overview", items:[
-      { id:"dashboard",    label:"Dashboard",          icon:"dashboard"    },
-    ]},
-    { group:"Lending Decisions", items:[
-      { id:"applications", label:"Applications",       icon:"applications" },
-      { id:"ci_reports",   label:"CI Reports",         icon:"file"         },
-    ]},
-    { group:"Servicing", items:[
-      { id:"borrowers",    label:"Borrowers",          icon:"users"        },
-      // M1 (26 Nov): Collections and Loan Accounts are one page with two tabs.
-      // "collections" stays a valid address (links, Kausap, walkthrough) and opens the To collect tab.
-      { id:"accounts",     label:"Loans & Collections", icon:"accounts", also:["collections"] },
-      { id:"map",          label:"Borrower Map",       icon:"map"          },
-    ]},
-    { group:"Oversight", items:[
-      { id:"monitoring",   label:"Program Monitoring", icon:"monitoring"   },
-      { id:"reports",      label:"Reports",            icon:"reports"      },
-      { id:"logs",         label:"Activity Logs",      icon:"logs"         },
-    ]},
-    { group:"Administration", items:[
-      { id:"settings",     label:"User Management",    icon:"settings"     },
-    ]},
-  ],
-  coop_officer: [
-    { group:"Overview", items:[
-      { id:"dashboard",    label:"Dashboard",           icon:"dashboard"    },
-    ]},
-    { group:"Intake", items:[
-      { id:"applications", label:"Applications",        icon:"applications" },
-      // IMP-17: applications now start from the scan in "Encode for a Borrower";
-      // this page is for digitizing repayment ledgers.
-      { id:"ocr",          label:"Ledger Digitizer",    icon:"ocr"          },
-    ]},
-    { group:"Assessment", items:[
-      { id:"verification", label:"Verification",        icon:"verification" },
-      { id:"ci",           label:"Credit Investigation",icon:"ci"           },
-      { id:"ci_reports",   label:"CI Reports",          icon:"file"         },
-    ]},
-    { group:"Servicing", items:[
-      { id:"borrowers",    label:"Borrowers",           icon:"users"        },
-      { id:"accounts",     label:"Loans & Collections", icon:"accounts", also:["collections"] },
-      { id:"map",          label:"Borrower Map",        icon:"map"          },
-    ]},
-  ],
-  msme_borrower: [
-    { group:"My Loan", items:[
-      { id:"dashboard",    label:"My Dashboard",   icon:"dashboard"    },
-      { id:"my_loan",      label:"My Loan Status", icon:"myLoan"       },
-      // IMP-06, IMP-17 · H2, H4: the borrower's own pages, not the staff
-      // application list and OCR Digitizer they used to open.
-      { id:"apply",        label:"My Application", icon:"apply"        },
-      { id:"my_docs",      label:"My Documents",   icon:"upload"       },
-    ]},
-  ],
-  // Oversight, not operations: the councilor sees every record the program
-  // produces and can act on none of them. Verification, Credit Investigation,
-  // Collections and the OCR digitizer are processing surfaces and are absent.
-  city_councilor: [
-    { group:"Personal Fund", items:[
-      { id:"councilor_dashboard", label:"Personal Fund",       icon:"fund"         },
-    ]},
-    { group:"Program Records", items:[
-      { id:"dashboard",           label:"Dashboard",           icon:"dashboard"    },
-      { id:"applications",        label:"Applications",        icon:"applications" },
-      { id:"ci_reports",          label:"CI Reports",          icon:"file"         },
-      { id:"borrowers",           label:"Borrowers",           icon:"users"        },
-      { id:"accounts",            label:"Loan Accounts",       icon:"accounts"     },
-      { id:"map",                 label:"Borrower Map",        icon:"map"          },
-    ]},
-    { group:"Oversight", items:[
-      { id:"monitoring",          label:"Program Monitoring",  icon:"monitoring"   },
-      { id:"reports",             label:"Reports",             icon:"reports"      },
-      { id:"logs",                label:"Activity Logs",       icon:"logs"         },
-    ]},
-    { group:"Administration", items:[
-      { id:"settings",            label:"User Management",     icon:"settings"     },
-    ]},
-  ],
-  // REV-P14: the System Administrator's whole surface is accounts and the audit
-  // trail. No program pages, so no borrower file reaches this account.
-  super_admin: [
-    { group:"Administration", items:[
-      { id:"settings",            label:"User Management",     icon:"settings"     },
-      { id:"logs",                label:"Activity Logs",       icon:"logs"         },
-    ]},
-  ],
-};
+// R3: the menu, the stages and the journey table live in src/shell/navMap.js (pure data, tested).
+// Staff have at most six menu items; a menu item can hold several pages as tabs (the old page ids
+// are aliases, so saved links, notifications, tours and search keep working).
 
 // ─── STAGE TRACKER ────────────────────────────────────────────────────────────
-const STAGES = ["Encoding","Verification","CI","Approval","Release","Active","Closed"];
-// IMP-12 / H10-2: the same stages in a borrower's words ("CI" meant nothing to them).
-const BORROWER_STAGES = {
-  en:  ["Received","Checking papers","Credit check","Decision","Release","Paying","Paid in full"],
-  fil: ["Natanggap","Sinusuri ang papeles","Credit check","Desisyon","Paglabas ng pera","Nagbabayad","Bayad na"],
-};
-const STATUS_STAGE = {
-  "Pending":0, "Under Verification":1, "Under CI":2, "Approved":3,
-  "Released":4, "Active":5, "Closed":6, "Rejected":-1, "Overdue":5,
-};
 
 // A2 · H1 Visibility: the step AND how far along the whole process it is.
 // Percent = stages completed ÷ stages after the first (Closed = 100%).
@@ -9115,6 +9015,45 @@ function ThemeSwitch({ value = "system", onChange, lang = "en" }) {
   );
 }
 
+// R3 · a menu item that holds several pages shows them as a tab strip above the page (step 1 of the merge:
+// the pages themselves are unchanged). Arrow keys move between tabs; the page id of a tab is a valid address.
+function FamilyTabs({ role, page, onNav }) {
+  const { isMobile } = useResponsive();
+  const at = locate(role, page);
+  const tabs = at?.item.tabs;
+  const strip = useRef(null);
+  // on a phone the strip is one scrolling row (as the filter chips below it are): keep the open tab in view
+  useEffect(() => { try { strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block:"nearest", inline:"nearest" }); } catch {} }, [page]);
+  if (!tabs) return null;
+  const idx = Math.max(0, tabs.findIndex(t => t.id === at.tab.id));
+  const accent = pplAccent();
+  const onKey = e => {
+    const go = e.key === "ArrowRight" ? (idx + 1) % tabs.length : e.key === "ArrowLeft" ? (idx + tabs.length - 1) % tabs.length
+      : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (go < 0) return;
+    e.preventDefault(); onNav(tabs[go].id);
+    setTimeout(() => { try { document.getElementById(`fam-tab-${tabs[go].id}`)?.focus(); } catch {} }, 30);
+  };
+  return (
+    <div ref={strip} role="tablist" aria-label={at.item.label} data-testid="family-tabs" onKeyDown={onKey}
+      style={{ display:"flex", gap:8, flexWrap: isMobile ? "nowrap" : "wrap", overflowX: isMobile ? "auto" : "visible", scrollbarWidth:"none", padding: isMobile ? "12px 16px 2px" : "18px 28px 0" }}>
+      {tabs.map(t => {
+        const on = t.id === at.tab.id;
+        return (
+          <button key={t.id} id={`fam-tab-${t.id}`} role="tab" type="button" aria-selected={on} aria-controls="family-panel" tabIndex={on ? 0 : -1}
+            data-tour={t.id === at.item.id ? undefined : `nav-${t.id}`}
+            onClick={() => { if (!on) onNav(t.id); }}
+            style={{ display:"inline-flex", flexShrink:0, alignItems:"center", justifyContent:"center", minHeight:40, padding:"0 18px", borderRadius:R.pill, cursor: on ? "default" : "pointer",
+                     border:`1.5px solid ${on ? accent : "transparent"}`, background: on ? pplTint(accent) : pplSoftBg(),
+                     color: on ? G.textStrong : G.textBody, fontSize:fz(14), whiteSpace:"nowrap", ...(on ? { fontWeight:700 } : F.medium) }}>
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Sidebar({ user, activePage, onNav, onLogout, onWipe, mobileOpen, onMobileClose, isMobile, onReset, onPrivacy, onEvaluate, theme, onTheme, onDisplay, onWalkthrough, onChangePin }) {
   const [acctOpen, setAcctOpen] = useState(false);   // C1: the account menu
   // C1: a click outside the open account menu closes it
@@ -9163,7 +9102,7 @@ function Sidebar({ user, activePage, onNav, onLogout, onWipe, mobileOpen, onMobi
       <div className="sb-nav">
         {groups.map(g => (
           <div className="sb-group" key={T(g.group, NAV_FIL[g.group] || g.group)}>
-            <div className="sb-group-label">{T(g.group, NAV_FIL[g.group] || g.group)}</div>
+            {g.group && <div className="sb-group-label">{T(g.group, NAV_FIL[g.group] || g.group)}</div>}
             {g.items.map(item => {
               const active = activePage === item.id || (item.also || []).includes(activePage);
               return (
@@ -9731,7 +9670,7 @@ function TopNav({ user, search, onSearch, store, notifications, notifOpen, onTog
       )}
       {/* The borrower's language choice, kept here so it is on every page (it used to sit in each page's heading). */}
       {user?.role === "msme_borrower" && <HeaderLang compact={isMobile} />}
-      {help && <HelpMenu user={user} page={help.page} isMobile={isMobile} onPageTour={help.onPageTour} onWalkthrough={help.onWalkthrough} onRoleTour={help.onRoleTour} />}
+      {help && <HelpMenu user={user} page={help.page} isMobile={isMobile} onPageTour={help.onPageTour} onWalkthrough={help.onWalkthrough} onRoleTour={help.onRoleTour} onHow={help.onHow} />}
       <NotifBell notifications={notifications} onToggle={onToggleNotif} open={notifOpen} onMarkAllRead={onMarkAllRead} onMarkRead={onMarkRead} onNavigate={onNavigate} role={user?.role} />
       {!isMobile && (user.cooperative || user.business) && (
         <div style={{ fontSize:fz(12), color:G.textBody, paddingLeft:8, borderLeft:`1px solid ${G.border}`, ...F.body }}>
@@ -13126,7 +13065,7 @@ function RiskWatchCard({ store = {} }) {
       {data && already.length > 0 && (
         <div style={{ marginTop:12, borderTop:`1px solid ${G.border}`, paddingTop:12 }}>
           <button type="button" aria-expanded={showOverdue} onClick={() => setShowOverdue(v => !v)} style={{ ...dshSoftBtn(isMobile), height:"auto", padding:"8px 16px", textAlign:"left", lineHeight:1.4 }}>
-            {showOverdue ? "Hide" : "Show"} the {already.length} loan{already.length > 1 ? "s" : ""} already overdue (followed up in Loans & Collections › To collect)
+            {showOverdue ? "Hide" : "Show"} the {already.length} loan{already.length > 1 ? "s" : ""} already overdue (followed up in Loans › To collect)
           </button>
           {showOverdue && <div style={{ marginTop:6 }}>{already.map(row)}</div>}
         </div>
@@ -13722,9 +13661,9 @@ function CoopDashboard({ store = {} }) {
       <DshCard title="Collection Tracker" isMobile={isMobile}
         aside={<span style={{ fontSize:fz(13),color:G.textMuted,...F.body }}>{formatPeso(totalBalance)} total outstanding</span>}>
         {repayments.length===0&&<DshEmpty icon="money" title="No active repayments" sub="Released loans that are still being paid will be listed here." />}
-        {/* C1: the 10 most urgent here (overdue first, then the earliest due); the full list is in Loans & Collections. */}
+        {/* C1: the 10 most urgent here (overdue first, then the earliest due); the full list is in Loans. */}
         {trackerRows.slice(0, 10).map(r=>(
-          // C2 (28 Nov): a row opens that loan in Loans & Collections (payments, Record payment).
+          // C2 (28 Nov): a row opens that loan in Loans (payments, Record payment).
           <button type="button" key={r.id} data-testid="tracker-row" onClick={()=>store.nav?.("accounts", { refs:[r.ref], label:`${r.name} · ${r.ref}` })} {...dshHover}
             aria-label={`${r.name}, ${r.ref}, ${r.status}, balance ${formatPeso(r.balance)}. Open the loan`} className="row-hover"
             style={{ all:"unset", boxSizing:"border-box", width:"100%", minHeight:56, cursor:"pointer", display:"flex",alignItems:"center",gap: isMobile ? "6px 10px" : 14,flexWrap: isMobile ? "wrap" : "nowrap",padding:"10px 8px",borderTop:`1px solid ${G.border}` }}>
@@ -14320,7 +14259,7 @@ function ApplicationsPage({ store = {} }) {
       {release && (
         <ReleaseLoanDialog store={store} app={release.app} onClose={()=>setRelease(null)}
           onDone={(res, target)=>{
-            setNotice({ ok:true, text:`Released ${formatPeso(target.amount)} to ${target.name} (${res.disbursement.method}${res.disbursement.reference ? `, ref. ${res.disbursement.reference}` : ""}). The loan now appears in Loans & Collections.` });
+            setNotice({ ok:true, text:`Released ${formatPeso(target.amount)} to ${target.name} (${res.disbursement.method}${res.disbursement.reference ? `, ref. ${res.disbursement.reference}` : ""}). The loan now appears in Loans.` });
             setRelease(null); setSelected(null);
           }} />
       )}
@@ -16684,7 +16623,7 @@ function EvidencePanel({ store = {}, investigation, readOnly = false, reportUplo
   );
 }
 
-// ─── PEOPLE PAGES · shared look (Borrowers, Borrower Map, Loans & Collections tabs) ─────
+// ─── PEOPLE PAGES · shared look (Borrowers, Borrower Map, Loans tabs) ─────
 // The staff pages for people share the borrower pages' look: flat cards on the pale page, one green
 // accent, soft pills and round icon circles. Everything here is private to these pages (Ppl prefix).
 const pplAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
@@ -18681,7 +18620,7 @@ const clxInk = (key) => {
 const clxCard = (isMobile, extra = {}) => ({ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "20px 22px", minWidth:0, ...extra });
 const clxGap = (isMobile) => isMobile ? 12 : 16;
 
-// Page heading, used only when the page is not inside the Loans & Collections tab header (read-only roles).
+// Page heading, used only when the page is not inside the Loans tab header (read-only roles).
 function ClxHeading({ title, subtitle }) {
   const { isMobile } = useResponsive();
   return (
@@ -19255,7 +19194,7 @@ function CollectionsPage({ store = {} }) {
   const rows = open.filter(r => {
     const q = query.trim().toLowerCase();
     if (q && !(`${r.ref} ${r.name} ${addressFromApps(apps, r.ref)}`.toLowerCase().includes(q))) return false;
-    // M1: the top search bar filters both tabs of Loans & Collections (All accounts already used it).
+    // M1: the top search bar filters both tabs of Loans (All accounts already used it).
     const g = String(store.search || "").trim().toLowerCase();
     if (g && !(`${r.ref} ${r.name} ${addressFromApps(apps, r.ref)}`.toLowerCase().includes(g))) return false;
     if (fStatus!=="all" && r.status!==fStatus) return false;
@@ -20491,7 +20430,7 @@ function AccountsPage({ store = {} }) {
 
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
-      {store.embed ? store.embed.header : <ClxHeading title="Loan Accounts" subtitle="Repayment activity across every disbursed loan" />}
+      {store.embed ? store.embed.header : <ClxHeading title="Loans" subtitle="Repayment activity across every disbursed loan" />}
       <div style={{ display:"flex", flexDirection:"column", gap: clxGap(isMobile) }}>
       <NavFilterChip linked={linked} count={sorted.length} onClear={() => glow.clearLinked(setLinked)} />
       <GlowChip g={glow} onOnly={() => { setLinked({ refs: glow.glow.refs, label: glow.glow.label, at: Date.now() }); glow.setGlow(null); }} />
@@ -21335,45 +21274,18 @@ const blankInvestigation = (app, officer) => ({
 // every page would trade the vertical space the queues need for an image nobody
 // looks at twice. The dashboard is the arrival moment and earns the taller
 // treatment; working pages get a band, not a poster.
-// M1 (26 Nov) · Loans & Collections: one page, two tabs over the same loans.
+// M1 (26 Nov) · Loans: one page, two tabs over the same loans.
 // "To collect" is what is due now (latest overdue first, Penalty, field round);
 // "All accounts" is the record of every loan (payments, outstanding, history).
 const LOANS_TABS = [
   { id: "accounts", label: "All accounts", sub: "Every disbursed loan: payments made, outstanding balance and payment history" },
   { id: "collect",  label: "To collect",   sub: "What is due and overdue now: record payments at the counter, or post a field collection round" },
 ];
-function LoansHeader({ tab, onTab }) {
+function LoansHeader({ tab }) {
   const { isMobile } = useResponsive();
   const cur = LOANS_TABS.find(t => t.id === tab) || LOANS_TABS[0];
-  const onKey = (e) => {
-    const i = LOANS_TABS.findIndex(t => t.id === tab);
-    const go = e.key === "ArrowRight" ? (i + 1) % LOANS_TABS.length : e.key === "ArrowLeft" ? (i + LOANS_TABS.length - 1) % LOANS_TABS.length
-      : e.key === "Home" ? 0 : e.key === "End" ? LOANS_TABS.length - 1 : -1;
-    if (go < 0) return;
-    e.preventDefault(); onTab(LOANS_TABS[go].id);
-    setTimeout(() => { try { document.getElementById(`loans-tab-${LOANS_TABS[go].id}`)?.focus(); } catch {} }, 30);
-  };
-  return (
-    <>
-      <PplHeading isMobile={isMobile} title="Loans & Collections" subtitle={cur.sub} />
-      <div role="tablist" aria-label="Loans & Collections" onKeyDown={onKey} data-testid="loans-tabs"
-        style={{ display:"flex", gap:8, marginBottom: isMobile ? 12 : 16, flexWrap:"wrap" }}>
-        {LOANS_TABS.map(t => {
-          const on = t.id === tab;
-          const accent = pplAccent();
-          return (
-            <button key={t.id} id={`loans-tab-${t.id}`} role="tab" type="button" aria-selected={on} tabIndex={on ? 0 : -1}
-              onClick={() => { if (!on) onTab(t.id); }}
-              style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", minHeight:40, padding:"0 20px", borderRadius:R.pill, cursor: on ? "default" : "pointer",
-                       border:`1.5px solid ${on ? accent : "transparent"}`, background: on ? pplTint(accent) : pplSoftBg(),
-                       color: on ? G.textStrong : G.textBody, fontSize:fz(14), whiteSpace:"nowrap", ...(on ? { fontWeight:700 } : F.medium) }}>
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
+  // R3: the tabs (All accounts, To collect, Ledger Digitizer) are the Loans menu item's own tab strip, above this heading.
+  return <PplHeading isMobile={isMobile} title="Loans" subtitle={cur.sub} />;
 }
 
 function PageHeader({ title, subtitle, icon, right = null }) {
@@ -22119,14 +22031,15 @@ function MonitoringPage({ store = {} }) {
     ["alert",    OVS_TONE.amber,  "Overdue Accounts",      apps.filter(a => a.status === "Overdue").length],
     ["clock",    OVS_TONE.purple, "Pending Verification",  apps.filter(a => ["Pending","Under Verification"].includes(a.status)).length],
     ["clock",    OVS_TONE.blue,   "Active Investigations", apps.filter(a => a.status === "Under CI").length],
-    ["check",    OVS_TONE.green,  "Pending Renewals",      apps.filter(a => a.status === "Closed").length],
+    // R3: the old renewals tile counted closed loans, and the system has no renewal concept. It returns as
+    // "Eligible to re-apply" only when the City sets the rule (D-K).
   ];
   const gap = isMobile ? 12 : 16;
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
       <OvsStyles />
       <OvsHeading isMobile={isMobile} title="Program Monitoring" subtitle="Programme performance across barangays and cooperatives" />
-      <div data-testid="monitoring-kpis" style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0,1fr))" : "repeat(3, minmax(0,1fr))", gap, marginBottom:gap }}>
+      <div data-testid="monitoring-kpis" style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0,1fr))" : "repeat(auto-fit, minmax(190px, 1fr))", gap, marginBottom:gap }}>
         {tiles.map(([icon, tone, label, value]) => <BorrowerStatTile key={label} icon={icon} tone={tone} label={label} value={value} isMobile={isMobile} />)}
       </div>
       {/* C1, C4, C5 · each panel writes its numbers, explains what changed and opens the records behind it. */}
@@ -23262,7 +23175,7 @@ function programInsights(rep, per, prev, allApps = rep.apps) {
       sure: insSure(dueLoans.length),
       implication: low ? "Instalments left unpaid become overdue accounts." : "No collection shortfall needs action this period.",
       action: low ? "Follow up the loans that are due and overdue now." : "None; keep monitoring.",
-      link: low ? { page: "collections", filter: { label: "Due and overdue" }, label: "Open Loans & Collections › To collect" } : { page: "reports", filter: { tab: "generate", type: "collection", from: per.from, to: per.to }, label: "Open the Collection and Repayment Report" } });
+      link: low ? { page: "collections", filter: { label: "Due and overdue" }, label: "Open Loans › To collect" } : { page: "reports", filter: { tab: "generate", type: "collection", from: per.from, to: per.to }, label: "Open the Collection and Repayment Report" } });
   }
 
   // 2 · long overdue
@@ -26373,42 +26286,39 @@ export default function App() {
 const kausapDocs = (role) => {
   const docs = [];
   const nav = (NAV_ITEMS[role] || []).flatMap(g => g.items);
-  // M1: a menu item that covers more than one page (Loans & Collections) keeps a help
-  // section for each of its tabs, so Kausap still answers "where do I record a payment?".
-  const TAB_TITLE = { collections: "Loans & Collections › To collect", accounts: "Loans & Collections › All accounts" };
-  // NAV1 (28 Nov): each page's help says where it is in THIS role's menu, from NAV_ITEMS itself,
-  // so "where is Reports?" / "paano pumunta sa Collections?" get a place to click, never a guess.
+  // R3: a menu item can hold several pages as tabs (Applications: Verification, Credit Investigation, ...); each tab keeps
+  // a help section, so Kausap still answers "where do I record a payment?" with a place to click, never a guess.
   const groups = NAV_ITEMS[role] || [];
-  const groupOf = (it) => groups.find(g => g.items.includes(it))?.group || "";
-  const TAB_WORD = { collections: "To collect", accounts: "All accounts" };
-  for (const it of nav) for (const id of [it.id, ...(it.also || [])]) {
+  const mine = pagesOfRole(role);
+  for (const [id, , it] of mine) {
     if (!PAGE_HELP[id]?.staff) continue;
-    const label = it.also ? (TAB_TITLE[id] || it.label) : it.label;
-    const where = `Where: in the left menu, open ${groupOf(it)} › ${it.label}${it.also ? `, then the ${TAB_WORD[id]} tab` : ""}.`;
+    const label = whereIs(role, id), tab = locate(role, id).tab;
+    const where = `Where: in the left menu, open ${it.label}${tab.label !== it.label ? `, then the ${tab.label} tab` : ""}.`;
     docs.push({ id:`page:${id}`, title:`${label} page`, pageTitle:label, page:id, text:`${PAGE_HELP[id].staff} ${where}` });
   }
   // A page that only another staff role has: say whose it is, so the answer is not "I don't know".
   const STAFF_ROLES = ["lgu_admin", "coop_officer", "city_councilor"];
   const elsewhere = {};
-  for (const r of STAFF_ROLES) if (r !== role) for (const g of NAV_ITEMS[r] || []) for (const it of g.items) {
-    if (nav.some(x => x.id === it.id) || !PAGE_HELP[it.id]?.staff) continue;
-    (elsewhere[it.id] ||= { label: it.label, roles: [] }).roles.push(roleLabel(r));
+  const mineIds = new Set(mine.map(([id]) => id));
+  for (const r of STAFF_ROLES) if (r !== role) for (const [id, label] of pagesOfRole(r)) {
+    if (mineIds.has(id) || !PAGE_HELP[id]?.staff) continue;
+    (elsewhere[id] ||= { label, roles: [] }).roles.push(roleLabel(r));
   }
   for (const [id, e] of Object.entries(elsewhere))
     docs.push({ id:`other:${id}`, title:`${e.label} page`, text:`${e.label} is not in your menu. It is used by the ${[...new Set(e.roles)].join(" and the ")}: ${PAGE_HELP[id].staff}` });
   // The whole menu, for "how do I navigate the system?", plus the account menu and the Help button.
   docs.push({ id:"menu", title:"Menu and navigation",
-    text:`To use the system, start from your menu on the left: ${groups.map(g => `${g.group} (${g.items.map(it => it.label).join(", ")})`).join("; ")}. Click a page to open it. Your name at the bottom of the menu opens My Account: Data privacy notice, Change my PIN, Guided walkthrough, Rate this system and Display settings. Sign Out is the button under your name. Help at the top right explains the page you are on, and the bell shows your notifications.` });
+    text:`To use the system, start from your menu on the left: ${groups.map(g => `${g.group ? `${g.group} (` : ""}${g.items.map(it => it.tabs ? `${it.label} (${it.tabs.map(t => t.label).join(", ")})` : it.label).join(g.group ? ", " : "; ")}${g.group ? ")" : ""}`).join("; ")}. A menu item with several pages shows them as tabs at the top of the page. Click a page to open it. Your name at the bottom of the menu opens My Account: Data privacy notice, Change my PIN, Guided walkthrough, Rate this system and Display settings. Sign Out is the button under your name. Help at the top right explains the page you are on, and the bell shows your notifications.` });
   docs.push({ id:"signout", title:"Signing out",
     text:`To sign out (log out), click Sign Out at the bottom of the left menu, under your name.` });
-  if (nav.some(it => it.id === "settings") && ROLE_CAPABILITIES[role]?.includes("user.manage"))
+  if (mineIds.has("settings") && ROLE_CAPABILITIES[role]?.includes("user.manage"))
     docs.push({ id:"add-user", title:"Adding a staff account", page:"settings", pageTitle:"User Management",
-      text:`To add a staff account, open Administration › User Management and click “Add LGU-Admin / Coop Account”. Enter the full name, email address and role, then Create Account. The new account gets a temporary password that must be changed at first sign-in; an account that needs approval waits for the System Administrator.` });
+      text:`To add a staff account, open ${whereIs(role, "settings")} and click “Add LGU-Admin / Coop Account”. Enter the full name, email address and role, then Create Account. The new account gets a temporary password that must be changed at first sign-in; an account that needs approval waits for the System Administrator.` });
   else
     docs.push({ id:"add-user", title:"Adding a staff account",
       text:`Your role cannot add accounts. Staff accounts are added in User Management by the ${[...new Set(STAFF_ROLES.filter(r => ROLE_CAPABILITIES[r]?.includes("user.manage")).map(roleLabel))].join(" or the ")}.` });
   const attach = [];
-  if (nav.some(it => it.id === "ci")) attach.push("evidence for an investigation: open Assessment › Credit Investigation, open the investigation and click “Attach documents” (the signed CI report goes there too)");
+  if (mineIds.has("ci")) attach.push(`evidence for an investigation: open ${whereIs(role, "ci")}, open the investigation and click “Attach documents” (the signed CI report goes there too)`);
   if (nav.some(it => it.id === "applications") && ROLE_CAPABILITIES[role]?.includes("app.encode")) attach.push("a paper application form: Applications › Encode for a Borrower, where the scan is kept with the application");
   docs.push({ id:"attach", title:"Uploading or attaching documents",
     text: attach.length ? `You can attach ${attach.join("; and ")}. Files can be JPG, PNG, WebP or PDF. Borrowers attach their own papers in My Documents.`
@@ -26435,8 +26345,8 @@ const kausapDocs = (role) => {
     text:`${who("app.approve")} approves or rejects an application after the credit investigation, from “Awaiting your decision” on the Applications page.` });
   docs.push({ id:"step-release", title:"Releasing a loan", page:apps, pageTitle:"Applications",
     text:`${who("app.release")} releases an approved loan. The loan account then shows its repayment schedule, and the loan becomes Active.` });
-  docs.push({ id:"step-pay", title:"Recording a payment", page: has("collections") ? "collections" : undefined, pageTitle:"Loans & Collections › To collect",
-    text:`${who("payment.record")} records payments in Loans & Collections, on the To collect tab, at the counter or as a field round. Overdue accounts are listed first.` });
+  docs.push({ id:"step-pay", title:"Recording a payment", page: has("collections") ? "collections" : undefined, pageTitle:"Loans › To collect",
+    text:`${who("payment.record")} records payments in Loans, on the To collect tab, at the counter or as a field round. Overdue accounts are listed first.` });
   docs.push({ id:"edit-window", title:"Changing a locked application file", text:`Once an application is approved, its forms, notes and papers are locked. To change them, the officer sends an edit request; ${who("app.approve")} approves or denies it. An approved request opens the file to that officer alone for ${EDIT_WINDOW_HOURS} hours, and every change is written onto the request.${has("applications") ? ` Where: open the application in Applications; its file has a “File lock and edit requests” section with “Send edit request”. ${ROLE_CAPABILITIES[role]?.includes("app.approve") ? "Requests waiting for you are listed at the top of Applications, under “Edit requests awaiting your decision”." : "Your own requests are listed at the top of Applications, under “Your edit requests”."} The list shows only when there is a request.` : ""}` });
   return docs;
 };
@@ -26564,11 +26474,11 @@ const WALK_STEPS = [
     run:async c => { await c.S().stampRoutingApproval(c.app()); await walkTick(); const r = await c.S().updateAppStatus(c.app().id, "Approved"); if (r && r.ok === false) throw new Error(r.message); } },
   { id:"release", stage:4, role:"lgu_admin", page:"applications", title:"Release the loan",
     what:"Open the sample's file and press “Release loan” with today's date.",
-    why:"Releasing creates the repayment schedule; the loan becomes Active and appears in Loans & Collections.",
+    why:"Releasing creates the repayment schedule; the loan becomes Active and appears in Loans.",
     target:[{ button:/Release loan/i }, { rowOf:true, rowButton:/View/ }], done:c => !!c.rep(),
     run:async c => { const r = await c.S().updateAppStatus(c.app().id, "Released", { disbursement: { method: "Cash", reference: "", date: todayISO() } }); if (r && r.ok === false) throw new Error(r.message); } },
   { id:"pay1", stage:5, role:"coop_officer", page:"collections", title:"Record the first payment",
-    what:"In Loans & Collections › To collect, find Ana Dela Rosa and press “Record payment”. Enter the amount received and the receipt number.",
+    what:"In Loans › To collect, find Ana Dela Rosa and press “Record payment”. Enter the amount received and the receipt number.",
     why:"Every payment updates the balance, the schedule and the reports at once; the receipt ties it to the cash book.",
     target:[{ rowOf:true, rowButton:/Record payment/ }], done:c => (c.rep()?.paymentHistory || []).length > 0,
     run:async c => { const r = c.rep(); await c.S().recordPayment(r.id, { amount: r.due || r.balance, method:"Cash", receipt:"SAMPLE-0001" }); } },
@@ -27036,7 +26946,10 @@ function PageTour({ user, page, onClose }) {
 // the tour can be continued; a step whose part is not on screen today is skipped.
 const rtourKey = id => `dp_rtour_${id || "x"}`;
 const roleTourPlan = role => [
-  ...(NAV_ITEMS[role] || []).flatMap(g => g.items.map(it => ({ page: it.id, label: it.label, group: g.group, steps: pageTourSteps(role, it.id) }))),
+  // R3: a menu item's tabs are stops of their own: the menu item first, then each tab (the glow lands on the tab).
+  ...(NAV_ITEMS[role] || []).flatMap(g => g.items.flatMap(it => (it.tabs ? it.tabs.map(t => t.id === it.id
+    ? { page: it.id, label: it.label, group: g.group, steps: pageTourSteps(role, it.id) }
+    : { page: t.id, label: t.label, in: it.label, tab: true, group: "", steps: pageTourSteps(role, t.id) }) : [{ page: it.id, label: it.label, group: g.group, steps: pageTourSteps(role, it.id) }]))),
   { page: null, label: "Your account and Help", group: "", steps: TOUR_END },
 ];
 const roleTourSaved = id => { try { const v = JSON.parse(localStorage.getItem(rtourKey(id)) || "null"); return v && Number.isInteger(v.pi) ? v : null; } catch { return null; } };
@@ -27075,7 +26988,7 @@ function RoleTour({ user, page, onNav, onClose }) {
   // what the spotlight is on: the menu item (or the menu button on a phone), else the step's part
   useEffect(() => {
     let f = null;
-    if (onNavStep) f = isMobile ? document.querySelector('[data-tour="menu-open"]') : document.querySelector(`[data-tour="nav-${cur.page}"]`);
+    if (onNavStep) f = isMobile && !cur.tab ? document.querySelector('[data-tour="menu-open"]') : document.querySelector(`[data-tour="nav-${cur.page}"]`);
     else if (st) f = walkFind(st.t);
     setEl(f || null);
     if (f) { f.classList.add("walk-target"); try { f.scrollIntoView({ block:"center", behavior: kausapReducedMotion() ? "auto" : "smooth" }); } catch {} }
@@ -27098,7 +27011,7 @@ function RoleTour({ user, page, onNav, onClose }) {
   const finalStep = last && !onNavStep && found && pos.si >= found.length - 1;
   const title = onNavStep ? `Open ${cur.label}` : looking ? cur.label : st.title;
   const body = onNavStep ? (PAGE_HELP[cur.page]?.staff || "") : looking ? "Looking at this page…" : st.body;
-  const hint = onNavStep ? (isMobile ? `Open the menu (☰) and choose ${cur.label}, or press Next.` : `Click ${cur.label} in the menu on the left${cur.group ? `, under ${cur.group}` : ""}, or press Next.`) : "";
+  const hint = onNavStep ? (cur.tab ? `Click the ${cur.label} tab at the top of the ${cur.in} page, or press Next.` : isMobile ? `Open the menu (☰) and choose ${cur.label}, or press Next.` : `Click ${cur.label} in the menu on the left${cur.group ? `, under ${cur.group}` : ""}, or press Next.`) : "";
   const btn = primary => ({ border: primary ? "none" : `1px solid ${G.borderStrong}`, background: primary ? G.successFill : G.white, color: primary ? "#fff" : G.textStrong,
     borderRadius:10, padding:"8px 14px", fontSize:fz(13), fontWeight:600, cursor:"pointer", minHeight:40 });
   return (
@@ -27157,9 +27070,78 @@ function RoleTourOffer({ user, onStart }) {
   );
 }
 
+// R3 · "How the program works": one loan's journey as a table. Every row is read from the stage table
+// (navMap.js STAGE_GUIDE), the role table (who holds the capability) and the menu (where the page is for
+// this role), so it cannot drift from the product. A test fails if a stage is missing.
+function HowItWorksPage({ store = {} }) {
+  const { isMobile } = useResponsive();
+  const role = store.user?.role;
+  const borrower = role === "msme_borrower";
+  const [blang] = useBorrowerLang();
+  const T = (en, fil) => (borrower ? L(blang, en, fil) : en);
+  const STAGE_NAME = { CI: "Credit investigation", Approval: "Approval", Encoding: "Encoding" };
+  const holders = cap => [...new Set(Object.keys(ROLE_CAPABILITIES).filter(r => ROLE_CAPABILITIES[r].includes(cap)).map(roleLabel))];
+  const whoText = (st, g) => g.cap ? [...(st === "Encoding" ? ["The borrower"] : []), ...holders(g.cap)].join(", ") : g.automatic;
+  const whereLinks = (g) => {
+    const here = whereIs(role, g.page);
+    return here ? <button type="button" className="btn-link" onClick={() => store.nav?.(g.page)} style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:G.textSuccess, textAlign:"left", textDecoration:"underline", ...F.medium, fontSize:"inherit" }}>{here}</button>
+      : <span style={{ color:G.textMuted }}>Not in your menu</span>;
+  };
+  const gap = isMobile ? 12 : 16;
+  const th = { textAlign:"left", fontSize:fz(11.5), color:G.textMuted, padding:"6px 10px", borderBottom:`1px solid ${G.border}`, ...F.medium };
+  const td = { padding:"10px", verticalAlign:"top", borderBottom:`1px solid ${G.divider}`, fontSize:fz(13), color:G.textBody, lineHeight:1.5 };
+  return (
+    <div style={{ padding: isMobile ? 16 : 28 }} data-testid="how-it-works">
+      <OvsStyles />
+      <OvsHeading isMobile={isMobile} title={T("How the program works", "Paano gumagana ang programa")}
+        subtitle={borrower ? T("What happens to your application and your loan, one step at a time.", "Ang nangyayari sa iyong aplikasyon at loan, hakbang-hakbang.")
+          : "One loan's journey from the application to the last payment. Each row comes from the same stage table the system uses."} />
+      {borrower ? (
+        <ol data-testid="how-steps" style={{ listStyle:"none", margin:0, padding:0, display:"grid", gap }}>
+          {STAGES.map((st, i) => (
+            <li key={st} style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding:"14px 16px" }}>
+              <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>{T("Step", "Hakbang")} {i + 1}</div>
+              <div style={{ fontSize:fz(16), color:G.textStrong, ...F.bold, margin:"2px 0 4px" }}>{BORROWER_STAGES[blang === "fil" ? "fil" : "en"][i]}</div>
+              <div style={{ fontSize:fz(13.5), color:G.textBody, lineHeight:1.55 }}>{STAGE_GUIDE[st].borrower[blang === "fil" ? "fil" : "en"]}</div>
+            </li>))}
+        </ol>
+      ) : isMobile ? (
+        <ol data-testid="how-steps" style={{ listStyle:"none", margin:0, padding:0, display:"grid", gap }}>
+          {STAGES.map((st, i) => { const g = STAGE_GUIDE[st]; return (
+            <li key={st} data-testid={`how-stage-${st}`} style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding:"14px 16px", display:"grid", gap:6 }}>
+              <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>Stage {i + 1} of {STAGES.length}</div>
+              <div style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{STAGE_NAME[st] || st}</div>
+              <div style={{ fontSize:fz(13), color:G.textBody, lineHeight:1.5 }}>{g.does}</div>
+              <dl style={{ margin:0, display:"grid", gap:4, fontSize:fz(12.5), color:G.textBody }}>
+                <div><dt style={{ display:"inline", ...F.medium, color:G.textStrong }}>Who: </dt><dd style={{ display:"inline", margin:0 }}>{whoText(st, g)}</dd></div>
+                <div><dt style={{ display:"inline", ...F.medium, color:G.textStrong }}>Where: </dt><dd style={{ display:"inline", margin:0 }}>{whereLinks(g)}</dd></div>
+                <div><dt style={{ display:"inline", ...F.medium, color:G.textStrong }}>The system checks: </dt><dd style={{ display:"inline", margin:0 }}>{g.checks}</dd></div>
+                <div><dt style={{ display:"inline", ...F.medium, color:G.textStrong }}>Status: </dt><dd style={{ display:"inline", margin:0 }}>{statusesAt(st).join(" or ")}</dd></div>
+              </dl>
+            </li>); })}
+        </ol>
+      ) : (
+        <div style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding:"8px 10px 4px", overflowX:"auto" }}>
+          <table data-testid="how-table" style={{ width:"100%", borderCollapse:"collapse", minWidth:860 }}>
+            <caption style={SR_ONLY}>The stages of one loan: who acts, where in the system, what the system checks and the status the loan then has</caption>
+            <thead><tr>{["Stage", "What happens", "Who acts", "Where", "The system checks", "Status"].map(h => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
+            <tbody>{STAGES.map((st, i) => { const g = STAGE_GUIDE[st]; return (
+              <tr key={st} data-testid={`how-stage-${st}`}>
+                <th scope="row" style={{ ...td, textAlign:"left", color:G.textStrong, ...F.bold, whiteSpace:"nowrap" }}><span style={{ color:G.textMuted, ...F.medium }}>{i + 1}. </span>{STAGE_NAME[st] || st}</th>
+                <td style={td}>{g.does}</td><td style={td}>{whoText(st, g)}</td><td style={td}>{whereLinks(g)}</td><td style={td}>{g.checks}</td>
+                <td style={{ ...td, whiteSpace:"nowrap" }}>{statusesAt(st).join(" or ")}</td>
+              </tr>); })}</tbody>
+          </table>
+        </div>
+      )}
+      {!borrower && <p style={{ fontSize:fz(12.5), color:G.textMuted, margin:"12px 2px 0", lineHeight:1.5 }}>An application can be rejected at Pending, Under Verification, Under CI or Approved. A loan that is paid late shows as Overdue and returns to Active when it is paid up.</p>}
+    </div>
+  );
+}
+
 // W4 · one Help entry in the top bar: tour this page, the walkthrough or the
 // borrower's tour, how this page works, Kausap, and resetting tour progress.
-function HelpMenu({ user, page, isMobile, onPageTour, onWalkthrough, onRoleTour }) {
+function HelpMenu({ user, page, isMobile, onPageTour, onWalkthrough, onRoleTour, onHow }) {
   const [open, setOpen] = useState(false);
   const [mem, setMem] = useState(() => tourMemory.get(user?.id));
   const [blang] = useBorrowerLang();
@@ -27206,6 +27188,7 @@ function HelpMenu({ user, page, isMobile, onPageTour, onWalkthrough, onRoleTour 
           {onRoleTour && !borrower && row("help-roletour", "applications", roleTourSaved(user?.id) ? "Continue the tour of my pages" : "Tour of all my pages", act(onRoleTour), seen("role"))}
           {pageTour && row("help-tour", "dashboard", T("Tour this page", "Gabay sa pahinang ito"), act(onPageTour), seen(`page:${page}`))}
           {onWalkthrough && row("help-walk", "applications", borrower ? T("Guided tour of your pages", "Gabay sa iyong mga pahina") : "Guided walkthrough (one loan, start to finish)", act(onWalkthrough), seen(walkKey))}
+          {onHow && row("help-how", "file", T("How the program works", "Paano gumagana ang programa"), act(onHow))}
           {hasPageHelp && row("help-page", "info", T("How this page works", "Paano gamitin ang pahinang ito"), act(() => window.dispatchEvent(new Event("dp-page-help"))))}
           {kausap && row("help-kausap", "chat", "Ask Kausap a how-to question", act(() => document.querySelector('[data-testid="kausap-open"]')?.click()))}
           {Object.keys(mem).length > 0 && <>
@@ -27303,7 +27286,7 @@ function WalkthroughOverview({ onClose, onNav }) {
   const rows = [["Apply (assisted)", "Coop Officer, LGU Admin or Councilor", "Applications › Encode for a Borrower", "applications"],
     ["Check the papers", "Coop Officer", "Verification › tick requirements › Start credit investigation", "verification"], ["Credit investigation", "Coop Officer", "Credit Investigation › BI/CI checklist › Submit CI Report", "ci"],
     ["Decide", "LGU Admin", "Applications › Awaiting your decision › Approve Loan", "applications"], ["Release", "LGU Admin", "Application file › Release loan", "applications"],
-    ["Collect", "Coop Officer or LGU Admin", "Loans & Collections › To collect › Record payment; Borrower Map › Collection round", "collections"], ["Paid in full", "Coop Officer or LGU Admin", "The last payment closes the loan", "accounts"],
+    ["Collect", "Coop Officer or LGU Admin", "Loans › To collect › Record payment; Borrower Map › Collection round", "collections"], ["Paid in full", "Coop Officer or LGU Admin", "The last payment closes the loan", "accounts"],
     ["Oversight", "LGU Admin, Councilor", "Dashboard, Reports, Kausap", "reports"]];
   return (
     <Modal onClose={onClose} title="Guided walkthrough · the eight stages">
@@ -27821,12 +27804,14 @@ function AppShell() {
   // A3 (25 Nov): the browser tab and screen readers name the page; the language is set for pronunciation.
   useEffect(() => {
     try {
-      const item = (NAV_ITEMS[user?.role] || []).flatMap(g => g.items).find(i => i.id === page || (i.also || []).includes(page));
-      document.title = user ? `${item?.label || "Dashboard"} · Dagdag Puhunan` : "Sign in · Dagdag Puhunan";
+      const at = locate(user?.role, page);
+      document.title = user ? `${page === "how_it_works" ? "How the program works" : at ? (at.tab.label === at.item.label ? at.item.label : `${at.tab.label} · ${at.item.label}`) : "Home"} · Dagdag Puhunan` : "Sign in · Dagdag Puhunan";
       let lang = "en"; try { if (user?.role === "msme_borrower" && localStorage.getItem("dp_lang") === "fil") lang = "fil"; } catch {}
       document.documentElement.lang = lang;
     } catch {}
   }, [page, user]);
+  // R3: the tour offer is a first-run prompt on Home, not a banner on every page: leaving Home counts as "Later" for this session.
+  useEffect(() => { if (user && page !== "dashboard" && page !== "councilor_dashboard") { try { sessionStorage.setItem("dp_rtour_later", "1"); } catch {} } }, [page, user]);
   const [privacyOpen, setPrivacyOpen]       = useState(false);   // REV-P06
   // G1: the guided walkthrough stays open across role switches and reloads in this tab
   const [pageTourOpen, setPageTourOpen] = useState(false);   // W3
@@ -28081,6 +28066,7 @@ function AppShell() {
       // REV-P14: "apply" opens the full Applications list, so it is never added
       // for the System Administrator, who holds no view.program.
       .concat(user.role === "super_admin" ? [] : ["apply","my_loan"])
+      .concat(["how_it_works"])   // R3: in the Help menu for every role
   );
 
   const renderPage = () => {
@@ -28104,12 +28090,13 @@ function AppShell() {
         // M1: one page, two tabs. Roles without collections (the Councilor) see the accounts only, as before.
         const canCollect = allowedPages.has("collections");
         const tab = page === "collections" && canCollect ? "collect" : "accounts";
-        const embed = canCollect ? { tab, header: <LoansHeader tab={tab} onTab={(t) => handleNav(t === "collect" ? "collections" : "accounts")} /> } : null;
+        const embed = canCollect ? { tab, header: <LoansHeader tab={tab} /> } : null;
         return tab === "collect"
           ? <CollectionsPage store={{ ...S, embed, pendingPayment, clearPendingPayment: () => setPendingPayment(null) }} />
           : <AccountsPage store={{ ...S, embed, onRecord: (r) => { setPendingPayment(r); setPage("collections"); } }} />;
       }
       case "councilor_dashboard": return <CouncilorDashboard store={S} />;
+      case "how_it_works":        return <HowItWorksPage     store={S} />;
       case "monitoring":          return <MonitoringPage     store={S} />;
       case "reports":             return <ReportsPage        store={S} />;
       case "logs":                return <ActivityLogsPage   store={S} />;
@@ -28120,6 +28107,17 @@ function AppShell() {
       case "my_docs":             return <BorrowerDocumentsPage store={S} />;
       default:                    return <LguDashboard       store={S} />;
     }
+  };
+
+  // R3: a menu item with several pages shows its tab strip above the page.
+  const renderFamily = () => {
+    const el = renderPage();
+    const at = allowedPages.has(page) ? locate(user.role, page) : null;
+    if (!at?.item.tabs) return el;
+    return <>
+      <FamilyTabs role={user.role} page={page} onNav={handleNav} />
+      <div role="tabpanel" id="family-panel" aria-labelledby={`fam-tab-${at.tab.id}`}>{el}</div>
+    </>;
   };
 
   return (
@@ -28189,11 +28187,12 @@ function AppShell() {
           backendOk={store.backendOk} useBackend={store.USE_BACKEND}
           help={{ page, onPageTour: () => { setWalkOpen(false); setRoleTourOpen(false); setPageTourOpen(true); },
                   onWalkthrough: openWalk ? () => { setPageTourOpen(false); setRoleTourOpen(false); openWalk(); } : null,
-                  onRoleTour: () => { setWalkOpen(false); setPageTourOpen(false); setRoleTourOpen(true); } }}
+                  onRoleTour: () => { setWalkOpen(false); setPageTourOpen(false); setRoleTourOpen(true); },
+                  onHow: () => handleNav("how_it_works") }}
         />
         <div ref={setHeroSlot} style={{ position:"relative", zIndex:1 }} />
         </div>
-        {!locked && !roleTourOpen && !walkOpen && !pageTourOpen &&
+        {!locked && !roleTourOpen && !walkOpen && !pageTourOpen && (page === "dashboard" || page === "councilor_dashboard") &&
           <RoleTourOffer user={user} onStart={() => { if (user.role === "msme_borrower") setWalkOpen(true); else setRoleTourOpen(true); }} />}
         </header>
         <div role="main" aria-label="Page content" tabIndex={0} style={{ flex:1, overflowY:"auto", overflowX:"hidden", outline:"none" }}
@@ -28203,7 +28202,7 @@ function AppShell() {
           <HeroHostCtx.Provider value={heroHost}>
           <FileHostCtx.Provider value={fileHost}>
             {/* While an application file is open it is the page: the page it was opened from stays mounted, hidden. */}
-            <div style={{ display: filesOpen > 0 ? "none" : "block" }}>{renderPage()}</div>
+            <div style={{ display: filesOpen > 0 ? "none" : "block" }}>{renderFamily()}</div>
             <div ref={setFileSlot} />
           </FileHostCtx.Provider>
           </HeroHostCtx.Provider>
