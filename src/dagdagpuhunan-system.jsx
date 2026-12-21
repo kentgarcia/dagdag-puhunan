@@ -12,6 +12,7 @@ import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
 import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights } from "./shell/papers.js";
+import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote } from "./shell/investigation.js";
 import { once, latestApplication, kausapCases, kausapContacts, kausapHistory, kausapMonthInsights } from "./shell/kausapData.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions, aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout } from "./shell/kausapUi.js";
 
@@ -6432,6 +6433,7 @@ function useAppStore(currentUser) {
                 "applications", { module:"applications", recordId:app.id, recordLabel:app.ref });
       scheduleReload();
     }
+    return true;   // the page completes the investigation record only for a report that was accepted
   };
 
   // ── REPAYMENTS ────────────────────────────────────────────────────────────
@@ -14359,11 +14361,17 @@ function ApplicationsPage({ store = {} }) {
   // R3 5.2: the window's tabs. Staff see Papers (the check that used to be only on the Verification page); a borrower sees the file as before.
   const winLive = selected ? (apps.find(x => x.id === selected.id) || selected) : null;
   const papersNow = winLive && !isMsme ? papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(winLive, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(winLive, "Under CI") }) : null;
+  // The Investigation tab is there once the file reaches the investigation, for whoever may read it (the Coop Officer carries it out).
+  const invTab = winLive && !isMsme ? investigationTab(winLive, store.investigationFor?.(winLive.ref), { holds: cap => can(user, cap), stages: CI_STAGES }) : null;
   const winTabs = isMsme ? [] : [
     { id:"overview", label:"Overview" },
     { id:"papers", label:"Papers", sub: papersNow && papersOpen(winLive) ? `${papersNow.done} of ${papersNow.total}` : null,
       dot: papersNow && papersOpen(winLive) ? (papersNow.ready ? "#2FA866" : "#F0A82B") : null },
+    ...(invTab ? [{ id:"investigation", label:"Investigation", sub: invTab.sub, dot: invTab.tone === "amber" ? "#F0A82B" : invTab.tone === "green" ? "#2FA866" : null }] : []),
   ];
+  // The window shows the file as it stands: when the file changes while the window is open (the investigation starts here, the report goes in),
+  // the snapshot follows. winLive is the same object as the snapshot until the store has a newer one, so this settles after one render.
+  useEffect(() => { if (selected && winLive && winLive !== selected) setSelected(winLive); }, [winLive]);
   // IMP-01: the approving officer's queue — investigated files waiting for a decision.
   const awaiting = can(user, "app.approve") ? kpisOf(store).awaitingDecision.rows : [];   // R3-A2: the registry's rule, the same as Home
   const matchSearchOf = a => !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.ref.toLowerCase().includes(search.toLowerCase());
@@ -14548,7 +14556,11 @@ function ApplicationsPage({ store = {} }) {
           {winTab === "papers" && !isMsme ? (
             <div role="tabpanel" id="aw-panel" aria-labelledby="aw-tab-papers">
               <PapersCheck app={selected} store={store}
-                onStarted={() => { const ref = selected.ref; setSelected(null); store.nav?.("ci", { refs:[ref], openRef:ref, label:`Open the investigation: ${ref}` }); }} />
+                onStarted={() => setWinTab("investigation")} />
+            </div>
+          ) : winTab === "investigation" && !isMsme && invTab ? (
+            <div role="tabpanel" id="aw-panel" aria-labelledby="aw-tab-investigation">
+              <InvestigationTab app={winLive} store={store} />
             </div>
           ) : (<div role={winTabs.length ? "tabpanel" : undefined} id={winTabs.length ? "aw-panel" : undefined} aria-labelledby={winTabs.length ? "aw-tab-overview" : undefined}>
           {!isMsme && paperGaps(selected) && (
@@ -16328,15 +16340,8 @@ function CIProgressDashboard({ store = {} }) {
 
 function CIPage({ store = {} }) {
   const { isMobile } = useResponsive();
-  const { apps = [], submitCI, investigationFor, updateInvestigation, advanceStage } = store;
+  const { apps = [], investigationFor } = store;
   const [tab, setTab] = useState("queue");     // queue | progress
-  const [scores, setScores] = useState({ financial:7, character:8, viability:5 });
-  const [override, setOverride] = useState("");        // "" = accept system band
-  const [overrideReason, setOverrideReason] = useState("");
-  const [notes, setNotes] = useState({ visit:"", character:"" });
-  const [submitted, setSubmitted] = useState(false);
-  const [fileTab, setFileTab] = useState(null);   // PROGRAM FORMS
-  const scoreColor = v => v>=7?G.textSuccess:v>=4?G.textWarn:G.textDanger;
   // Edit #4 — the queue was an unfiltered list. With sixty-odd applications an
   // officer had no way to reach a specific one except by scrolling.
   const [q, setQ]           = useState("");
@@ -16408,26 +16413,12 @@ function CIPage({ store = {} }) {
 
   const inv = app.ref ? investigationFor?.(app.ref) : null;
 
-  // Scores live on the investigation record once it exists, so a part-finished
-  // assessment survives navigating away — previously it was lost.
-  useEffect(() => {
-    if (inv?.scores) setScores(inv.scores);
-  }, [inv?.applicationRef]);
-
-  const setInvField = (patch, event) => {
-    if (app.ref) updateInvestigation?.(app.ref, patch, event);
-  };
-
-  // Derived from the criteria table above — never hardcoded.
-  const total     = weightedScore(scores);
-  const band      = scoreBand(total);
-  const finalRec  = override || band.label;
-  const canSubmit = !!app.id && (!override || overrideReason.trim().length > 0);
+  // R3 5.2: open, submitted or record, and whether this person works on it (src/shell/investigation.js).
+  const rights = investigationRights(app, inv, { holds: cap => can(store.user, cap) });
 
   const accent = cixAccent();
   const gap = isMobile ? 12 : 16;
   const stalledOpen = store.ciMetrics?.stalled || 0;
-  const gate = ciGateOf(app, finalRec);
 
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
@@ -16522,8 +16513,8 @@ function CIPage({ store = {} }) {
                   const active = a.ref === app.ref;
                   return (
                     <div key={a.id} role="button" tabIndex={0}
-                      onClick={()=>{ setSelectedRef(a.ref); setSubmitted(false); }}
-                      onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setSelectedRef(a.ref); setSubmitted(false); } }}
+                      onClick={()=>setSelectedRef(a.ref)}
+                      onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setSelectedRef(a.ref); } }}
                       style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", padding:"12px 14px", cursor:"pointer",
                                borderBottom:`1px solid ${G.border}`,
                                background: active ? cixTint(accent, "0D", "14") : "transparent", boxShadow: active ? `inset 3px 0 0 ${accent}` : "none" }}>
@@ -16552,267 +16543,348 @@ function CIPage({ store = {} }) {
           <CixNote style={{ marginBottom:16 }}>
             <span style={{ color:accent, ...F.medium }}>{app.ref || "No application selected"}{app.name ? ` — ${app.name}` : ""}</span>
           </CixNote>
-          {/* PROGRAM FORMS · H2: the field forms sit next to the weighted score they inform. */}
-          {app.ref && (
-            <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
-              <CixPillBtn onClick={()=>setFileTab("ci")}>BI/CI checklist (MU-2)</CixPillBtn>
-              <CixPillBtn onClick={()=>setFileTab("poverty")}>Poverty scorecard</CixPillBtn>
-              <CixPillBtn onClick={()=>setFileTab("routing")}>Routing slip</CixPillBtn>
-            </div>
-          )}
-          {fileTab && app.ref && <ApplicationFile store={store} app={app} initialTab={fileTab} onClose={()=>setFileTab(null)} />}
-          {/* The home visit date is not typed. Advancing the investigation to
-              Field visit already timestamps when it happened, so asking the
-              officer to enter it again invites the two to disagree — and the
-              typed one would win on the report while the trail said otherwise.
-              It is read back from the history instead.
-
-              The employment control that stood here was a second, unbound copy
-              of the one in Investigation Progress: no value, no handler, three
-              hardcoded options that were never saved anywhere. Removed rather
-              than wired up, because one field recorded in one place is the
-              point. */}
-          {(() => {
-            const visited = inv?.history?.find(h => /Field visit/i.test(h.event || ""));
-            const started = inv?.startedAt;
-            return (
-              <div style={{ marginBottom:16, padding:"12px 14px", borderRadius:R.sm, background:cixSoftBg() }}>
-                <div style={{ fontSize:fz(13), color:G.textStrong, marginBottom:6, ...F.medium }}>
-                  Recorded automatically
-                </div>
-                {[["Investigation opened", started ? String(started).slice(0,10) : "\u2014"],
-                  ["Field visit", visited ? String(visited.at).slice(0,10) : "not yet recorded"],
-                  ["Last updated", inv?.updatedAt ? String(inv.updatedAt).slice(0,16).replace("T"," ") : "\u2014"],
-                ].map(([k,v]) => (
-                  <div key={k} style={{ display:"flex", gap:10, padding:"3px 0" }}>
-                    <span style={{ fontSize:fz(12.5), color:G.textMuted, width: isMobile ? 120 : 150, flexShrink:0, ...F.body }}>{k}</span>
-                    <span style={{ fontSize:fz(13), ...F.body,
-                                   color: v === "not yet recorded" ? G.textMuted : G.textStrong }}>{v}</span>
-                  </div>
-                ))}
-                {!visited && (
-                  <div style={{ fontSize:fz(12.5), color:G.textMuted, marginTop:6, ...F.body }}>
-                    Advance the investigation to <b>Field visit</b> above to record the date.
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-          <div style={{ marginBottom:14 }}>
-            <label style={cixLabel}>Home Visit Notes</label>
-            <textarea rows={3} value={inv?.notes?.visit ?? notes.visit}
-              onChange={e=>{ setNotes(p=>({...p,visit:e.target.value})); setInvField({ notes:{ ...(inv?.notes||{}), visit:e.target.value } }); }}
-              style={css.input({ resize:"vertical" })} placeholder="Describe the home visit findings..." />
-          </div>
-          <div>
-            <label style={cixLabel}>Character Assessment</label>
-            <textarea rows={3} value={inv?.notes?.character ?? notes.character}
-              onChange={e=>{ setNotes(p=>({...p,character:e.target.value})); setInvField({ notes:{ ...(inv?.notes||{}), character:e.target.value } }); }}
-              style={css.input({ resize:"vertical" })} placeholder="Community reputation, bayanihan participation..." />
-          </div>
+          {app.ref && <InvestigationRecord key={app.ref} app={app} store={store} edit={rights.edit} />}
         </div>
 
         <div style={cixCardBox(isMobile)}>
-          {/* Edit #4 — employment and stage were never captured, so an
-              investigation could not be resumed, audited, or measured. */}
-          {inv && (
-            <div style={{ marginBottom:20, paddingBottom:18, borderBottom:`1px solid ${G.border}` }}>
-              <CixTitle isMobile={isMobile} style={{ marginBottom:12 }}>Investigation progress</CixTitle>
-              <div style={{ display:"flex", gap:6, marginBottom:16, flexWrap:"wrap" }}>
-                {CI_STAGES.map(st => {
-                  const done = CI_STAGE_ORDER[inv.stage] >= st.order;
-                  const here = inv.stage === st.key;
-                  return (
-                    <button key={st.key} type="button" onClick={()=>advanceStage?.(app.ref, st.key)}
-                      title={done ? "Completed" : "Advance to this stage"}
-                      style={{ minHeight:40, padding:"0 14px", borderRadius:R.pill, cursor:"pointer", fontSize:fz(12.5),
-                               border:`1.5px solid ${here ? accent : "transparent"}`,
-                               background: here ? cixTint(accent) : done ? cixTint(accent, "0D", "14") : cixSoftBg(),
-                               color: here ? G.textStrong : done ? accent : G.textMuted, ...(here ? { fontWeight:700 } : F.medium) }}>
-                      {done && !here ? "\u2713 " : ""}{st.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap:12 }}>
-                <div>
-                  <label style={cixLabel}>Employment status</label>
-                  <select value={inv.employmentType}
-                    onChange={e=>setInvField({ employmentType:e.target.value }, `Employment recorded as ${e.target.value}`)}
-                    style={css.input()}>
-                    {EMPLOYMENT_TYPES.map(t=><option key={t}>{t}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label style={cixLabel}>Employer or trade name</label>
-                  <input value={inv.employer} placeholder="Leave blank if self-employed"
-                    onChange={e=>setInvField({ employer:e.target.value })} style={css.input()} />
-                </div>
-                <div>
-                  <label style={cixLabel}>Declared income (PHP)</label>
-                  <input type="number" value={inv.monthlyIncome}
-                    onChange={e=>setInvField({ monthlyIncome:e.target.value })} style={css.input()} />
-                </div>
-                <div>
-                  <label style={cixLabel}>Income frequency</label>
-                  <select value={inv.incomeFrequency}
-                    onChange={e=>setInvField({ incomeFrequency:e.target.value })} style={css.input()}>
-                    {INCOME_FREQUENCY.map(t=><option key={t}>{t}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div role="checkbox" aria-checked={inv.incomeVerified} tabIndex={0}
-                onClick={()=>setInvField({ incomeVerified: !inv.incomeVerified },
-                  inv.incomeVerified ? "Income verification withdrawn" : "Income verified against documents")}
-                onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setInvField({ incomeVerified: !inv.incomeVerified }); } }}
-                style={{ display:"flex", alignItems:"center", gap:10, marginTop:12, padding:"10px 12px", minHeight:40,
-                         borderRadius:R.sm, cursor:"pointer",
-                         background: inv.incomeVerified ? cixTint(accent, "12", "1F") : cixSoftBg() }}>
-                <div style={{ width:18, height:18, borderRadius:5, flexShrink:0,
-                              border:`2px solid ${inv.incomeVerified ? accent : G.borderStrong}`,
-                              background: inv.incomeVerified ? accent : "transparent",
-                              display:"flex", alignItems:"center", justifyContent:"center" }}>
-                  {inv.incomeVerified && <Icon name="check" size={10} color={THEME.dark ? "#06261A" : "#FFFFFF"} />}
-                </div>
-                <span style={{ fontSize:fz(13), color:G.textStrong, ...F.body }}>Income verified against supporting documents</span>
-              </div>
-
-              <EvidencePanel store={store} investigation={inv} />
-
-              {inv.history?.length > 0 && (
-                <details style={{ marginTop:12 }}>
-                  <summary style={{ fontSize:fz(13), color:G.textBody, cursor:"pointer", minHeight:32, ...F.medium }}>
-                    Investigation history ({inv.history.length})
-                  </summary>
-                  <div style={{ marginTop:8, paddingLeft:2 }}>
-                    {[...inv.history].reverse().map((h,n)=>(
-                      <div key={n} style={{ fontSize:fz(12), color:G.textMuted, marginBottom:5, ...F.body }}>
-                        <span style={{ ...F.figure }}>{String(h.at).slice(0,16).replace("T"," ")}</span>
-                        {" \u00b7 "}{h.by}{" \u00b7 "}<span style={{ color:G.textStrong }}>{h.event}</span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-            </div>
-          )}
-
-          {/* R9: the co-maker and trusted contact are checked here; the rating is a flag beside the score, not part of it. */}
-          <ContactChecks app={app} store={store} />
-
-          <CixTitle isMobile={isMobile}>Weighted Eligibility Assessment</CixTitle>
-          <div style={{ fontSize:fz(13), color:G.textMuted, margin:"4px 0 14px", ...F.body }}>
-            Rate each criterion from {CI_MIN} to {CI_MAX}. Weights are fixed by program policy.
-          </div>
-          <NoCollateralPanel />
-
-          {CI_CRITERIA.map(c => (
-            <div key={c.key} style={{ marginBottom:20 }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:8, marginBottom:2 }}>
-                <span style={{ fontSize:fz(14), color:G.textStrong, ...F.medium }}>
-                  {c.label}
-                  <span style={{ color:G.textMuted, fontSize:fz(12), marginLeft:6, ...F.body }}>
-                    {Math.round(c.weight*100)}% weight
-                  </span>
-                </span>
-                <span style={{ color:scoreColor(scores[c.key]), ...F.figure }}>{scores[c.key]}/{CI_MAX}</span>
-              </div>
-              <div style={{ fontSize:fz(12.5), color:G.textMuted, marginBottom:8, ...F.body }}>{c.help}</div>
-              {c.key === "character" && <ApplicationHistory app={app} store={store} always testId="ci-history" />}
-              <input
-                type="range" min={CI_MIN} max={CI_MAX} step={1} value={scores[c.key]}
-                aria-label={`${c.label}, ${Math.round(c.weight*100)} percent weight`}
-                onChange={e=>setScores(p=>({...p,[c.key]:+e.target.value}))}
-                style={{ width:"100%", accentColor:scoreColor(scores[c.key]) }} />
-              <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4, ...F.body }}>
-                Contributes {(scores[c.key]*c.weight).toFixed(2)} of {(CI_MAX*c.weight).toFixed(2)} possible points
-              </div>
-            </div>
-          ))}
-
-          <div style={{ textAlign:"center", padding:"16px 14px", borderRadius:R.sm, background:cixTint(CIX_TONE[cixBandTone(band.label)] || CIX_TONE.grey, "12", "1F"), marginBottom:16 }}>
-            <div style={{ fontSize:fz(12), color:G.textMuted, textTransform:"uppercase", letterSpacing:0.9, ...F.medium }}>
-              Weighted Score
-            </div>
-            <div style={{ fontSize:fz(32), lineHeight:1.15, color:band.color, ...F.figure }}>
-              {total.toFixed(2)}<span style={{ fontSize:fz(15), color:G.textMuted }}>/{CI_MAX}</span>
-            </div>
-            <div style={{ marginTop:8 }}>
-              <BorrowerPill tone={cixBandTone(band.label)} label={band.label} />
-            </div>
-            <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:8, ...F.body }}>
-              {CI_CRITERIA.map(c=>`(${scores[c.key]} × ${c.weight.toFixed(2)})`).join(" + ")}
-            </div>
-          </div>
-
-          <div style={{ marginBottom:14 }}>
-            <label htmlFor="ci-action" style={cixLabel}>
-              Officer Action
-            </label>
-            <select id="ci-action" value={override}
-              onChange={e=>{ setOverride(e.target.value); if(!e.target.value) setOverrideReason(""); }}
-              style={css.input()}>
-              <option value="">Accept system recommendation — {band.label}</option>
-              {CI_BANDS.filter(b=>b.label!==band.label).map(b=>(
-                <option key={b.label} value={b.label}>Override — {b.label}</option>
-              ))}
-            </select>
-            {override && (
-              <>
-                <textarea rows={2} value={overrideReason} onChange={e=>setOverrideReason(e.target.value)}
-                  placeholder="Justification required. This override is written to the Activity Log."
-                  style={{ ...css.input({ resize:"vertical" }), marginTop:8 }} />
-                {!overrideReason.trim() && (
-                  <div style={{ fontSize:fz(12), color:G.textDanger, marginTop:4, ...F.body }}>
-                    Enter a justification to submit an override.
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-          {/* Real interactive Borrower Map now lives below, for the whole CI queue — see BorrowerMapPanel */}
-          {/* REQ · H1: these four tiles always said "Uploaded" whatever was on file.
-              They now show the file's real requirements. */}
-          <div style={{ marginBottom:16 }}><RequirementsPanel app={app} audience="staff" /></div>
-          {/* N2 · Katuwang: the Chief Investigator's first pass, next to the recommendation it informs. */}
-          {app.ref && <CaseBriefPanel store={store} app={app} />}
-          {!submitted && gate.length > 0 && (
-            <CixNote tone={CIX_TONE.amber} icon="alert" style={{ marginBottom:10 }}>
-              {gateMessage(app, "Approved")} A "Not Recommended" or "Conditional" report can still be submitted.
-            </CixNote>
-          )}
-          {submitted ? (
-            <CixNote tone={CIX_TONE.green} icon="check" role="status">
-              {/* IMP-01 · H1: say what happens next, since submitting no longer decides the loan. */}
-              CI report submitted. The LGU Admin now decides this application; it stays Under CI until then.
-            </CixNote>
-          ) : (
-            <CixPillBtn solid
-              disabled={!canSubmit || gate.length > 0}
-              onClick={()=>{
-                if(!canSubmit || gate.length > 0) return;
-                submitCI(app.id, finalRec, {
-                  scores,
-                  total: +total.toFixed(2),
-                  systemBand: band.label,
-                  overridden: !!override,
-                  reason: overrideReason.trim(),
-                });
-                setInvField({
-                  scores, weightedTotal:+total.toFixed(2), recommendation:finalRec,
-                  stage:"completed", completedAt:new Date().toISOString(),
-                }, `Assessment submitted — ${finalRec} (${total.toFixed(2)})`);
-                setSubmitted(true);
-              }}
-              icon="upload" style={{ width:"100%", minHeight:46, fontSize:fz(14) }}>
-              Submit CI Report — {finalRec}
-            </CixPillBtn>
+          {app.ref ? (<>
+            <InvestigationNote state={rights.state} edit={rights.edit} />
+            <InvestigationAssessment key={app.ref} app={app} store={store} edit={rights.edit} />
+          </>) : (
+            <CixEmpty icon="ci" title="Select an application." sub="The assessment appears here." />
           )}
         </div>
       </div>
       </>)}
+    </div>
+  );
+}
+
+// ─── INVESTIGATION (R3 5.2) ─────────────────────────────────────────────────
+// The credit investigation is part of the application: the Credit Investigation page and the application window's Investigation tab draw
+// the same two parts. The rules (open, submitted, record; who may edit) are in src/shell/investigation.js. Both parts are keyed by the
+// application by whoever draws them, so the sliders and notes of one file never carry over to the next.
+// The forms, what the system recorded by itself, and the two notes.
+function InvestigationRecord({ app, store = {}, edit = true }) {
+  const { isMobile } = useResponsive();
+  const { investigationFor, updateInvestigation } = store;
+  const [notes, setNotes] = useState({ visit:"", character:"" });
+  const [fileTab, setFileTab] = useState(null);   // PROGRAM FORMS
+  const inv = app.ref ? investigationFor?.(app.ref) : null;
+  const setInvField = (patch, event) => { if (app.ref) updateInvestigation?.(app.ref, patch, event); };
+  return (
+    <>
+    {/* PROGRAM FORMS · H2: the field forms sit next to the weighted score they inform. */}
+    <div style={{ fontSize:fz(12), color:G.textMuted, margin:"0 0 6px", ...F.medium }}>Forms of this file</div>
+    <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
+      <CixPillBtn onClick={()=>setFileTab("ci")}>BI/CI checklist (MU-2)</CixPillBtn>
+      <CixPillBtn onClick={()=>setFileTab("poverty")}>Poverty scorecard</CixPillBtn>
+      <CixPillBtn onClick={()=>setFileTab("routing")}>Routing slip</CixPillBtn>
+    </div>
+    {fileTab && <ApplicationFile store={store} app={app} initialTab={fileTab} onClose={()=>setFileTab(null)} />}
+    {/* The home visit date is not typed. Advancing the investigation to
+        Field visit already timestamps when it happened, so asking the
+        officer to enter it again invites the two to disagree — and the
+        typed one would win on the report while the trail said otherwise.
+        It is read back from the history instead.
+
+        The employment control that stood here was a second, unbound copy
+        of the one in Investigation Progress: no value, no handler, three
+        hardcoded options that were never saved anywhere. Removed rather
+        than wired up, because one field recorded in one place is the
+        point. */}
+    {(() => {
+      const visited = inv?.history?.find(h => /Field visit/i.test(h.event || ""));
+      const started = inv?.startedAt;
+      return (
+        <div style={{ marginBottom:16, padding:"12px 14px", borderRadius:R.sm, background:cixSoftBg() }}>
+          <div style={{ fontSize:fz(13), color:G.textStrong, marginBottom:6, ...F.medium }}>
+            Recorded automatically
+          </div>
+          {[["Investigation opened", started ? String(started).slice(0,10) : "\u2014"],
+            ["Field visit", visited ? String(visited.at).slice(0,10) : "not yet recorded"],
+            ["Last updated", inv?.updatedAt ? String(inv.updatedAt).slice(0,16).replace("T"," ") : "\u2014"],
+          ].map(([k,v]) => (
+            <div key={k} style={{ display:"flex", gap:10, padding:"3px 0" }}>
+              <span style={{ fontSize:fz(12.5), color:G.textMuted, width: isMobile ? 120 : 150, flexShrink:0, ...F.body }}>{k}</span>
+              <span style={{ fontSize:fz(13), ...F.body,
+                             color: v === "not yet recorded" ? G.textMuted : G.textStrong }}>{v}</span>
+            </div>
+          ))}
+          {!visited && edit && (
+            <div style={{ fontSize:fz(12.5), color:G.textMuted, marginTop:6, ...F.body }}>
+              Advance the investigation to <b>Field visit</b> in its progress steps to record the date.
+            </div>
+          )}
+        </div>
+      );
+    })()}
+    <div style={{ marginBottom:14 }}>
+      <label style={cixLabel}>Home Visit Notes</label>
+      <textarea rows={3} readOnly={!edit} value={inv?.notes?.visit ?? notes.visit}
+        onChange={e=>{ setNotes(p=>({...p,visit:e.target.value})); setInvField({ notes:{ ...(inv?.notes||{}), visit:e.target.value } }); }}
+        style={css.input({ resize:"vertical" })} placeholder="Describe the home visit findings..." />
+    </div>
+    <div>
+      <label style={cixLabel}>Character Assessment</label>
+      <textarea rows={3} readOnly={!edit} value={inv?.notes?.character ?? notes.character}
+        onChange={e=>{ setNotes(p=>({...p,character:e.target.value})); setInvField({ notes:{ ...(inv?.notes||{}), character:e.target.value } }); }}
+        style={css.input({ resize:"vertical" })} placeholder="Community reputation, bayanihan participation..." />
+    </div>
+    </>
+  );
+}
+
+// The progress, the checks of the people named on the file, and the weighted score with its recommendation. edit: this person is working on
+// it; otherwise the controls are read-only and the recorded scores are shown as they were submitted.
+function InvestigationAssessment({ app, store = {}, edit = true }) {
+  const { isMobile } = useResponsive();
+  const { submitCI, investigationFor, updateInvestigation, advanceStage } = store;
+  const inv = app.ref ? investigationFor?.(app.ref) : null;
+  const [scores, setScores] = useState(inv?.scores || { financial:7, character:8, viability:5 });
+  const [override, setOverride] = useState("");        // "" = accept system band
+  const [overrideReason, setOverrideReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const scoreColor = v => v>=7?G.textSuccess:v>=4?G.textWarn:G.textDanger;
+  // Scores live on the investigation record, so a part-finished assessment survives closing the window or leaving the page.
+  useEffect(() => { if (inv?.scores) setScores(inv.scores); }, [inv?.applicationRef]);
+  const setInvField = (patch, event) => { if (app.ref) updateInvestigation?.(app.ref, patch, event); };
+  // Derived from the criteria table — never hardcoded.
+  const total     = weightedScore(scores);
+  const band      = scoreBand(total);
+  const finalRec  = override || band.label;
+  const gate      = ciGateOf(app, finalRec);
+  const ready     = reportReady({ hasApp: !!app.id, override, reason: overrideReason, gate });
+  const accent    = cixAccent();
+  const scored    = edit || investigationScored(app, inv);   // someone who only reads sees a score once there is one, not the sliders' starting values
+  return (
+    <>
+    {/* Edit #4 — employment and stage were never captured, so an
+        investigation could not be resumed, audited, or measured. */}
+    {inv && (
+      <div style={{ marginBottom:20, paddingBottom:18, borderBottom:`1px solid ${G.border}` }}>
+        <CixTitle isMobile={isMobile} style={{ marginBottom:12 }}>Investigation progress</CixTitle>
+        <div style={{ display:"flex", gap:6, marginBottom:16, flexWrap:"wrap" }}>
+          {CI_STAGES.map(st => {
+            const done = CI_STAGE_ORDER[inv.stage] >= st.order;
+            const here = inv.stage === st.key;
+            return (
+              <button key={st.key} type="button" disabled={!edit} onClick={()=>edit && advanceStage?.(app.ref, st.key)}
+                title={done ? "Completed" : edit ? "Advance to this stage" : undefined}
+                style={{ minHeight:40, padding:"0 14px", borderRadius:R.pill, cursor: edit ? "pointer" : "default", fontSize:fz(12.5),
+                         border:`1.5px solid ${here ? accent : "transparent"}`,
+                         background: here ? cixTint(accent) : done ? cixTint(accent, "0D", "14") : cixSoftBg(),
+                         color: here ? G.textStrong : done ? accent : G.textMuted, ...(here ? { fontWeight:700 } : F.medium) }}>
+                {done && !here ? "\u2713 " : ""}{st.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap:12 }}>
+          <div>
+            <label style={cixLabel}>Employment status</label>
+            <select value={inv.employmentType} disabled={!edit}
+              onChange={e=>setInvField({ employmentType:e.target.value }, `Employment recorded as ${e.target.value}`)}
+              style={css.input()}>
+              {EMPLOYMENT_TYPES.map(t=><option key={t}>{t}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={cixLabel}>Employer or trade name</label>
+            <input value={inv.employer} readOnly={!edit} placeholder="Leave blank if self-employed"
+              onChange={e=>setInvField({ employer:e.target.value })} style={css.input()} />
+          </div>
+          <div>
+            <label style={cixLabel}>Declared income (PHP)</label>
+            <input type="number" readOnly={!edit} value={inv.monthlyIncome}
+              onChange={e=>setInvField({ monthlyIncome:e.target.value })} style={css.input()} />
+          </div>
+          <div>
+            <label style={cixLabel}>Income frequency</label>
+            <select value={inv.incomeFrequency} disabled={!edit}
+              onChange={e=>setInvField({ incomeFrequency:e.target.value })} style={css.input()}>
+              {INCOME_FREQUENCY.map(t=><option key={t}>{t}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div role="checkbox" aria-checked={inv.incomeVerified} aria-disabled={!edit} tabIndex={edit ? 0 : -1}
+          onClick={()=>edit && setInvField({ incomeVerified: !inv.incomeVerified },
+            inv.incomeVerified ? "Income verification withdrawn" : "Income verified against documents")}
+          onKeyDown={e=>{ if(edit && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); setInvField({ incomeVerified: !inv.incomeVerified }); } }}
+          style={{ display:"flex", alignItems:"center", gap:10, marginTop:12, padding:"10px 12px", minHeight:40,
+                   borderRadius:R.sm, cursor: edit ? "pointer" : "default",
+                   background: inv.incomeVerified ? cixTint(accent, "12", "1F") : cixSoftBg() }}>
+          <div style={{ width:18, height:18, borderRadius:5, flexShrink:0,
+                        border:`2px solid ${inv.incomeVerified ? accent : G.borderStrong}`,
+                        background: inv.incomeVerified ? accent : "transparent",
+                        display:"flex", alignItems:"center", justifyContent:"center" }}>
+            {inv.incomeVerified && <Icon name="check" size={10} color={THEME.dark ? "#06261A" : "#FFFFFF"} />}
+          </div>
+          <span style={{ fontSize:fz(13), color:G.textStrong, ...F.body }}>Income verified against supporting documents</span>
+        </div>
+
+        <EvidencePanel store={store} investigation={inv} readOnly={!edit} />
+
+        {inv.history?.length > 0 && (
+          <details style={{ marginTop:12 }}>
+            <summary style={{ fontSize:fz(13), color:G.textBody, cursor:"pointer", minHeight:32, ...F.medium }}>
+              Investigation history ({inv.history.length})
+            </summary>
+            <div style={{ marginTop:8, paddingLeft:2 }}>
+              {[...inv.history].reverse().map((h,n)=>(
+                <div key={n} style={{ fontSize:fz(12), color:G.textMuted, marginBottom:5, ...F.body }}>
+                  <span style={{ ...F.figure }}>{String(h.at).slice(0,16).replace("T"," ")}</span>
+                  {" \u00b7 "}{h.by}{" \u00b7 "}<span style={{ color:G.textStrong }}>{h.event}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    )}
+
+    {/* R9: the co-maker and trusted contact are checked here; the rating is a flag beside the score, not part of it. */}
+    <ContactChecks app={app} store={store} />
+
+    <CixTitle isMobile={isMobile}>Weighted Eligibility Assessment</CixTitle>
+    <div style={{ fontSize:fz(13), color:G.textMuted, margin:"4px 0 14px", ...F.body }}>
+      {edit ? `Rate each criterion from ${CI_MIN} to ${CI_MAX}. ` : ""}Weights are fixed by program policy.
+    </div>
+    <NoCollateralPanel />
+
+    {!scored ? (
+      <CixNote style={{ marginBottom:16 }}>The Coop Officer has not scored this application yet.</CixNote>
+    ) : (<>
+    {CI_CRITERIA.map(c => (
+      <div key={c.key} style={{ marginBottom:20 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:8, marginBottom:2 }}>
+          <span style={{ fontSize:fz(14), color:G.textStrong, ...F.medium }}>
+            {c.label}
+            <span style={{ color:G.textMuted, fontSize:fz(12), marginLeft:6, ...F.body }}>
+              {Math.round(c.weight*100)}% weight
+            </span>
+          </span>
+          <span style={{ color:scoreColor(scores[c.key]), ...F.figure }}>{scores[c.key]}/{CI_MAX}</span>
+        </div>
+        <div style={{ fontSize:fz(12.5), color:G.textMuted, marginBottom:8, ...F.body }}>{c.help}</div>
+        {c.key === "character" && <ApplicationHistory app={app} store={store} always testId="ci-history" />}
+        <input
+          type="range" min={CI_MIN} max={CI_MAX} step={1} value={scores[c.key]} disabled={!edit}
+          aria-label={`${c.label}, ${Math.round(c.weight*100)} percent weight`}
+          onChange={e=>{ const next = { ...scores, [c.key]:+e.target.value }; setScores(next); setInvField({ scores: next }); }}
+          style={{ width:"100%", accentColor:scoreColor(scores[c.key]) }} />
+        <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4, ...F.body }}>
+          Contributes {(scores[c.key]*c.weight).toFixed(2)} of {(CI_MAX*c.weight).toFixed(2)} possible points
+        </div>
+      </div>
+    ))}
+
+    <div style={{ textAlign:"center", padding:"16px 14px", borderRadius:R.sm, background:cixTint(CIX_TONE[cixBandTone(band.label)] || CIX_TONE.grey, "12", "1F"), marginBottom:16 }}>
+      <div style={{ fontSize:fz(12), color:G.textMuted, textTransform:"uppercase", letterSpacing:0.9, ...F.medium }}>
+        Weighted Score
+      </div>
+      <div style={{ fontSize:fz(32), lineHeight:1.15, color:band.color, ...F.figure }}>
+        {total.toFixed(2)}<span style={{ fontSize:fz(15), color:G.textMuted }}>/{CI_MAX}</span>
+      </div>
+      <div style={{ marginTop:8 }}>
+        <BorrowerPill tone={cixBandTone(band.label)} label={band.label} />
+      </div>
+      <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:8, ...F.body }}>
+        {CI_CRITERIA.map(c=>`(${scores[c.key]} × ${c.weight.toFixed(2)})`).join(" + ")}
+      </div>
+    </div>
+    </>)}
+
+    {edit ? (
+      <div style={{ marginBottom:14 }}>
+        <label htmlFor="ci-action" style={cixLabel}>
+          Officer Action
+        </label>
+        <select id="ci-action" value={override}
+          onChange={e=>{ setOverride(e.target.value); if(!e.target.value) setOverrideReason(""); }}
+          style={css.input()}>
+          <option value="">Accept system recommendation — {band.label}</option>
+          {CI_BANDS.filter(b=>b.label!==band.label).map(b=>(
+            <option key={b.label} value={b.label}>Override — {b.label}</option>
+          ))}
+        </select>
+        {override && (
+          <>
+            <textarea rows={2} value={overrideReason} onChange={e=>setOverrideReason(e.target.value)}
+              placeholder="Justification required. This override is written to the Activity Log."
+              style={{ ...css.input({ resize:"vertical" }), marginTop:8 }} />
+            {!overrideReason.trim() && (
+              <div style={{ fontSize:fz(12), color:G.textDanger, marginTop:4, ...F.body }}>
+                Enter a justification to submit an override.
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    ) : app.ciDecision && (
+      <CixNote tone={CIX_TONE.blue} role="status" style={{ marginBottom:14 }}>
+        <b>CI recommendation:</b> {app.ciDecision.recommendation}{app.ciDecision.total != null ? ` (score ${app.ciDecision.total} of 10)` : ""}, submitted by {app.ciDecision.by} on {formatDateLong(app.ciDecision.at)}.{app.ciDecision.overridden ? " The officer overrode the system's band; the reason is in the activity log." : ""}
+      </CixNote>
+    )}
+    {/* Real interactive Borrower Map now lives below, for the whole CI queue — see BorrowerMapPanel */}
+    {/* REQ · H1: these four tiles always said "Uploaded" whatever was on file.
+        They now show the file's real requirements. */}
+    <div style={{ marginBottom:16 }}><RequirementsPanel app={app} audience="staff" /></div>
+    {/* N2 · Katuwang: the Chief Investigator's first pass, next to the recommendation it informs. */}
+    {app.ref && <CaseBriefPanel store={store} app={app} />}
+    {edit && gate.length > 0 && (
+      <CixNote tone={CIX_TONE.amber} icon="alert" style={{ marginBottom:10 }}>
+        {gateMessage(app, "Approved")} A "Not Recommended" or "Conditional" report can still be submitted.
+      </CixNote>
+    )}
+    {edit && (
+      <CixPillBtn solid
+        disabled={!ready || busy}
+        onClick={async ()=>{
+          if(!ready || busy) return;
+          setBusy(true);
+          const done = await submitCI(app.id, finalRec, {
+            scores,
+            total: +total.toFixed(2),
+            systemBand: band.label,
+            overridden: !!override,
+            reason: overrideReason.trim(),
+          });
+          setBusy(false);
+          // only a report that was accepted completes the record (a refusal or a failed save leaves it open)
+          if (done === true) setInvField({
+            scores, weightedTotal:+total.toFixed(2), recommendation:finalRec,
+            stage:"completed", completedAt:new Date().toISOString(),
+          }, `Assessment submitted — ${finalRec} (${total.toFixed(2)})`);
+        }}
+        icon="upload" style={{ width:"100%", minHeight:46, fontSize:fz(14) }}>
+        Submit CI Report — {finalRec}
+      </CixPillBtn>
+    )}
+    </>
+  );
+}
+
+// The sentence above the assessment when this person is not working on it.
+function InvestigationNote({ state, edit }) {
+  const text = investigationNote(state, edit);
+  if (!text) return null;
+  return <CixNote tone={state === "submitted" ? CIX_TONE.green : CIX_TONE.blue} icon={state === "submitted" ? "check" : undefined} role="status" style={{ marginBottom:16 }}>{text}</CixNote>;
+}
+
+// The Investigation tab of the application window: the same two parts as the Credit Investigation page, one under the other, for this file.
+function InvestigationTab({ app, store = {} }) {
+  const inv = store.investigationFor?.(app.ref);
+  const rights = investigationRights(app, inv, { holds: cap => can(store.user, cap) });
+  if (!rights.read) return null;
+  return (
+    <div data-testid="investigation-tab" data-investigation-ref={app.ref}>
+      <InvestigationNote state={rights.state} edit={rights.edit} />
+      <InvestigationRecord key={`r-${app.ref}`} app={app} store={store} edit={rights.edit} />
+      <div aria-hidden="true" style={{ height:1, background:G.border, margin:"20px 0" }} />
+      <InvestigationAssessment key={`a-${app.ref}`} app={app} store={store} edit={rights.edit} />
     </div>
   );
 }

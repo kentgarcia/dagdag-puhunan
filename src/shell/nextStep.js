@@ -13,7 +13,7 @@ export function stepOf(app) {
   if (st === "Pending" || st === "Under Verification")
     return { stage: "Verification", cap: STAGE_GUIDE.Verification.cap, page: STAGE_GUIDE.Verification.page, tab: "papers", headline: "Waiting for the papers check", take: "Check the papers" };
   if (st === "Under CI" && !app.ciDecision)
-    return { stage: "CI", cap: STAGE_GUIDE.CI.cap, page: STAGE_GUIDE.CI.page, headline: "Waiting for the credit investigation", take: "Open the investigation" };
+    return { stage: "CI", cap: STAGE_GUIDE.CI.cap, page: STAGE_GUIDE.CI.page, tab: "investigation", headline: "Waiting for the credit investigation", take: "Open the investigation" };
   if (st === "Under CI")
     return { stage: "Approval", cap: STAGE_GUIDE.Approval.cap, page: STAGE_GUIDE.Approval.page, here: true, headline: "Waiting for a decision", take: "Approve or reject, below" };
   if (st === "Approved")

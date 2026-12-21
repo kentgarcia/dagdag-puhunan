@@ -90,7 +90,9 @@ test("R3 the Next step for the papers check is a switch to the Papers tab in the
   assert.strictEqual(NS.nextStep(a, { ...coop, tabs: ["overview"] }).action.page, "verification", "with no Papers tab it still goes to the page");
   assert.strictEqual(NS.nextStep(a, coop).action.page, "verification", "and so it did before the tabs");
   assert.strictEqual(NS.nextStep(a, { ...coop, holds: () => false, tabs: ["papers"] }).action, null, "someone who cannot take it gets no button, only who does");
-  assert.strictEqual(NS.stepOf(app("Under CI")).tab, undefined, "other steps are not in a tab");
+  assert.strictEqual(NS.stepOf(app("Under CI", {}, {})).tab, "investigation", "the investigation is the other step that is taken in a tab");
+  for (const st of ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed", "Rejected"])
+    assert.strictEqual(NS.stepOf(app(st, {}, st === "Under CI" ? { ciDecision: { recommendation: "x" } } : {})).tab, undefined, `${st}: no other step is in a tab`);
   assert.strictEqual(NS.stepOf(app("Pending")).tab, "papers");
 });
 
@@ -105,7 +107,7 @@ test("R3 one part: the Verification list and the application window both draw th
   assert.strictEqual((JSX.match(/<PapersCheck /g) || []).length, 2, "the list and the window, nowhere else");
   const win = fnBody("ApplicationsPage");
   assert.match(win, /<PapersCheck app=\{selected\} store=\{store\}/);
-  assert.match(win, /onStarted=\{\(\) => \{ const ref = selected\.ref; setSelected\(null\); store\.nav\?\.\("ci", \{ refs:\[ref\], openRef:ref, label:`Open the investigation: \$\{ref\}` \}\); \}\}/);
+  assert.match(win, /onStarted=\{\(\) => setWinTab\("investigation"\)\}/, "starting the investigation from the window opens its tab; it does not leave the file");
 });
 
 test("R3 the part itself: reads the live application, saves each tick through saveAppForm, ticks only when allowed, starts only when ready", () => {
