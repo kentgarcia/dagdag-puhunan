@@ -25,6 +25,13 @@ const DEFINITIONS = [
   ["Outstanding principal", "Released principal − principal repaid, as of a date. Payments count toward principal first. Penalties are reported separately."],
   ["Overdue account", "A loan with an instalment unpaid the day after its due date (as of the date shown)."],
   ["Overdue amount", "What had fallen due before the date shown and was not yet paid."],
+  ["Collected share of disbursed", "Everything collected so far ÷ everything lent, including instalments that are not yet due. It is not the repayment rate, which counts only what had fallen due."],
+  ["Roll rate", "Of the loans that were current on the start date, the share that are late on the end date; and of the loans 1–30 days late then, how many caught up, stayed, or are now 31 or more days late."],
+  ["Cure rate", "Of the loans overdue 30 days before the end date, the share that are current on the end date. The middle time to cure is the middle number of days those loans took."],
+  ["Cohort", "Loans released in the same months, grouped so each group has at least 10 loans. Groups are compared on each loan's first three instalments, so they are compared at the same age."],
+  ["Paid on time", "An instalment paid on or before its due date. Payments go to the earliest unpaid instalment first. An instalment still unpaid after its due date counts as late."],
+  ["Concentration", "The share of the money still outstanding that sits in one barangay or one business type."],
+  ["Score calibration", "How often loans in each credit-investigation band were later 30 or more days late on an instalment. Shown only once at least 30 loans have a known outcome. It describes what happened; it is not a prediction and changes no decision."],
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
