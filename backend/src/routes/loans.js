@@ -67,6 +67,7 @@ router.get("/route", requireCap("payment.record"), asyncRoute(async (req, res) =
  * rejects or changes a loan. Read as the signed-in person (RLS applies).
  */
 const { riskScores } = require("../lib/risk");
+const { hasCleanEarlierLoan } = require("../lib/creditHistory");
 router.get("/risk", requireCap("view.program"), asyncRoute(async (req, res) => {
   const loans = unwrap(await req.db.from("repayments")
     .select("id, ref, borrower_id, loaned, balance, instalment_due, due_date, status, penalty_total, payment_schedules(*), penalties(id)"), "read loans") || [];
@@ -91,7 +92,12 @@ router.get("/risk", requireCap("view.program"), asyncRoute(async (req, res) => {
       income: (f.incomeRows || []).reduce((t, r) => t + num(r?.income), 0),
       costs: Object.values(f.bizExpenses || {}).reduce((t, v) => t + num(v), 0),
       sales: (sales.data || []).filter((s) => s.repayment_id === l.id).map((s) => ({ month: String(s.period_month).slice(0, 7), sales: Number(s.sales) })),
-      priorClean: l.borrower_id != null && loans.some((o) => o.id !== l.id && o.borrower_id === l.borrower_id && o.status === "Closed" && !(Number(o.penalty_total) > 0)),
+      // R11: the same rule as the credit-history label: an earlier loan of the same borrower record, repaid in full, no instalment late, no penalty.
+      priorClean: l.borrower_id != null && hasCleanEarlierLoan(loans.filter((o) => o.id !== l.id && o.borrower_id === l.borrower_id).map((o) => ({
+        ref: o.ref, status: o.status, balance: Number(o.balance), loaned: Number(o.loaned), penaltyTotal: Number(o.penalty_total) || 0,
+        penalties: (o.penalties || []).length ? [{ amount: Number(o.penalty_total) || 0 }] : [],
+        schedule: (o.payment_schedules || []).map((s) => ({ instalment: s.instalment, dueDate: s.due_date, amount: Number(s.amount), paidAmount: Number(s.paid_amount), status: s.status, paidOn: s.paid_on })),
+      })), today),
     };
   }) });
   res.json({ data: { ...result, today } });

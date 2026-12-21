@@ -22,6 +22,7 @@ const { notify, PROGRAMME_STAFF } = require("../lib/notify");
 const crypto = require("crypto");
 const { BUCKET, handleUpload, extensionFor } = require("../lib/upload");
 const { resolveBarangay } = require("./barangays");
+const identity = require("../lib/identity");
 
 const router = express.Router();
 router.use(authenticate);
@@ -57,6 +58,30 @@ router.get("/", asyncRoute(async (req, res) => {
     rows = rows.map((a) => ({ ...a, forms: byRef[a.ref] || [] }));
   }
   res.json({ data: rows, total: count ?? 0, limit: Number(limit), offset: Number(offset) });
+}));
+
+/** GET /api/applications/identity-decisions: the officers' "same person / different person" answers (R11, migration 027). Staff only. */
+router.get("/identity-decisions", requireCap("view.program"), asyncRoute(async (req, res) => {
+  const { data } = await req.db.from("identity_decisions").select("application_ref, other_ref, decision, decided_by, decided_at");
+  res.json({ data: data || [] });
+}));
+
+/**
+ * POST /api/applications/:ref/identity: { other_ref, decision: "same" | "different" } (R11).
+ * Says whether this application is from the same person as an earlier loan. decide_identity() (migration 027)
+ * checks who may answer, links the borrower record on "same", and keeps one answer for the pair.
+ */
+router.post("/:ref/identity", requireCap("app.verify", "app.ci", "app.approve"), asyncRoute(async (req, res) => {
+  const checked = identity.checkIdentityAnswer(req.body, req.params.ref);
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const { data, error } = await req.db.rpc("decide_identity", { p_ref: req.params.ref, p_other: checked.other, p_decision: checked.decision });
+  if (error) {
+    await audit.refused(req, { module: "Applications", action: `Same person answer refused (${checked.decision} with ${checked.other})`, record: req.params.ref, updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 409).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Applications", action: checked.decision === "same" ? `Confirmed the same person as ${checked.other}` : `Confirmed a different person from ${checked.other}`,
+                            record: req.params.ref, updatedValue: checked.decision });
+  res.status(201).json({ data });
 }));
 
 /** GET /api/applications/:ref */
@@ -317,11 +342,36 @@ router.post("/:ref/disburse", requireCap("app.release"), validate(schemas.disbur
   }));
 
 // ── helpers ─────────────────────────────────────────────────────────────────
+/**
+ * R11: the earlier borrower record this application belongs to, or null. Never by the name alone: see lib/identity.js.
+ * Only borrower records that already have an application are compared, and only those with a name alike enough
+ * (or one an officer said was the same person), so the birth dates are read for a handful of forms.
+ */
+async function findBorrowerFor(db, app) {
+  if (app.borrower_id != null) {
+    const { data } = await db.from("borrowers").select("*").eq("id", app.borrower_id).maybeSingle();
+    if (data) return data;
+  }
+  const { data: decisions } = await db.from("identity_decisions").select("application_ref, other_ref, decision")
+    .or(`application_ref.eq.${app.ref},other_ref.eq.${app.ref}`);
+  const said = new Set((decisions || []).filter((d) => d.decision === "same").map((d) => (d.application_ref === app.ref ? d.other_ref : d.application_ref)));
+  const { data: rows } = await db.from("loan_applications")
+    .select("ref, full_name, contact, email, barangay, borrower_id, borrower_user_id").not("borrower_id", "is", null).neq("ref", app.ref);
+  const near = (rows || []).filter((o) => said.has(o.ref) || (app.borrower_user_id != null && o.borrower_user_id === app.borrower_user_id) || identity.nameCouldMatch(app, o));
+  if (!near.length) return null;
+  const refs = [app.ref, ...near.map((o) => o.ref)];
+  const { data: forms } = await db.from("application_forms").select("application_ref, data").eq("form_code", "assessment").in("application_ref", refs);
+  const birth = Object.fromEntries((forms || []).map((x) => [x.application_ref, x.data && x.data.birthDate]));
+  const pick = identity.chooseBorrower(identity.identityOf(app, birth[app.ref]), near.map((o) => identity.identityOf(o, birth[o.ref])), identity.decisionsOf(decisions));
+  if (pick.borrowerId == null) return null;
+  const { data } = await db.from("borrowers").select("*").eq("id", pick.borrowerId).maybeSingle();
+  return data || null;
+}
+
 /** A repeat applicant keeps their identity rather than becoming a second row. */
 async function ensureBorrower(app) {
   const db = admin();
-  const { data: existing } = await db.from("borrowers")
-    .select("*").ilike("full_name", app.full_name).maybeSingle();
+  const existing = await findBorrowerFor(db, app);
   if (existing) {
     await db.from("loan_applications").update({ borrower_id: existing.id }).eq("id", app.id);
     return existing;

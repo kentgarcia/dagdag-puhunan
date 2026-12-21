@@ -1768,6 +1768,187 @@ const KATUWANG = (() => {
   return { verifyCase, jaroWinkler, nameScore, LIMITS };
 })();
 
+const { nameScore, LIMITS } = KATUWANG;   // for the credit-history block below
+// <credit-history>
+// R11 (21 Dec): a person's repayment record, worked out from their loans and never typed in. Each
+// instalment is judged by its due date and the date it was paid: paid on or before the due date is on time,
+// after it is late (by that many days), unpaid past its due date is late and still open. The same code sits in
+// backend/src/lib/creditHistory.js; tests keep the two copies identical.
+//
+// The label's limits are defaults for the City to confirm (D-K). The record is shown to the officer and the
+// borrower; nothing here approves, rejects or blocks anything, and nothing decides eligibility to re-apply.
+const CH_REPEATED_SHARE = 1 / 3;     // two or more late instalments, and more than this share of those due: "Repeated lateness"
+const CH_LONG_LATE_DAYS = 30;        // any instalment later than this: "Repeated lateness"
+const CREDIT_LABELS = Object.freeze({
+  none:      Object.freeze({ tone: "grey",  en: "No earlier loan",         fil: "Wala pang nakaraang utang" }),
+  new:       Object.freeze({ tone: "grey",  en: "Too early to tell",       fil: "Masyado pang maaga" }),
+  clean:     Object.freeze({ tone: "green", en: "Clean",                   fil: "Malinis" }),
+  some_late: Object.freeze({ tone: "amber", en: "Some late payments",      fil: "May ilang huling bayad" }),
+  repeated:  Object.freeze({ tone: "red",   en: "Repeated lateness",       fil: "Madalas na huli" }),
+});
+const LOAN_OUTCOMES = Object.freeze({
+  closed_on_time: Object.freeze({ tone: "green", en: "Paid in full, on time", fil: "Bayad na lahat, laging nasa oras" }),
+  closed_late:    Object.freeze({ tone: "amber", en: "Paid in full, some late", fil: "Bayad na lahat, may huli" }),
+  active:         Object.freeze({ tone: "blue",  en: "Being repaid",          fil: "Binabayaran" }),
+  overdue:        Object.freeze({ tone: "red",   en: "Overdue now",           fil: "Lampas na sa petsa ngayon" }),
+});
+const chDays = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const chDay = (v) => (v ? String(v).slice(0, 10) : "");
+const chRound = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+/** One instalment from today's side: { state: on_time | late | unknown | not_due | waived, daysLate, open }. */
+function instalmentRecord(row, today) {
+  if (!row || row.status === "Waived") return { state: "waived", daysLate: 0, open: false };
+  const paid = row.status === "Paid" || (Number(row.amount) > 0 && Number(row.paidAmount) + 0.005 >= Number(row.amount));
+  if (paid) {
+    if (!row.paidOn) return { state: "unknown", daysLate: 0, open: false };          // paid, but the date was not recorded
+    const d = Math.max(0, chDays(chDay(row.dueDate), chDay(row.paidOn)));
+    return { state: d > 0 ? "late" : "on_time", daysLate: d, open: false };
+  }
+  if (chDay(row.dueDate) < today) return { state: "late", daysLate: chDays(chDay(row.dueDate), today), open: true };
+  return { state: "not_due", daysLate: 0, open: false };
+}
+
+/** One loan: { ref, loaned, status, balance, releasedOn, termMonths, schedule, penalties, penaltyTotal, paymentHistory }. */
+function loanRecord(loan, today) {
+  const rows = (Array.isArray(loan.schedule) ? loan.schedule : []).filter(Boolean)
+    .slice().sort((a, b) => (chDay(a.dueDate) < chDay(b.dueDate) ? -1 : chDay(a.dueDate) > chDay(b.dueDate) ? 1 : 0));
+  const inst = rows.map((r) => ({ instalment: r.instalment ?? null, dueDate: chDay(r.dueDate), amount: Number(r.amount) || 0, paidOn: r.paidOn ? chDay(r.paidOn) : null, ...instalmentRecord(r, today) }));
+  const late = inst.filter((x) => x.state === "late"), onTime = inst.filter((x) => x.state === "on_time");
+  const closed = loan.status === "Closed" || !(Number(loan.balance) > 0);
+  const openLate = late.filter((x) => x.open).length;
+  const pens = Array.isArray(loan.penalties) ? loan.penalties : [];
+  const penaltyAmount = pens.length ? pens.reduce((t, p) => t + (Number(p.amount) || 0), 0) : Number(loan.penaltyTotal) || 0;
+  const pays = (Array.isArray(loan.paymentHistory) ? loan.paymentHistory : []).map((p) => chDay(p.date)).filter(Boolean).sort();
+  return {
+    ref: loan.ref, loaned: Number(loan.loaned) || 0, termMonths: Number(loan.termMonths) || rows.length || null,
+    releasedOn: loan.releasedOn ? chDay(loan.releasedOn) : null, closedOn: closed && pays.length ? pays[pays.length - 1] : null, closed,
+    instalments: inst, onTime: onTime.length, late: late.length, openLate, unknown: inst.filter((x) => x.state === "unknown").length,
+    maxDaysLate: late.reduce((m, x) => Math.max(m, x.daysLate), 0),
+    penaltyCount: pens.length || (penaltyAmount > 0 ? 1 : 0), penaltyAmount: chRound(penaltyAmount),
+    outcome: closed ? (late.length > 0 || penaltyAmount > 0 ? "closed_late" : "closed_on_time") : (openLate > 0 ? "overdue" : "active"),
+  };
+}
+
+/**
+ * loans: as for loanRecord(); today: "YYYY-MM-DD". → the whole record, or { label: "none" } for no loans.
+ * onTimeRate is the share of instalments already due, with a known date, that were paid on or before it.
+ */
+function creditHistory(loans, today) {
+  const list = (Array.isArray(loans) ? loans : []).filter(Boolean).map((l) => loanRecord(l, today))
+    .sort((a, b) => String(a.releasedOn || a.instalments[0]?.dueDate || "9").localeCompare(String(b.releasedOn || b.instalments[0]?.dueDate || "9")));
+  const all = list.flatMap((l) => l.instalments).filter((x) => x.state === "on_time" || x.state === "late")
+    .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
+  const due = all.length, onTime = all.filter((x) => x.state === "on_time").length, late = due - onTime;
+  const lateOnes = all.filter((x) => x.state === "late");
+  const maxDaysLate = lateOnes.reduce((m, x) => Math.max(m, x.daysLate), 0);
+  let streak = 0; for (let i = all.length - 1; i >= 0 && all[i].state === "on_time"; i--) streak++;
+  const penaltyCount = list.reduce((t, l) => t + l.penaltyCount, 0), penaltyAmount = chRound(list.reduce((t, l) => t + l.penaltyAmount, 0));
+  const label = !list.length ? "none" : !due ? "new"
+    : late === 0 && penaltyCount === 0 ? "clean"
+    : (late >= 2 && late / due > CH_REPEATED_SHARE) || maxDaysLate > CH_LONG_LATE_DAYS ? "repeated" : "some_late";
+  const released = list.map((l) => l.releasedOn).filter(Boolean).sort();
+  return {
+    label, loans: list, loanCount: list.length, closedCount: list.filter((l) => l.closed).length, borrowed: list.reduce((t, l) => t + l.loaned, 0),
+    firstLoanOn: released[0] || null, lastLoanOn: released[released.length - 1] || null,
+    dueCount: due, onTimeCount: onTime, lateCount: late, unknownCount: list.reduce((t, l) => t + l.unknown, 0),
+    onTimeRate: due ? chRound(onTime / due, 4) : null,
+    avgDaysLate: lateOnes.length ? chRound(lateOnes.reduce((t, x) => t + x.daysLate, 0) / lateOnes.length, 1) : null, maxDaysLate,
+    lateLoans: list.filter((l) => l.late > 0).length, overdueNow: list.filter((l) => l.openLate > 0).length,
+    penaltyCount, penaltyAmount, onTimeStreak: streak,
+  };
+}
+
+/** True when the person has repaid an earlier loan in full, with no instalment late and no penalty: Bantay-Bayad's "clean history". */
+const hasCleanEarlierLoan = (earlierLoans, today) => {
+  const closed = (Array.isArray(earlierLoans) ? earlierLoans : []).filter((l) => l && (l.status === "Closed" || !(Number(l.balance) > 0)));
+  return closed.length > 0 && creditHistory(closed, today).label === "clean";
+};
+
+const chDigits = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; };
+const chText = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Do two records describe the same person? a, b: { name, contact, email, birthDate, barangay, borrowerId, borrowerUserId }.
+ * → null, or { level, reasons }:
+ *   confirmed  the same borrower record or the same online account
+ *   strong     alike names AND a second thing agrees (birth date, contact number or email)
+ *   possible   alike names in the same barangay and nothing else to go on: shown as a question, never counted
+ * A name alone never links two records. Two different birth dates mean two people, whatever the names.
+ */
+function personMatch(a, b) {
+  if (!a || !b) return null;
+  if (a.borrowerId != null && a.borrowerId === b.borrowerId) return { level: "confirmed", reasons: ["same borrower record"] };
+  if (a.borrowerUserId != null && a.borrowerUserId === b.borrowerUserId) return { level: "confirmed", reasons: ["same online account"] };
+  const score = nameScore(a.name, b.name);
+  if (score < LIMITS.nameLike) return null;
+  if (a.birthDate && b.birthDate && chDay(a.birthDate) !== chDay(b.birthDate)) return null;
+  const reasons = [score >= LIMITS.nameSame ? "same name" : "alike names"];
+  const sameBirth = !!(a.birthDate && b.birthDate), sameContact = !!chDigits(a.contact) && chDigits(a.contact) === chDigits(b.contact),
+        sameEmail = !!chText(a.email) && chText(a.email) === chText(b.email);
+  if (sameBirth) reasons.push("same birth date");
+  if (sameContact) reasons.push("same contact number");
+  if (sameEmail) reasons.push("same email");
+  if (sameBirth || sameContact || sameEmail) return { level: "strong", reasons };
+  if (score >= LIMITS.nameSame && a.barangay && chText(a.barangay) === chText(b.barangay)) return { level: "possible", reasons: [...reasons, "same barangay"] };
+  return null;
+}
+
+/** The fields personMatch() compares, read from an application (the birth date lives on the Pagtatasa form). */
+const chIdentity = (a) => ({
+  name: a.name, contact: a.contact, email: a.email, barangay: a.barangay,
+  birthDate: (a.forms && a.forms.assessment && a.forms.assessment.birthDate) || a.birthDate || "",
+  borrowerId: a.borrowerId || null, borrowerUserId: a.borrowerUserId == null ? null : a.borrowerUserId,
+});
+
+/** The officer's answer for this pair of applications, whichever way round it was recorded. decisions: [{ applicationRef, otherRef, decision }]. */
+const chAnswer = (decisions, a, b) => (decisions || []).find((d) => d && ((d.applicationRef === a && d.otherRef === b) || (d.applicationRef === b && d.otherRef === a)));
+
+/**
+ * The person's other loans, for the application `app`. apps: every application; loans: every loan (joined to its
+ * application by ref); decisions: officer answers [{ applicationRef, otherRef, decision: "same" | "different" }].
+ * → { counted: [{ loan, level, reasons }], possible: [{ loan, level, reasons }] }. "different" removes a loan; "same" confirms
+ * it; otherwise personMatch decides, and a "possible" match is listed apart and never counted.
+ */
+function earlierLoansFor(app, apps, loans, decisions) {
+  const me = chIdentity(app), counted = [], possible = [];
+  for (const loan of loans || []) {
+    if (!loan || loan.ref === app.ref) continue;
+    const other = (apps || []).find((x) => x.ref === loan.ref);
+    if (!other) continue;
+    const said = chAnswer(decisions, app.ref, loan.ref);
+    if (said && said.decision === "different") continue;
+    if (said && said.decision === "same") { counted.push({ loan, level: "confirmed", reasons: ["confirmed by an officer"] }); continue; }
+    const m = personMatch(me, chIdentity(other));
+    if (m) (m.level === "possible" ? possible : counted).push({ loan, level: m.level, reasons: m.reasons });
+  }
+  return { counted, possible };
+}
+
+/**
+ * Which borrower record an application belongs to, for approval. app, others: records with { ref, name, contact, email,
+ * barangay, birthDate, borrowerId, borrowerUserId }; others are earlier applications. An application already linked keeps
+ * its link; otherwise it joins the one borrower record that the officer confirmed or that personMatch finds ("confirmed" or
+ * "strong"), and never one on the name alone. → { borrowerId, reason }, or { borrowerId: null, ambiguous } when nothing, or more
+ * than one record, fits (a new record is made).
+ */
+function chooseBorrower(app, others, decisions) {
+  if (app.borrowerId != null) return { borrowerId: app.borrowerId, reason: "already linked" };
+  const fits = new Map();
+  for (const o of others || []) {
+    if (!o || o.ref === app.ref || o.borrowerId == null) continue;
+    const said = chAnswer(decisions, app.ref, o.ref);
+    if (said && said.decision === "different") continue;
+    let why = null;
+    if (said && said.decision === "same") why = "confirmed by an officer";
+    else { const m = personMatch(chIdentity(app), chIdentity(o)); if (m && (m.level === "confirmed" || m.level === "strong")) why = m.reasons.join(", "); }
+    if (why && !fits.has(o.borrowerId)) fits.set(o.borrowerId, why);
+  }
+  if (fits.size === 1) { const [[borrowerId, reason]] = [...fits]; return { borrowerId, reason }; }
+  return { borrowerId: null, ambiguous: fits.size > 1 };
+}
+// </credit-history>
+
 // ─── P2 · LAKAD-SINGIL COLLECTION ROUND ──────────────────────────────────────
 // The same code as the API's src/lib/route.js (copied verbatim; a test keeps them equal).
 const LAKAD = (() => {
@@ -4587,7 +4768,8 @@ const LS_KEYS = ["dp_apps","dp_repayments","dp_users","dp_notifications",
                  "dp_sales_logs","dp_repayment_plans",    // N1 Kuwaderno AI
                  "dp_evaluations",                        // P6 ISO/IEC 25010 answers
                  "dp_case_findings",                      // N2 "checked" notes on case findings
-                 "dp_reminders"];                         // R8 payment reminders already raised (demo mode)
+                 "dp_reminders",                          // R8 payment reminders already raised (demo mode)
+                 "dp_identity"];                          // R11 "same person / different person" answers (demo mode)
 
 // Captured once, before any hydrator reads, so every slice sees the same answer.
 const STORED_VERSION = (() => {
@@ -4912,6 +5094,8 @@ function useAppStore(currentUser) {
   });
   // N1 Kuwaderno AI: monthly sales and cash-flow repayment plans (demo mode; live mode reads them per loan).
   const [salesLogs,      setSalesLogs]      = useState(() => LS.hydrate("dp_sales_logs", demoSalesLogs(), () => demoSalesLogs()));
+  // R11 (migration 027): an officer's answers to "is this the same person as that earlier loan?"
+  const [identityDecisions, setIdentityDecisions] = useState(() => LS.hydrate("dp_identity", [], () => []));
   const [repaymentPlans, setRepaymentPlans] = useState(() => LS.hydrate("dp_repayment_plans", [], () => []));
   // P6: ISO/IEC 25010 answers given on this device (demo mode). Starts empty: no answers are made up.
   const [evalResponses, setEvalResponses] = useState(() => LS.hydrate("dp_evaluations", [], () => []));
@@ -4945,7 +5129,7 @@ function useAppStore(currentUser) {
     const manages = ["lgu_admin", "city_councilor", "super_admin"].includes(role);
     const lends = role !== "super_admin";
     const program = ["coop_officer", "lgu_admin", "city_councilor"].includes(role);
-    const [ra, rl, rn, ru, rg, rer, rci, rb] = await Promise.all([
+    const [ra, rl, rn, ru, rg, rer, rci, rb, rid] = await Promise.all([
       lends ? api.get("/applications?limit=2000&include=forms") : Promise.resolve({ ok:true, data:{ data:[] } }),
       lends ? api.get("/loans") : Promise.resolve({ ok:true, data:{ data:[] } }),
       api.get("/notifications?limit=200"),
@@ -4954,6 +5138,7 @@ function useAppStore(currentUser) {
       program ? api.get("/edit-requests") : Promise.resolve(null),
       program ? api.get("/investigations") : Promise.resolve(null),
       program ? api.get("/borrowers?limit=2000") : Promise.resolve(null),   // the borrower profiles: the Borrowers page and the search read them
+      program ? api.get("/applications/identity-decisions") : Promise.resolve(null),   // R11: "same person / different person" answers
     ]);
     if (!ra.ok || !rl.ok) { setBackendOk(false); setLastError({ key:"server", message: ra.error || rl.error }); return false; }
     const mappedApps = (ra.data?.data || []).map(mapApp);
@@ -4963,6 +5148,7 @@ function useAppStore(currentUser) {
     setRepayments((rl.data?.data || []).map(mapRep).map(r => ({ ...r, name: r.name || byRef[r.ref]?.name || "", barangay: r.barangay || byRef[r.ref]?.barangay || "" })));
     // Anonymised rows keep their figures but no name; they are not shown as people.
     if (rb?.ok) setBorrowers((rb.data?.data || []).filter(b => b.full_name).map(b => mapBorrower(b, mappedApps)));
+    if (rid?.ok) setIdentityDecisions((rid.data?.data || []).map(d => ({ applicationRef: d.application_ref, otherRef: d.other_ref, decision: d.decision, by: d.decided_by || "", at: d.decided_at || null })));
     if (rn?.ok) setNotifications((rn.data?.data || []).map(mapNotif));
     if (ru?.ok) setUsers((ru.data?.data || []).map(mapUser));
     if (rg?.ok) setAuditLogs((rg.data?.data || []).map(mapLog));
@@ -5069,6 +5255,7 @@ function useAppStore(currentUser) {
   useEffect(() => { LS.set("dp_edit_requests",  editRequests);   }, [editRequests]);
   useEffect(() => { LS.set("dp_borrowers",      borrowers);      }, [borrowers]);
   useEffect(() => { LS.set("dp_sales_logs",     salesLogs);      }, [salesLogs]);
+  useEffect(() => { LS.set("dp_identity",       identityDecisions); }, [identityDecisions]);
   useEffect(() => { LS.set("dp_repayment_plans", repaymentPlans); }, [repaymentPlans]);
   useEffect(() => { LS.set("dp_evaluations",   evalResponses);  }, [evalResponses]);
   useEffect(() => { LS.set("dp_case_findings", caseNotes);      }, [caseNotes]);
@@ -5216,9 +5403,18 @@ function useAppStore(currentUser) {
     return borrowers.find(b => b.name.trim().toLowerCase() === key) || null;
   };
 
+  // R11: a returning applicant joins an earlier borrower record only on evidence, by the rules the server uses (a name plus a birth
+  // date, contact number or email, or the officer's "same person"), never on the name alone. Two people with one name keep two records.
+  const borrowerForApp = (app) => {
+    const own = borrowers.find(b => (b.applicationRefs || []).includes(app.ref));
+    if (own) return own;
+    const pick = chooseBorrower(app, withBorrowerLinks(appsRef.current, borrowers), identityDecisions);
+    return pick.borrowerId == null ? null : (borrowers.find(b => b.borrowerId === pick.borrowerId) || null);
+  };
+
   const ensureBorrower = (app) => {
     if (!app) return null;
-    const existing = findBorrower(app.name);
+    const existing = borrowerForApp(app);
     if (existing) {
       // A returning borrower keeps their identity and gains an application.
       setBorrowers(prev => prev.map(b => b.id === existing.id
@@ -5983,6 +6179,33 @@ function useAppStore(currentUser) {
     return entry;
   });
 
+  // R11 · "same person" or "a different one" (migration 027). The system only suggests; an officer answers where it is
+  // not certain. "Same" also puts the application on the earlier borrower record, so approval finds it. The same refusals
+  // as decide_identity(): no merging two borrower records, no calling two applications of one record different people.
+  const decideIdentity = (appRef, otherRef, decision) => guard(`identity:${appRef}:${otherRef}`, async () => {
+    if (!(can(currentUser, "app.verify") || can(currentUser, "app.ci") || can(currentUser, "app.approve"))) {
+      requireCap("app.verify", "saying whether two applications are the same person"); return null;
+    }
+    if (decision !== "same" && decision !== "different") throw new Error("Choose same person or different person.");
+    const cur = appsRef.current, a = cur.find(x => x.ref === appRef), o = cur.find(x => x.ref === otherRef);
+    if (!a || !o || appRef === otherRef) throw new Error("Application not found.");
+    if (!repayments.some(r => r.ref === otherRef)) throw new Error("Only an application that became a loan can be linked to this one.");
+    const bOf = ref => borrowers.find(b => (b.applicationRefs || []).includes(ref));
+    const ba = bOf(appRef), bo = bOf(otherRef);
+    if (decision === "same" && ba && bo && ba.id !== bo.id) throw new Error("These applications already belong to two different borrower records. Merging records is not done here.");
+    if (decision === "different" && ba && bo && ba.id === bo.id) throw new Error("Both applications are already on the same borrower record, so they cannot be marked as different people.");
+    if (live()) {
+      const res = await api.post(`/applications/${encodeURIComponent(appRef)}/identity`, { other_ref: otherRef, decision });
+      if (!res.ok) throw new Error(res.error);
+      scheduleReload();
+    }
+    const entry = { applicationRef: appRef, otherRef, decision, by: currentUser?.name || "System", at: new Date().toISOString() };
+    setIdentityDecisions(prev => [...prev.filter(d => !((d.applicationRef === appRef && d.otherRef === otherRef) || (d.applicationRef === otherRef && d.otherRef === appRef))), entry]);
+    if (decision === "same" && !ba && bo) setBorrowers(prev => prev.map(b => b.id === bo.id ? { ...b, applicationRefs: Array.from(new Set([...(b.applicationRefs || []), appRef])), updatedAt: new Date().toISOString() } : b));
+    addLog(decision === "same" ? `Confirmed the same person as ${otherRef}` : `Confirmed a different person from ${otherRef}`, appRef, { module:"Applications" });
+    return entry;
+  });
+
   // ── KUWADERNO AI (N1, migration 015) ──────────────────────────────────────
   // H5 error prevention: the same checks as the server, in both modes. A plan is
   // only ever proposed here; a person approves it, with a reason, and the total
@@ -6283,6 +6506,7 @@ function useAppStore(currentUser) {
     const today = todayISO();
     const byRef = Object.fromEntries(apps.map(a => [a.ref, a]));
     const num = v => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) && n > 0 ? n : 0; };
+    const linkedApps = withBorrowerLinks(apps, borrowers);
     const result = BANTAY.riskScores({ today, loans: repayments.map(r => {
       const a = byRef[r.ref] || {}, f = a.forms?.assessment || {};
       return { ref: r.ref, name: r.name || a.name || "", barangay: a.barangay || r.barangay || "", status: r.status,
@@ -6292,7 +6516,8 @@ function useAppStore(currentUser) {
                income: (f.incomeRows || []).reduce((t, x) => t + num(x?.income), 0),
                costs: Object.values(f.bizExpenses || {}).reduce((t, v) => t + num(v), 0),
                sales: salesLogs.filter(l => l.repaymentId === r.id).map(l => ({ month: l.month, sales: l.sales })),
-               priorClean: repayments.some(o => o.id !== r.id && personKey(o.name) === personKey(r.name) && o.status === "Closed" && !(Number(o.penaltyTotal) > 0)) };
+               // R11: the credit-history rule: an earlier loan of the same person, repaid in full, nothing late, no penalty.
+               priorClean: hasCleanEarlierLoan(earlierLoansFor(linkedApps.find(x => x.ref === r.ref) || { ref: r.ref, name: r.name || "" }, linkedApps, repayments, identityDecisions).counted.map(c => ({ ...c.loan, schedule: deriveSchedule(c.loan) })), today) };
     }) });
     return { ...result, today };
   };
@@ -7686,6 +7911,7 @@ function useAppStore(currentUser) {
     categories, activeCategories, saveCategory, setCategoryState, moveCategory,
     postCollectionRun, collectionSheet,             // loanEligibility is listed above
     borrowers, ensureBorrower, borrowerProfile, findBorrower,
+    identityDecisions, decideIdentity,                              // R11
     scheduleState, applyToSchedule,
     // Edits #3, #4
     investigations, investigationFor, updateInvestigation, advanceStage, ciMetrics, flushCI,
@@ -12136,6 +12362,10 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
     return () => document.removeEventListener("keydown", onKey);
   });
 
+  // R11: a repeat applicant's earlier loans, above the forms, so the history is in front of the officer without a click.
+  const fileHistory = isBorrower ? null : <ApplicationHistory app={app} store={store} testId="file-history"
+    onOpenLoan={store.nav ? ref => (anyDirty ? setStatus({ tone:"err", text:"Save this form or close it first, then open the earlier loan." })
+      : store.nav("accounts", { refs:[ref], label:`${ref} · earlier loan of ${app.name}` })) : undefined} />;
   const statusRow = (
       <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:8, margin:"-2px 0 16px" }}>
         <span style={{ fontSize:fz(14), color:G.textBody, ...F.body }}>{app.name}</span>
@@ -12235,6 +12465,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
         <ApplicationDocuments app={app} store={store} flat />
         <div style={{ height:14 }} />
         <FileLockPanel app={app} store={store} />
+        {fileHistory}
         <section aria-label="Program forms" style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "20px 22px 22px", minWidth:0 }}>
           {tabsAndForm}
         </section>
@@ -12248,6 +12479,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
       <ApplicationDocuments app={app} store={store} flat />
       <div style={{ height:14 }} />
       <FileLockPanel app={app} store={store} />
+      {fileHistory}
       {tabsAndForm}
       {footerBar}
       {confirmDlg}
@@ -13606,6 +13838,7 @@ function ApplicationsPage({ store = {} }) {
                   <span style={{ display:"block", fontSize:fz(12.5), color: a.ciDecision.recommendation === "Recommended for Approval" ? G.textSuccess : a.ciDecision.recommendation === "Not Recommended" ? G.textDanger : G.textWarn }}>
                     CI: {a.ciDecision.recommendation}{a.ciDecision.total != null ? ` (score ${a.ciDecision.total} of 10)` : ""} · {a.ciDecision.by}
                   </span>
+                  <CreditBadgeFor app={a} store={store} />
                 </span>
                 <ApxBtn kind="primary" onClick={()=>setSelected(a)} style={isMobile ? { width:"100%" } : undefined}>Review and decide</ApxBtn>
               </div>
@@ -13729,6 +13962,7 @@ function ApplicationsPage({ store = {} }) {
             </ApxNote>
           )}
           <ChangesSinceLast app={selected} apps={apps} />
+          <ApplicationHistory app={selected} store={store} />
           <AssistedRecord app={selected} store={store} />
           {/* REQ · H1, H5: what this file still needs is visible before any action. */}
           <div style={{ marginTop:14 }}><RequirementsPanel app={selected} audience={user.role} /></div>
@@ -13875,6 +14109,224 @@ function ChangesSinceLast({ app, apps }) {
         : <div>Nothing changed from that application.</div>}
       {c.same.length > 0 && <div style={{ color:G.textMuted, fontSize:fz(12), marginTop:4 }}>Same as before: {c.same.join(", ")}.</div>}
     </div>);
+}
+
+// ─── R11 · CREDIT AND PAYMENT HISTORY (UI) ─────────────────────────────────────
+// The record itself is worked out by creditHistory() above; these parts only show it. Staff see all of it
+// where a decision or the work happens; the borrower sees their own, in plain words. Nothing here
+// approves, rejects or blocks anything.
+const CH_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", grey:"#8A9A92" };
+const chPct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+const chPeso = (n) => formatPeso(Number(n) || 0);
+const chWord = (map, key, lang) => (map[key] ? map[key][lang === "fil" ? "fil" : "en"] : "");
+/** Applications with the borrower record they belong to (from the borrowers' own lists), as personMatch reads it. */
+const withBorrowerLinks = (apps, borrowers) => {
+  const m = {}; for (const b of borrowers || []) for (const r of b.applicationRefs || []) m[r] = b.borrowerId;
+  return (apps || []).map(a => (m[a.ref] != null ? { ...a, borrowerId: m[a.ref] } : a));
+};
+/** Loans as creditHistory() reads them: an older loan with no stored schedule gets one built from its figures. */
+const historyInput = (loans) => (loans || []).map(r => ({ ...r, schedule: deriveSchedule(r) }));
+const chPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+/** The small line on a queue row: "Repeat · on time 100%", "Repeat · 2 overdue". */
+function creditBadge(h) {
+  if (!h || h.label === "none") return null;
+  if (h.overdueNow > 0) return { tone:"red", text:`Repeat · ${h.overdueNow} overdue` };
+  if (h.label === "new") return { tone:"grey", text:"Repeat · too early to tell" };
+  return { tone: CREDIT_LABELS[h.label].tone, text:`Repeat · on time ${chPct(h.onTimeRate)}` };
+}
+/** What the borrower reads about their own record: honest, and says what helps. */
+function creditSentence(h, lang) {
+  const fil = lang === "fil";
+  if (!h || h.label === "none") return fil ? "Magsisimula ang iyong rekord sa unang loan mo." : "Your record starts with your first loan.";
+  if (h.label === "new") return fil ? "Masyado pang maaga para sabihin. Ang rekord mo ay mabubuo habang nagbabayad ka." : "It is too early to say. Your record builds as you pay.";
+  if (h.label === "clean") return fil ? "Lahat ng hulog mo ay nabayaran sa oras. Magandang rekord ito." : "Every instalment so far was paid on time. That is a good record.";
+  return fil ? `${h.lateCount} sa ${h.dueCount} hulog ay lampas sa takdang araw. Ang pagbayad sa oras ay nakakatulong sa rekord mo. Kung nahihirapan ka, sabihin sa kooperatiba.`
+             : `${h.lateCount} of ${h.dueCount} instalments came after the due date. Paying on time helps your record. If it is hard, tell your cooperative.`;
+}
+
+function CreditStat({ label, value, sub, tone }) {
+  return (
+    <div style={{ minWidth:0, padding:"10px 12px", borderRadius:R.md, background:pplTint(tone ? CH_TONE[tone] : "#1F8A4E", "0D", "14") }}>
+      <div style={{ fontSize:fz(12), color:G.textMuted, marginBottom:2, ...F.medium }}>{label}</div>
+      <div style={{ fontSize:fz(17), fontWeight:700, fontFamily:"'Inter', sans-serif", letterSpacing:"-0.01em", color:G.textStrong, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere" }}>{value}</div>
+      {sub && <div style={{ fontSize:fz(12), color:G.textBody, marginTop:1, ...F.body }}>{sub}</div>}
+    </div>
+  );
+}
+
+/**
+ * The record as a card. history: creditHistory(). audience: "staff" | "borrower". matches / possible: from
+ * earlierLoansFor(), shown so the officer sees why a loan is counted and can answer "same person" or "different person".
+ */
+function CreditHistoryCard({ history: h, audience = "staff", lang = "en", title, matches = [], possible = [], canDecide = false, onDecide, onOpenLoan, flat = false, testId = "credit-history" }) {
+  const { isMobile } = useResponsive();
+  const mine = audience === "borrower", fil = lang === "fil";
+  // The officer's "Repeated lateness" is a working label. The borrower is shown the facts (how many instalments came late) under the milder one.
+  const shownLabel = mine && h.label === "repeated" ? "some_late" : h.label;
+  const lab = CREDIT_LABELS[shownLabel] || CREDIT_LABELS.none;
+  const heading = title || (mine ? (fil ? "Aking rekord" : "My record") : "Credit and payment history");
+  const whyOf = {}; for (const m of matches) whyOf[m.loan.ref] = m;
+  const box = flat ? {} : { background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "18px 20px" };
+  return (
+    <section data-testid={testId} aria-label={heading} style={{ minWidth:0, ...box }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:8 }}>
+        <h3 style={{ margin:0, flex:"1 1 auto", fontSize:fz(isMobile ? 16 : 17), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>{heading}</h3>
+        {(!mine || h.label !== "none") && <span data-testid={`${testId}-label`}><BorrowerPill tone={lab.tone} label={chWord(CREDIT_LABELS, shownLabel, lang)} /></span>}
+      </div>
+      {mine && <p style={{ margin:"0 0 12px", fontSize:fz(13.5), lineHeight:1.55, color:G.textBody, ...F.body }}>{creditSentence(h, lang)}</p>}
+      {!mine && h.label === "none" && <p style={{ margin:"0 0 4px", fontSize:fz(13.5), lineHeight:1.55, color:G.textBody, ...F.body }}>No earlier loan on record. Judge Character from the interview and the references.</p>}
+      {!mine && h.label === "new" && <p style={{ margin:"0 0 10px", fontSize:fz(13.5), lineHeight:1.55, color:G.textBody, ...F.body }}>An earlier loan exists but no instalment has fallen due yet, so there is nothing to judge.</p>}
+      {h.label !== "none" && (
+        <div style={{ fontSize:fz(13), color:G.textBody, marginBottom:12, ...F.body }}>
+          {mine ? (fil ? `${h.loanCount} loan · ${chPeso(h.borrowed)} ang hiniram` : `${chPlural(h.loanCount, "loan", "loans")} · ${chPeso(h.borrowed)} borrowed`)
+                : `${chPlural(h.loanCount, "loan", "loans")} · ${chPeso(h.borrowed)} borrowed · first ${h.firstLoanOn || "—"}, latest ${h.lastLoanOn || "—"}`}
+        </div>
+      )}
+      {h.label !== "none" && h.dueCount > 0 && (
+        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : (mine ? "repeat(3, 1fr)" : "repeat(4, 1fr)"), gap:8, marginBottom:12 }}>
+          <CreditStat label={mine ? (fil ? "Nabayaran sa oras" : "Paid on time") : "On-time rate"} value={chPct(h.onTimeRate)} sub={fil && mine ? `${h.onTimeCount} sa ${h.dueCount} hulog` : `${h.onTimeCount} of ${h.dueCount} instalments`} tone={lab.tone} />
+          {mine && <CreditStat label={fil ? "Sunod-sunod na sa oras" : "On-time streak"} value={h.onTimeStreak} sub={fil ? "hulog" : (h.onTimeStreak === 1 ? "instalment in a row" : "instalments in a row")} />}
+          {!mine && <CreditStat label="Average days late" value={h.avgDaysLate == null ? "0" : h.avgDaysLate} sub={h.lateCount ? `${chPlural(h.lateCount, "late instalment", "late instalments")}` : "none late"} />}
+          {!mine && <CreditStat label="Longest late" value={`${h.maxDaysLate} d`} sub={h.overdueNow ? `${chPlural(h.overdueNow, "loan", "loans")} overdue now` : "nothing overdue now"} tone={h.overdueNow ? "red" : undefined} />}
+          {!mine && <CreditStat label="Penalties" value={chPeso(h.penaltyAmount)} sub={h.penaltyCount ? chPlural(h.penaltyCount, "charge", "charges") : "none charged"} />}
+          {mine && <CreditStat label={fil ? "Mga loan" : "Loans"} value={h.loanCount} sub={fil ? `${h.closedCount} bayad na` : `${h.closedCount} repaid`} />}
+        </div>
+      )}
+      {h.unknownCount > 0 && !mine && <div style={{ fontSize:fz(12), color:G.textMuted, marginBottom:8, ...F.body }}>{chPlural(h.unknownCount, "instalment was", "instalments were")} paid but the date was not recorded; not counted either way.</div>}
+      {h.loans.length > 0 && (
+        <div role="list" aria-label={mine ? (fil ? "Mga loan ko" : "My loans") : "Loans"}>
+          {[...h.loans].reverse().map(l => {
+            const o = LOAN_OUTCOMES[l.outcome], why = whyOf[l.ref];
+            const open = typeof onOpenLoan === "function";
+            return (
+              <div key={l.ref} role="listitem" data-testid={`${testId}-loan`} style={{ padding:"10px 0", borderTop:`1px solid ${G.border}` }}>
+                <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+                  {open ? <button type="button" onClick={() => onOpenLoan(l.ref)} style={{ border:"none", background:"none", padding:0, cursor:"pointer", color: THEME.dark ? "#4ADE80" : "#1F8A4E", fontSize:fz(13.5), textDecoration:"underline", ...F.figure }}>{l.ref}</button>
+                        : <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.figure }}>{l.ref}</span>}
+                  <span style={{ fontSize:fz(13), color:G.textBody, ...F.body }}>{chPeso(l.loaned)}{l.termMonths ? ` · ${l.termMonths} ${fil && mine ? "buwan" : "months"}` : ""}</span>
+                  <span style={{ marginLeft:"auto" }}><BorrowerPill tone={o.tone} label={chWord(LOAN_OUTCOMES, l.outcome, lang)} /></span>
+                </div>
+                <div style={{ fontSize:fz(12.5), color:G.textMuted, marginTop:3, ...F.body }}>
+                  {l.releasedOn ? `${fil && mine ? "Nailabas" : "Released"} ${l.releasedOn}` : (fil && mine ? "Hindi pa alam ang petsa ng paglabas" : "Release date not recorded")}
+                  {l.closedOn ? ` · ${fil && mine ? "natapos" : "paid off"} ${l.closedOn}` : ""}
+                  {l.instalments.length ? ` · ${fil && mine ? `${l.late} huli sa ${l.onTime + l.late}` : `${l.late} late of ${l.onTime + l.late} due`}` : ""}
+                  {!mine && l.maxDaysLate > 0 ? ` · longest ${l.maxDaysLate} d` : ""}
+                  {!mine && l.penaltyAmount > 0 ? ` · penalties ${chPeso(l.penaltyAmount)}` : ""}
+                </div>
+                {!mine && why && why.level !== "confirmed" && (
+                  <div style={{ fontSize:fz(12), color:G.textBody, marginTop:4, display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", ...F.body }}>
+                    <span data-testid="credit-match-why">Counted because: {why.reasons.join(", ")}.</span>
+                    {canDecide && onDecide && <button type="button" className="btn-ghost" onClick={() => onDecide(l.ref, "different")} style={{ fontSize:fz(12), padding:"3px 10px", minHeight:30 }}>Not the same person</button>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {!mine && possible.length > 0 && (
+        <PplNote tone={PPL_TONE.amber} style={{ marginTop:10 }} testId="credit-possible">
+          <div style={{ fontSize:fz(13.5), color:G.textStrong, ...F.medium }}>Could this be the same person?</div>
+          <div style={{ fontSize:fz(12.5), color:G.textBody, margin:"2px 0 8px", ...F.body }}>Not counted in the record above until an officer says so.</div>
+          {possible.map(p => (
+            <div key={p.loan.ref} style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", padding:"6px 0", borderTop:`1px solid ${G.border}` }}>
+              <span style={{ flex:"1 1 200px", minWidth:0, fontSize:fz(13), color:G.textBody, overflowWrap:"anywhere", ...F.body }}><b style={{ ...F.figure }}>{p.loan.ref}</b> · {p.loan.name} · {chPeso(p.loan.loaned)} ({p.reasons.join(", ")})</span>
+              {canDecide && onDecide && <>
+                <button type="button" className="btn-ghost" onClick={() => onDecide(p.loan.ref, "same")} style={{ fontSize:fz(12), padding:"4px 12px", minHeight:34 }}>Same person</button>
+                <button type="button" className="btn-ghost" onClick={() => onDecide(p.loan.ref, "different")} style={{ fontSize:fz(12), padding:"4px 12px", minHeight:34 }}>Different person</button>
+              </>}
+            </div>
+          ))}
+        </PplNote>
+      )}
+    </section>
+  );
+}
+
+/** Every payment across the person's loans, newest first, with a loan filter. */
+function CreditPaymentsTable({ loans, testId = "credit-payments" }) {
+  const [pick, setPick] = useState("all");
+  const [all, setAll] = useState(false);
+  const rows = (loans || []).flatMap(l => (l.paymentHistory || []).map(p => ({ ...p, ref:l.ref })))
+    .filter(p => pick === "all" || p.ref === pick)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const shown = all ? rows : rows.slice(0, 8);
+  return (
+    <div data-testid={testId} style={{ marginTop:14 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:4 }}>
+        <div style={{ flex:"1 1 auto", fontSize:fz(14), color:G.textStrong, ...F.medium }}>Payments ({rows.length})</div>
+        {(loans || []).length > 1 && (
+          <label style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:fz(12.5), color:G.textBody, ...F.body }}>Loan
+            <select aria-label="Show payments for" value={pick} onChange={e => { setPick(e.target.value); setAll(false); }} style={{ ...css.input(), width:"auto", minHeight:36, padding:"4px 10px" }}>
+              <option value="all">All loans</option>
+              {loans.map(l => <option key={l.ref} value={l.ref}>{l.ref}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {rows.length === 0 && <div style={{ fontSize:fz(13), color:G.textMuted, padding:"8px 0", ...F.body }}>No payments recorded yet.</div>}
+      {shown.map((p, i) => (
+        <div key={`${p.ref}-${p.paymentId || i}`} style={{ display:"flex", justifyContent:"space-between", gap:10, padding:"9px 0", fontSize:fz(13), borderBottom:`1px solid ${G.border}` }}>
+          <span style={{ ...F.body, color:G.textBody, minWidth:0, overflowWrap:"anywhere" }}>{p.date} · <b style={{ ...F.figure }}>{p.ref}</b> · {p.method}{p.receipt ? ` · ${p.receipt}` : ""}</span>
+          <span style={{ ...F.figure, flexShrink:0 }}>{formatPeso(p.amount)}</span>
+        </div>
+      ))}
+      {rows.length > 8 && <button type="button" className="btn-ghost" onClick={() => setAll(v => !v)} style={{ marginTop:8, fontSize:fz(12.5), padding:"6px 14px" }}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
+    </div>
+  );
+}
+
+/** One loan: each instalment's due date against the day it was paid. */
+function InstalmentRecordTable({ loan, testId = "instalment-record" }) {
+  const rec = loanRecord({ ...loan, schedule: deriveSchedule(loan) }, todayISO());
+  if (!rec.instalments.length) return null;
+  const word = { on_time:["On time", "green"], late:["Late", "amber"], unknown:["Date not recorded", "grey"], not_due:["Not due yet", "grey"], waived:["Waived", "grey"] };
+  return (
+    <div data-testid={testId} style={{ margin:"4px 0 12px", overflowX:"auto" }}>
+      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:fz(12.5), minWidth:420 }}>
+        <thead><tr style={{ borderBottom:`1px solid ${G.border}` }}>
+          {["#", "Due", "Paid on", "Days late", "Result"].map(h => <th key={h} scope="col" style={{ textAlign:"left", padding:"6px 6px", color:G.textMuted, ...F.medium }}>{h}</th>)}
+        </tr></thead>
+        <tbody>{rec.instalments.map(x => {
+          const [txt, tone] = x.state === "late" && x.open ? ["Overdue, unpaid", "red"] : word[x.state];
+          return (
+            <tr key={`${x.instalment}-${x.dueDate}`} style={{ borderBottom:`1px solid ${G.border}` }}>
+              <td style={{ padding:"6px", color:G.textBody, fontVariantNumeric:"tabular-nums" }}>{x.instalment ?? "—"}</td>
+              <td style={{ padding:"6px", color:G.textBody, fontVariantNumeric:"tabular-nums" }}>{x.dueDate}</td>
+              <td style={{ padding:"6px", color:G.textBody, fontVariantNumeric:"tabular-nums" }}>{x.paidOn || "—"}</td>
+              <td style={{ padding:"6px", color:G.textStrong, fontVariantNumeric:"tabular-nums", ...F.medium }}>{x.state === "late" ? x.daysLate : x.state === "on_time" ? 0 : "—"}</td>
+              <td style={{ padding:"6px" }}><BorrowerPill tone={tone} label={txt} /></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The applicant's earlier loans for staff: the card (or nothing, unless `always`), with the officer's "same / different person" answers. */
+function ApplicationHistory({ app, store = {}, always = false, flat = false, testId = "app-history", onOpenLoan }) {
+  const { user = {}, apps = [], repayments = [], identityDecisions = [], decideIdentity, borrowers = [] } = store;
+  if (!app || !app.ref || user.role === "msme_borrower") return null;
+  const found = earlierLoansFor(withBorrowerLinks([app], borrowers)[0], withBorrowerLinks(apps, borrowers), repayments, identityDecisions);
+  if (!always && !found.counted.length && !found.possible.length) return null;
+  const history = creditHistory(historyInput(found.counted.map(c => c.loan)), todayISO());
+  const canDecide = typeof decideIdentity === "function" && (can(user, "app.verify") || can(user, "app.ci") || can(user, "app.approve"));
+  return (
+    <div style={{ margin:"12px 0" }}>
+      <CreditHistoryCard history={history} matches={found.counted} possible={found.possible} flat={flat} testId={testId}
+        title={always ? "Earlier loans of this applicant" : undefined}
+        canDecide={canDecide} onDecide={(otherRef, decision) => decideIdentity(app.ref, otherRef, decision)}
+        onOpenLoan={onOpenLoan || (store.nav ? ref => store.nav("accounts", { refs:[ref], label:`${ref} · earlier loan of ${app.name}` }) : undefined)} />
+    </div>
+  );
+}
+/** The one-line badge for a queue row: "Repeat · on time 100%". Nothing for a first-time applicant. */
+function CreditBadgeFor({ app, store = {} }) {
+  const found = earlierLoansFor(withBorrowerLinks([app], store.borrowers || [])[0], withBorrowerLinks(store.apps || [], store.borrowers || []), store.repayments || [], store.identityDecisions || []);
+  const b = creditBadge(creditHistory(historyInput(found.counted.map(c => c.loan)), todayISO()));
+  if (!b) return null;
+  return <span data-testid="credit-badge" style={{ display:"inline-block", marginTop:4 }}><BorrowerPill tone={b.tone} label={b.text} /></span>;
 }
 
 function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = false, initialMethod = null, prefill = null, prefillFrom = "", startFrom = [] }) {
@@ -15328,6 +15780,7 @@ function CIPage({ store = {} }) {
                 <span style={{ color:scoreColor(scores[c.key]), ...F.figure }}>{scores[c.key]}/{CI_MAX}</span>
               </div>
               <div style={{ fontSize:fz(12.5), color:G.textMuted, marginBottom:8, ...F.body }}>{c.help}</div>
+              {c.key === "character" && <ApplicationHistory app={app} store={store} always testId="ci-history" />}
               <input
                 type="range" min={CI_MIN} max={CI_MAX} step={1} value={scores[c.key]}
                 aria-label={`${c.label}, ${Math.round(c.weight*100)} percent weight`}
@@ -15984,34 +16437,12 @@ function BorrowersPage({ store = {} }) {
             );
           })}
 
-          {profile.previousLoans.length > 0 && (
+          {/* R11: every loan the person has had, with how each was paid, open by default. */}
+          {profile.loans.length > 0 && (
             <div style={{ margin:"4px 0 14px" }}>
-              <div style={{ fontSize:fz(15), marginBottom:4, color:G.textStrong, fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em" }}>Previous loans</div>
-              {profile.previousLoans.map(l => (
-                <div key={l.ref} style={{ display:"flex", justifyContent:"space-between", gap:10, padding:"9px 0",
-                     fontSize:fz(13.5), borderBottom:`1px solid ${G.border}` }}>
-                  <span style={{ ...F.figure }}>{l.ref}</span>
-                  <span style={{ ...F.body, color:G.textBody }}>{formatPeso(l.loaned)} · settled</span>
-                </div>
-              ))}
+              <CreditHistoryCard flat history={creditHistory(historyInput(profile.loans), todayISO())} testId="credit-history" />
+              <CreditPaymentsTable loans={profile.loans} />
             </div>
-          )}
-
-          {profile.payments.length > 0 && (
-            <details style={{ marginTop:4 }}>
-              <summary style={{ fontSize:fz(14), cursor:"pointer", color:G.textStrong, minHeight:40, display:"flex", alignItems:"center", ...F.medium }}>
-                Payment history ({profile.payments.length})
-              </summary>
-              <div style={{ marginTop:4 }}>
-                {[...profile.payments].reverse().slice(0,12).map((p,i)=>(
-                  <div key={p.paymentId||i} style={{ display:"flex", justifyContent:"space-between", gap:10,
-                       padding:"9px 0", fontSize:fz(13), borderBottom:`1px solid ${G.border}` }}>
-                    <span style={{ ...F.body, color:G.textBody, minWidth:0, overflowWrap:"anywhere" }}>{p.date} · {p.method} · {p.receipt}</span>
-                    <span style={{ ...F.figure, flexShrink:0 }}>{formatPeso(p.amount)}</span>
-                  </div>
-                ))}
-              </div>
-            </details>
           )}
           <BorrowerRecordSections profile={profile} store={store} onClose={()=>setOpenId(null)} />
         </Modal>
@@ -19606,6 +20037,9 @@ function AccountsPage({ store = {} }) {
             <ClxBar pct={pctOf(profileFor)} label={`Repaid ${pctOf(profileFor)}% of ${formatPeso(profileFor.loaned)}`} />
           </div>
 
+          {/* R11: each instalment's due date against the day it was paid, and how late. */}
+          <div style={{ fontSize:fz(14), color:G.textStrong, margin:"0 0 4px", ...F.medium }}>Instalments: due date against paid date</div>
+          <InstalmentRecordTable loan={profileFor} />
           {/* Timeline rather than a bare list: the officer is checking a
               sequence — did instalments arrive when they were due. */}
           {(profileFor.paymentHistory || []).length === 0 ? (
@@ -24593,6 +25027,8 @@ function MyLoanPage({ store = {} }) {
   const repayments = store.repayments || [];
   const myApp   = myApplication(user, apps) || {};   // B-01 · H1: by account, never by name or apps[0]
   const myRepay = repayments.find(r=>r.ref===myApp.ref);
+  // R11: every loan on one of this borrower's own applications (never another person's, even one with the same name).
+  const myRecord = { loans: repayments.filter(r => apps.some(a => a.ref === r.ref && ownsApplication(user, a))) };
   // Edit #13: borrower-facing Loan Calculator, consistent with the zero-interest model
   const [calc, setCalc] = useState({ amount:20000, term:12 });
   const monthlyCalc = calc.term > 0 ? Math.round(calc.amount / calc.term) : 0;
@@ -24846,6 +25282,12 @@ function MyLoanPage({ store = {} }) {
         )}
       </div>
       {scheduleCard && <div data-tour="b-schedule" style={{ marginTop: isMobile ? 12 : 16 }}>{scheduleCard}</div>}
+      {/* R11: the borrower's own record across their loans, in plain words. Only loans on applications that are theirs. */}
+      {myRecord.loans.length > 0 && (
+        <div data-tour="b-record" style={{ marginTop: isMobile ? 12 : 16 }}>
+          <CreditHistoryCard audience="borrower" lang={lang} history={creditHistory(historyInput(myRecord.loans), todayISO())} testId="my-record" />
+        </div>
+      )}
       {/* N1 Kuwaderno AI · H2: the borrower records their own sales and sees any plan made from them. */}
       {myRepay && Number(myRepay.balance) > 0 && (
         <KuwadernoOptional store={store} loan={myRepay} lang={lang} />
