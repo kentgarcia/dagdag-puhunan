@@ -78,4 +78,4 @@ async function readWithOcrSpace(file, { key = ocrSpaceKey(), fetchImpl = fetch, 
   return { annotation: toAnnotation(json) };
 }
 
-module.exports = { readWithOcrSpace, toAnnotation, ocrSpaceKey, MAX_BYTES, ENDPOINT };
+module.exports = { readWithOcrSpace, toAnnotation, ocrSpaceKey, MAX_BYTES, ENDPOINT, NO_CONFIDENCE };

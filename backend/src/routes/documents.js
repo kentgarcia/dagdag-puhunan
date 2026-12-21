@@ -10,7 +10,6 @@
  * issued only after the same permission check the table would apply.
  */
 const express = require("express");
-const vision = require("@google-cloud/vision");
 const { admin, unwrap } = require("../lib/db");
 const { authenticate, require: requireCap, can } = require("../middleware/auth");
 const { BUCKET, handleUpload, extensionFor } = require("../lib/upload");
@@ -148,10 +147,14 @@ router.delete("/:id", requireCap("app.ci"), asyncRoute(async (req, res) => {
 const { visionConfig } = require("../lib/vision");
 const { readPagtatasa, wordsOf } = require("../lib/formReader");
 const { readWithOcrSpace, ocrSpaceKey } = require("../lib/ocrSpace");
+const { readPagtatasaPhoto } = require("../lib/pagtatasaRead");
 const { readLabels } = require("../lib/labelReader");
 const BARANGAY_NAMES = Object.keys(require("../lib/barangayCoords"));
 const OCR_CAPS = ["ocr.digitize", "app.encode"];
 let visionClient = null;
+// OCR1h: the Google library takes 1.5-2 s to load and only the fallback reader needs it, so it is
+// loaded on first use, not by every API start (the notebook route loads it the same way).
+const visionLib = () => require("@google-cloud/vision");
 
 /** GET /api/documents/ocr/status — may this session's scans be read? Says nothing about the key. */
 router.get("/ocr/status", requireCap(...OCR_CAPS), (req, res) => {
@@ -168,13 +171,19 @@ router.post("/ocr", requireCap(...OCR_CAPS), handleUpload("document"),
     if (!/^image\//.test(req.file.mimetype)) {
       return res.status(422).json({ error: "Automatic reading works on a photo (JPG, PNG or WebP). A PDF is saved but not read; type the details." });
     }
-    let annotation, engine;
-    if (useOcrSpace) {
-      const read = await readWithOcrSpace(req.file, { positions: String(req.body.docType || "") === "pagtatasa" });
+    const docType = String(req.body.docType || "loan_application_form");
+    let annotation, engine, formRead = null;
+    if (useOcrSpace && docType === "pagtatasa") {
+      // OCR1h: the application form: a quick read of the text first, word positions only if that is not enough.
+      const r = await readPagtatasaPhoto(req.file, { barangays: BARANGAY_NAMES });
+      if (r.error) return res.status(r.status).json({ error: r.error });
+      annotation = r.annotation; formRead = r; engine = "ocr.space:engine3";
+    } else if (useOcrSpace) {
+      const read = await readWithOcrSpace(req.file, { positions: false });
       if (read.error) return res.status(read.status).json({ error: read.error });
       annotation = read.annotation; engine = "ocr.space:engine3";
     } else {
-      visionClient = visionClient || new vision.ImageAnnotatorClient(config);
+      visionClient = visionClient || new (visionLib().ImageAnnotatorClient)(config);
       // documentTextDetection is the handwriting-capable model. The default,
       // textDetection, is tuned for printed signage and does badly on cursive.
       const [result] = await visionClient.documentTextDetection({
@@ -199,12 +208,13 @@ router.post("/ocr", requireCap(...OCR_CAPS), handleUpload("document"),
       return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0.5;
     };
 
-    // OCR1: the program's own form is read by position, box by box.
-    const docType = String(req.body.docType || "loan_application_form");
+    // OCR1: the program's own form, box by box: by its table (formText.js) or by word position (formReader.js).
     if (docType === "pagtatasa") {
-      const read = readPagtatasa(annotation, { barangays: BARANGAY_NAMES });
+      const read = formRead?.read || readPagtatasa(annotation, { barangays: BARANGAY_NAMES });
+      const via = formRead ? formRead.via : "positions";
+      const took = formRead ? formRead.passes.map((p) => `${p.positions ? "positions" : "text"} ${Math.round(p.ms / 100) / 10}s`).join(", ") : "";
       await audit.record(req, { module: "Applications", action: "Read an application form scan (OCR)",
-                                record: `${read.found} field(s) read` });
+                                record: `${read.found} field(s) read (${via}${took ? `: ${took}` : ""})` });
       // When no box matched, say what came back (the words and where), so the reader can be tuned
       // to this form. It is the same text the person is looking at on the scan; it is not logged.
       const diagnostic = read.found ? undefined : (() => {
@@ -212,7 +222,7 @@ router.post("/ocr", requireCap(...OCR_CAPS), handleUpload("document"),
         return { words: ws.length, text: String(annotation?.text || "").slice(0, 600),
                  sample: ws.slice(0, 60).map((w) => [w.text, Math.round(w.x0), Math.round(w.y0), Math.round(w.x1 - w.x0), Math.round(w.h)]) };
       })();
-      return res.json({ fields: read.fields, layout: "pagtatasa", engine, ...(diagnostic ? { diagnostic } : {}) });
+      return res.json({ fields: read.fields, layout: "pagtatasa", engine, via, ...(diagnostic ? { diagnostic } : {}) });
     }
 
     // OCR1g: "LABEL value" lines, each value ending at its line (lib/labelReader.js).

@@ -4064,7 +4064,7 @@ const api = USE_BACKEND ? {
     humanCheck.settle(path, r, body);
     return r;
   },
-  async raw(method, path, body, { auth = true } = {}) {
+  async raw(method, path, body, { auth = true, signal } = {}) {
     const s = apiSession.get();
     const headers = { Accept: "application/json" };
     const isForm = typeof FormData !== "undefined" && body instanceof FormData;
@@ -4072,13 +4072,16 @@ const api = USE_BACKEND ? {
     if (auth && s) headers.Authorization = `Bearer ${s.token}`;
     let r;
     try {
-      r = await fetch(API_BASE + path, { method, headers,
+      r = await fetch(API_BASE + path, { method, headers, signal,
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body) });
-    } catch {
+    } catch (e) {
+      // OCR1h: a call the person cancelled (a signal passed in) is not a failure of the server.
+      if (e?.name === "AbortError" || signal?.aborted) return { ok:false, status:0, aborted:true, error:"Cancelled." };
       return { ok:false, status:0, error:"The server could not be reached. Check the connection and try again. Nothing was saved." };
     }
     let data = null;
     try { data = await r.json(); } catch { /* an empty or non-JSON reply */ }
+    if (signal?.aborted) return { ok:false, status:0, aborted:true, error:"Cancelled." };
     if (r.status === 401 && auth && s) {
       apiSession.clear();
       try { window.dispatchEvent(new window.CustomEvent("dp:session-ended")); } catch {}
@@ -4087,7 +4090,7 @@ const api = USE_BACKEND ? {
                 : { ok:false, status:r.status, error: data?.error || `The server refused this (${r.status}). Nothing was saved.`, data };
   },
   get(path)        { return api.call("GET", path); },
-  post(path, body) { return api.call("POST", path, body === undefined ? {} : body); },
+  post(path, body, opts) { return api.call("POST", path, body === undefined ? {} : body, opts); },
   patch(path, body){ return api.call("PATCH", path, body === undefined ? {} : body); },
   put(path, body)  { return api.call("PUT", path, body); },
   del(path)        { return api.call("DELETE", path); },
@@ -13396,8 +13399,11 @@ function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = fals
   const [readInfo, setReadInfo] = useState(null);        // { source, filled:[], low:[] }
   const [scanIsThumb, setScanIsThumb] = useState(false);
   const scanInput = useRef(null);
+  const readCtl = useRef(null);       // OCR1h: the reading in progress, so it can be cancelled
   useEffect(() => () => { if (scanUrl) try { URL.revokeObjectURL(scanUrl); } catch {} }, [scanUrl]);
-  const dropScan = () => { setScan(null); setScanUrl(""); setReadInfo(null); setScanIsThumb(false); setMethod("manual"); };
+  useEffect(() => () => { readCtl.current?.abort(); }, []);
+  const dropScan = () => { readCtl.current?.abort(); setScan(null); setScanUrl(""); setReadInfo(null); setScanIsThumb(false); setMethod("manual"); };
+  const cancelRead = () => readCtl.current?.abort();
   const pickScan = async (file) => {
     if (scanInput.current) scanInput.current.value = "";
     if (!file) return;
@@ -13405,9 +13411,13 @@ function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = fals
     if (!(file.size > 0) || file.size > THUMBMARK_MAX_BYTES) { setScanError(`That file is larger than ${UPLOAD_MAX_MB}MB.`); return; }
     setScanError(""); setSaveError(""); setScan(file); setMethod("scan"); setReadInfo(null);
     try { setScanUrl(URL.createObjectURL(file)); } catch { setScanUrl(""); }
+    readCtl.current?.abort();         // a new photo replaces a reading still under way
+    const ctl = new AbortController();
+    readCtl.current = ctl;
     setReading(true);
     try {
-      const out = await runOcrExtraction(file, "pagtatasa");
+      const out = await runOcrExtraction(file, "pagtatasa", { signal: ctl.signal });
+      if (readCtl.current !== ctl) return;   // another photo was chosen meanwhile: this reading is not for it
       // Item 2.1 · H5: only a real reading of THIS file may fill the form. Without
       // the recognition service the function returns fixed sample values, and
       // those are never put into a borrower's application.
@@ -13440,8 +13450,10 @@ function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = fals
       setForm(prev => ({ ...prev, ...Object.fromEntries(Object.entries(patch).filter(([k]) => !String(prev[k] ?? "").trim())) }));
       setReadInfo({ source:"vision", filled, low: lows, diag: filled.length ? null : out.diagnostic || null });
     } catch (err) {
+      if (readCtl.current !== ctl) return;
+      if (err?.name === "AbortError") { setReadInfo({ source:"cancelled", filled:[], low:[] }); return; }
       setReadInfo({ source:"error", filled:[], low:[], why: String(err?.message || "").slice(0, 200) });
-    } finally { setReading(false); }
+    } finally { if (readCtl.current === ctl) { readCtl.current = null; setReading(false); } }
   };
   const chooseBtn = { display:"flex", alignItems:"flex-start", gap:12, width:"100%", textAlign:"left", cursor:"pointer",
                       padding:"14px 16px", borderRadius:R.md, minHeight:64, ...F.body };
@@ -13504,9 +13516,10 @@ function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = fals
             : <div style={{ maxHeight:340, overflow:"auto", borderRadius:R.sm, border:`1px solid ${G.border}` }}>
                 <img src={scanUrl} alt="Scanned application form, shown for checking the fields below" style={{ width:"100%", display:"block" }} />
               </div>)}
-          <div role="status" style={{ fontSize:fz(13), lineHeight:1.5, marginTop:8, color: readInfo?.source === "vision" ? G.textBody : G.textWarn, ...F.body }}>
-            {reading ? "Reading the form…"
+          <div role="status" style={{ fontSize:fz(13), lineHeight:1.5, marginTop:8, color: reading || readInfo?.source === "vision" ? G.textBody : G.textWarn, ...F.body }}>
+            {reading ? <ReadingNote onCancel={cancelRead} />
               : !readInfo ? ""
+              : readInfo.source === "cancelled" ? "Reading was cancelled. Type the details from the scan above. The scan is saved with the application."
               : readInfo.source === "vision"
                 ? (readInfo.filled.length
                     ? `Read from the scan: ${readInfo.filled.join(", ")}. Check every field against the scan before submitting.${readInfo.low.length ? ` Read with low confidence, check these first: ${readInfo.low.join(", ")}.` : ""}`
@@ -21862,21 +21875,54 @@ async function shrinkForOcr(file, { firstPage = false } = {}) {
   } catch { /* the server explains a file that is still too large */ }
   return file;
 }
-async function runOcrExtraction(file, docType) {
+// OCR1h: reading a photo can be cancelled. The caller passes an AbortSignal; a cancelled read
+// throws an error named "AbortError", which the caller tells apart from a failed one.
+const readCancelled = () => Object.assign(new Error("Cancelled"), { name:"AbortError" });
+async function runOcrExtraction(file, docType, { signal } = {}) {
   if (USE_BACKEND && apiSession.get()) {
     const body = new FormData();
     const small = await shrinkForOcr(file, { firstPage: docType === "pagtatasa" });
+    if (signal?.aborted) throw readCancelled();
     body.append("docType", docType);
     body.append("document", small);   // a File carries its own name
-    const res = await api.post("/documents/ocr", body);
+    const res = await api.post("/documents/ocr", body, { signal });
+    if (res.aborted) throw readCancelled();
     if (res.status === 503) return { fields: null, source:"none" };
     if (!res.ok) throw new Error(res.error);
     return { fields: res.data?.fields, layout: res.data?.layout || null, diagnostic: res.data?.diagnostic || null, source:"vision" };
   }
   // Offline demo path. Labelled as such in the interface — never presented as
   // a real recognition result.
-  await new Promise(r => setTimeout(r, 1400));
+  await new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(readCancelled());
+    const t = setTimeout(resolve, 1400);
+    signal?.addEventListener("abort", () => { clearTimeout(t); reject(readCancelled()); }, { once:true });
+  });
   return { fields: DEMO_EXTRACTION[docType] || DEMO_EXTRACTION.loan_application_form, source:"demo" };
+}
+
+// OCR1h: while a photo is read: what is happening, for how long, and a way out. Reading takes
+// 4 to 25 seconds, so a bare "Reading…" looks like a hang. No percentage: the service does not
+// say how far along it is, and an invented one would be worse than none.
+function ReadingNote({ onCancel, what = "the form" }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const id = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <span data-testid="reading-note" style={{ display:"inline-flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+      <span aria-hidden="true" style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${G.border}`, borderTopColor:G.primary,
+                                         animation:"spin 0.9s linear infinite", flexShrink:0 }} />
+      <span>
+        {secs < 12 ? `Reading ${what}…` : `Still reading ${what}. A slow connection or a busy service can take up to a minute.`}
+        <span aria-hidden="true" style={{ color:G.textMuted }}> {secs}s</span>
+      </span>
+      {onCancel && <button type="button" className="btn-secondary" data-testid="reading-cancel" onClick={onCancel}
+        style={{ minHeight:36, padding:"0 14px", fontSize:fz(12.5) }}>Cancel</button>}
+    </span>
+  );
 }
 
 // ─── ADMIN PAGES: shared pieces (User Management, Ledger Digitizer) ──────────
@@ -22297,17 +22343,26 @@ function OCRPage({ store = {} }) {
     }
   };
 
+  const readCtl = useRef(null);      // OCR1h: the reading in progress, so it can be cancelled
+  useEffect(() => () => { readCtl.current?.abort(); }, []);
+  const cancelRead = () => readCtl.current?.abort();
   const runRecognition = async () => {
     if (!file || !quality?.ok) return;
+    readCtl.current?.abort();
+    const ctl = new AbortController();
+    readCtl.current = ctl;
     setPhase("reading"); setError("");
     try {
-      const { fields:f, source:src } = await runOcrExtraction(file, docType);
+      const { fields:f, source:src } = await runOcrExtraction(file, docType, { signal: ctl.signal });
+      if (readCtl.current !== ctl) return;
       setFields(f); setSource(src); setPhase("review");
       addLog?.(`Ran document recognition (${src === "vision" ? "reading service" : "offline demo"})`, docType);
     } catch (err) {
-      setError(err.message || "Recognition failed. Please try again.");
+      if (readCtl.current !== ctl) return;
+      // A cancelled reading goes back to the photo, with nothing said: the person asked for it.
+      if (err?.name !== "AbortError") setError(err.message || "Recognition failed. Please try again.");
       setPhase("ready");
-    }
+    } finally { if (readCtl.current === ctl) readCtl.current = null; }
   };
 
   // Anything the engine was unsure of must be looked at by a person before it
@@ -22461,6 +22516,11 @@ function OCRPage({ store = {} }) {
                   {phase==="reading" ? "Reading\u2026" : "Read document"}
                 </button>
               </div>
+              {phase==="reading" && (
+                <div role="status" style={{ marginTop:10, fontSize:fz(13), color:G.textBody, ...F.body }}>
+                  <ReadingNote onCancel={cancelRead} what="the document" />
+                </div>
+              )}
               {!quality.ok && (
                 <div style={{ fontSize:fz(12.5), color:G.textMuted, marginTop:10, lineHeight:1.5, ...F.body }}>
                   Recognition stays disabled until the capture passes. Sending an unreadable
