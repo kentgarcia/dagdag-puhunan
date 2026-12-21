@@ -10,6 +10,7 @@ import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
+import { nextStep } from "./shell/nextStep.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions } from "./shell/kausapUi.js";
 
 // ─── A1 · DISPLAY SETTINGS (26 Nov) ─────────────────────────────────────────
@@ -8362,6 +8363,8 @@ const ROLE_LABELS = {
   msme_borrower:  "MSME Borrower",
 };
 const roleLabel = r => ROLE_LABELS[r] || "System";
+// The roles that hold a capability, by name. "How the program works" and the Next step card both read it, so they cannot disagree about who does what.
+const holdersOf = cap => [...new Set(Object.keys(ROLE_CAPABILITIES).filter(r => ROLE_CAPABILITIES[r].includes(cap)).map(roleLabel))];
 
 // REV-P14 · H5: staff accounts made by anyone other than the System
 // Administrator start as "Pending" and cannot sign in until it approves them.
@@ -14079,6 +14082,31 @@ function ApxNotice({ notice, onDismiss }) {
   );
 }
 
+// R3 5.2: Applications is where work starts. This says which step the application is waiting for, who takes it, and for someone who
+// can take it, a button to the right tool already pointed at this application. Read from the stage table (src/shell/nextStep.js).
+function NextStepCard({ app, store = {} }) {
+  const user = store.user || {};
+  const n = nextStep(app, { holds: cap => can(user, cap), holders: holdersOf, inMenu: page => !!whereIs(user.role, page) });
+  if (!n) return null;
+  const tone = n.end ? "grey" : n.mine ? "green" : "blue";
+  const who = n.who.join(" or ");
+  return (
+    <ApxNote tone={tone} testId="next-step" role="status" style={{ marginBottom:10, display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", padding:"12px 14px" }}>
+      <div style={{ flex:"1 1 260px", minWidth:0 }}>
+        <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>{n.end ? "Where it stands" : `Next step${n.label ? ` · ${n.label}` : ""}`}</div>
+        <div style={{ fontSize:fz(14.5), color:G.textStrong, margin:"1px 0 2px", ...F.bold }}>{n.headline}</div>
+        {!n.end && (
+          <div data-testid="next-step-who" style={{ fontSize:fz(13), color:G.textBody, lineHeight:1.45 }}>
+            {n.mine ? (n.here ? "This is yours to do, with the buttons at the bottom of this window." : "This is yours to do.")
+              : who ? `Taken by the ${who}.` : ""}
+          </div>
+        )}
+      </div>
+      {n.action && <ApxBtn kind="primary" data-testid="next-step-go" onClick={() => store.nav?.(n.action.page, n.action.args)} style={{ minHeight:44 }}>{n.action.text}</ApxBtn>}
+    </ApxNote>
+  );
+}
+
 function ApplicationsPage({ store = {} }) {
   const { isMobile } = useResponsive();
   const { user = {}, search = "", apps = [], updateAppStatus, addApp, activeCategories = [] } = store;
@@ -14272,6 +14300,7 @@ function ApplicationsPage({ store = {} }) {
 
       {selected && (
         <Modal soft onClose={()=>setSelected(null)} title={`Application ${selected.ref}`}>
+          {!isMsme && <NextStepCard app={selected} store={store} />}
           <StageTracker status={selected.status} />
           {!isMsme && paperGaps(selected) && (
             <ApxNote tone="amber" testId="paper-note" style={{ marginTop:4, fontSize:fz(12.5), ...F.medium }}>
@@ -15631,6 +15660,13 @@ function VerificationPage({ store = {} }) {
   // choice to make.
   const [openId, setOpenId] = useState(null);
   useEffect(() => { if (visible.length === 1) setOpenId(visible[0].appId); }, [visible.length]);
+  // R3 5.2: sent here from an application's "Next step": open that application's checklist and bring it into view.
+  useEffect(() => {
+    const nf = store.navFilter, a = nf?.page === "verification" && nf.openRef && apps.find(x => x.ref === nf.openRef);
+    if (!a) return;
+    setOpenId(a.id);
+    setTimeout(() => document.querySelector(`[data-verif-ref="${a.ref}"]`)?.scrollIntoView({ block:"center", behavior: kausapReducedMotion() ? "auto" : "smooth" }), 60);
+  }, [store.navFilter?.at]);
 
   const barBg = THEME.dark ? "rgba(74,222,128,0.14)" : "#E2F1E8";
 
@@ -15672,7 +15708,7 @@ function VerificationPage({ store = {} }) {
           const sc   = stepCount(cl);
           const qaRow = apps.find(x => x.id === cl.appId);
           return (
-            <div key={cl.appId} style={{ borderBottom: idx < visible.length-1 ? `1px solid ${G.border}` : "none" }}>
+            <div key={cl.appId} data-verif-ref={cl.ref} style={{ borderBottom: idx < visible.length-1 ? `1px solid ${G.border}` : "none" }}>
               {/* Collapsed row carries ref, name, barangay and progress, so the
                   panel only needs opening to change something — not to read it. */}
               <div role="button" tabIndex={0}
@@ -16113,6 +16149,8 @@ function CIPage({ store = {} }) {
   // kind of bug that produces a report attached to the wrong person.
   const [selectedRef, setSelectedRef] = useState(null);
   const app = ciApps.find(a => a.ref === selectedRef) || ciApps[0] || {};
+  // R3 5.2: sent here from an application's "Next step": select that application.
+  useEffect(() => { const nf = store.navFilter; if (nf?.page === "ci" && nf.openRef) setSelectedRef(nf.openRef); }, [store.navFilter?.at]);
 
   // If the current selection is filtered out, fall back deliberately and say so
   // rather than silently landing on whatever is now first.
@@ -27160,8 +27198,7 @@ function HowItWorksPage({ store = {} }) {
   const borrower = role === "msme_borrower";
   const [blang] = useBorrowerLang();
   const T = (en, fil) => (borrower ? L(blang, en, fil) : en);
-  const holders = cap => [...new Set(Object.keys(ROLE_CAPABILITIES).filter(r => ROLE_CAPABILITIES[r].includes(cap)).map(roleLabel))];
-  const whoText = (st, g) => g.cap ? [...(st === "Encoding" ? ["The borrower"] : []), ...holders(g.cap)].join(", ") : g.automatic;
+  const whoText = (st, g) => g.cap ? [...(st === "Encoding" ? ["The borrower"] : []), ...holdersOf(g.cap)].join(", ") : g.automatic;
   const whereLinks = (g) => {
     const here = whereIs(role, g.page);
     return here ? <button type="button" className="btn-link" onClick={() => store.nav?.(g.page)} style={{ background:"none", border:"none", padding:0, cursor:"pointer", color:G.textSuccess, textAlign:"left", textDecoration:"underline", ...F.medium, fontSize:"inherit" }}>{here}</button>
