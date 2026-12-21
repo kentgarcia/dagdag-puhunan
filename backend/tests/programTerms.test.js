@@ -100,6 +100,7 @@ function stray(file, { skipBlock = false } = {}) {
   text.split("\n").forEach((raw, i) => {
     const line = strip(raw);
     if (/^\s*\*/.test(raw) || !line.trim()) return;
+    if (/^\s*const BANK = \[\[/.test(raw)) return;   // Kausap's training questions: what people type, not wording the programme shows
     if (BRAND_LINES.some((b) => line.includes(b))) return;
     const hit = FORBIDDEN.find((re) => re.test(line));
     if (hit) out.push(`${file}:${i + 1}: ${raw.trim().slice(0, 110)}`);
@@ -111,7 +112,7 @@ test("R10-A1 no zero interest, no-collateral or 0% wording is typed outside the 
   const found = [
     ...stray("src/dagdagpuhunan-system.jsx", { skipBlock: true }),
     ...fs.readdirSync(path.join(ROOT, "backend/src/routes")).filter((f) => f.endsWith(".js")).flatMap((f) => stray(`backend/src/routes/${f}`)),
-    ...fs.readdirSync(path.join(ROOT, "backend/src/lib")).filter((f) => f.endsWith(".js") && f !== "programTerms.js").flatMap((f) => stray(`backend/src/lib/${f}`)),
+    ...fs.readdirSync(path.join(ROOT, "backend/src/lib")).filter((f) => f.endsWith(".js") && f !== "programTerms.js" && f !== "kausapBank.js").flatMap((f) => stray(`backend/src/lib/${f}`)),
   ];
   assert.deepEqual(found, [], "move this wording into PROGRAM_TERMS / termsText:\n" + found.join("\n"));
 });

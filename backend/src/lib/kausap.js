@@ -24,7 +24,7 @@ const REPORTING = require("./reporting");
 const VERIFY = require("./verify");   // Jaro–Winkler, for misspelt barangays, names and words
 
 // ── training examples (kept separate from the evaluation set in the tests) ──
-// T1: the training bank (792 questions; built by data/build_kausap_bank.py, described in data/KAUSAP_DATASET.md).
+// T1: the training bank (1011 questions; built by data/build_kausap_bank.py, described in data/KAUSAP_DATASET.md).
 const BANK = require("./kausapBank");
 // T2: how officers ask for each help section; also teaches the model "how / what / who" questions.
 const HELP_QA = require("./kausapHelpQA");
@@ -36,6 +36,8 @@ const INTENT_HELP = {
   compare: "this month against last month", worst_barangay: "barangays with the most overdue", sector: "business types", visit_first: "who to visit first",
   plan_route: "a collection round", make_report: "a formal report", borrower: "one borrower's loan", due_soon: "payments due soon", define: "what a figure means",
   why: "why a figure changed", todo: "what to do today", howto: "how the system works",
+  terms: "the loan terms: interest, collateral and the late-payment penalty", aging: "how late the overdue loans are", promises: "promises to pay and follow-ups due",
+  comaker: "who vouches for a borrower", credit_history: "a borrower's payment history", insights: "what stands out this month",
 };
 // Words the classifier knows; a misspelt word close to one of them is read as it.
 const VOCAB = [...new Set(TRAINING.flatMap(([, t]) => t.split(" ")).filter((w) => w.length >= 4 && !w.startsWith("<")))];
@@ -360,6 +362,8 @@ const INTENT_HELP_FIL = {
   compare: "ngayong buwan kumpara sa nakaraang buwan", worst_barangay: "mga barangay na pinakamaraming overdue", sector: "mga uri ng negosyo", visit_first: "kung sino ang uunahing bisitahin",
   plan_route: "isang collection round", make_report: "isang pormal na report", borrower: "loan ng isang borrower", due_soon: "mga bayaring malapit na", define: "kahulugan ng isang bilang",
   why: "kung bakit nagbago ang isang bilang", todo: "ang dapat gawin ngayon", howto: "kung paano gumagana ang system",
+  terms: "ang terms ng loan: interes, kolateral at multa sa huling bayad", aging: "kung gaano na katagal ang mga overdue", promises: "mga pangako na magbabayad at mga dapat sundan",
+  comaker: "kung sino ang nagpapatunay sa isang borrower", credit_history: "kasaysayan ng bayad ng isang borrower", insights: "ang agaw-pansin ngayong buwan",
 };
 // ── G1 · guardrails: checked before the question is classified ──
 // Kausap's authority is the records the person's own session already received through
@@ -560,6 +564,8 @@ function eventSummary(rows = []) {
 }
 
 // A follow-up: "eh sa Narra?", "last month naman?", "how about transport?"
+const COMAKER_RE = /\b(co ?makers?|vouch\w*|nagpapatunay|magpapatunay|nagpatunay|trusted contacts?|guarantors?)\b/;
+const HISTORY_RE = /\b(history|kasaysayan|track record|credit record|payment record|repeat borrower|earlier loans?|past loans?|previous loans?|naunang|dating (loan|utang)|dati|noon|before|good payer|reliable|on time|ever (been )?late|nahuli na|tama sa oras|nagbayad (ba )?nang maayos)\b/;
 const FOLLOW_RE = /^(eh|e|ehh|paano|pano|how about|what about|and|at|tapos|kumusta|para sa|for|in|sa)\b|\bnaman\b/;
 const CARRY = ["barangay", "category", "period", "month", "day", "status"];   // F1: "sa Landayan?" after "ilan ang rejected?" keeps "rejected"
 const FOLLOWUPS_EN = {
@@ -573,6 +579,9 @@ const FOLLOWUPS_EN = {
   borrower: ["Who should I visit first?", "How many loans are overdue?"], define: ["What is our repayment rate?", "What is the collection rate?"],
   why: ["Who should I visit first?", "What should I do today?"], todo: ["Why did overdue go up?", "Who should I visit first?"],
   greet: ["What should I do today?", "How many loans are overdue?"], help: ["What should I do today?", "How many loans are overdue?"],
+  terms: ["What is the penalty for a late payment?", "How many loans are overdue?"], aging: ["Who promised to pay today?", "Who should I visit first?"],
+  promises: ["How many days late are the overdue loans?", "Who should I visit first?"], comaker: ["Who should I visit first?", "What needs my decision?"],
+  credit_history: ["Who vouches for this borrower?", "Who should I visit first?"], insights: ["What should I do today?", "How many loans are overdue?"],
 };
 const FOLLOWUPS_FIL = {
   overdue_count: ["Bakit?", "Sino ang dapat kong unahing bisitahin?"], collected: ["Bakit?", "Ano ang collection rate ngayong buwan?"], disbursed: ["Bakit?", "Ilan ang application ngayong buwan?"],
@@ -585,6 +594,9 @@ const FOLLOWUPS_FIL = {
   borrower: ["Sino ang dapat kong unahing bisitahin?", "Ilan ang overdue?"], define: ["Ano ang repayment rate natin?", "Ano ang collection rate ngayong buwan?"],
   why: ["Sino ang dapat kong unahing bisitahin?", "Ano ang dapat kong gawin ngayon?"], todo: ["Bakit tumaas ang overdue?", "Sino ang dapat kong unahing bisitahin?"],
   greet: ["Ano ang dapat kong gawin ngayon?", "Ilan ang overdue?"], help: ["Ano ang dapat kong gawin ngayon?", "Ilan ang overdue?"],
+  terms: ["Ano ang multa kapag late magbayad?", "Ilan ang overdue?"], aging: ["Sino ang nangakong magbabayad ngayon?", "Sino ang dapat kong unahing bisitahin?"],
+  promises: ["Gaano na katagal ang mga overdue?", "Sino ang dapat kong unahing bisitahin?"], comaker: ["Sino ang dapat kong unahing bisitahin?", "Ano ang kailangan ng desisyon ko?"],
+  credit_history: ["Sino ang nagpapatunay sa borrower na ito?", "Sino ang dapat kong unahing bisitahin?"], insights: ["Ano ang dapat kong gawin ngayon?", "Ilan ang overdue?"],
 };
 
 /**
@@ -601,6 +613,10 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   const at = fil ? whereFil : where, CH = (t) => (fil ? chFil(t) : t);
   const parsed = slotsOf(message, { barangays: ctx.barangays, categories: ctx.categories, names: (ctx.accounts || []).map((a) => a.name).concat((ctx.apps || []).map((a) => a.name)), today });
   let slots = parsed.slots;
+  // R2-A6 "Ask Kausap about this": the panel names the record the question is about, so nobody has to type it. A question that names a
+  // borrower, a barangay, a type of business or a period of its own is about more than this record, and is read as typed.
+  const about = opts.about && opts.about.name && !slots.name && !slots.nameCandidates && !slots.barangay && !slots.category && !slots.period && !slots.month ? opts.about : null;
+  if (about) slots = { ...slots, name: about.name };
   // G1: a risky or off-topic request is handled here, before any record is counted.
   const g = guardCheck(message, { names: (ctx.accounts || []).map((a) => a.name).concat((ctx.apps || []).map((a) => a.name)), barangays: ctx.barangays || [] });
   if (g) return guardReply(g.kind, { message, slots, ctx, fil, PO: fil && detectLang(message).po ? " po" : "", lang, extra: g });
@@ -627,6 +643,14 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   }
   if (opts.add) { slots = { ...slots, ...opts.add }; delete slots.brgyCandidates; if (opts.add.name) delete slots.nameCandidates; }
   for (const k of opts.drop || []) { delete slots[k]; if (k === "period") { delete slots.month; delete slots.day; } }
+  // R2 (slice 2): a question that names a borrower is about that borrower's loan, unless it asks who vouches for them or how they paid before.
+  // Words that only ever mean a co-maker decide it with or without a name; a payment-history question needs the name.
+  let ruled = false;   // decided by words that only ever mean this, so the classifier's doubt does not make it "unsure"
+  if (!picked && c.by !== "local-ai") {
+    if (COMAKER_RE.test(raw)) { intent = "comaker"; ruled = true; }
+    else if (slots.name && (HISTORY_RE.test(raw) || (c.intent === "credit_history" && c.confidence >= 0.3))) intent = "credit_history";
+    else if (slots.name && c.intent === "comaker" && c.confidence >= 0.3) intent = "comaker";
+  } else if (picked && ["comaker", "credit_history"].includes(picked.intent)) intent = picked.intent;
   // K10: frustration, unless the question itself is clear ("mali ba ang overdue sa Narra?" is still a question)
   if (!picked && FRUST_RE.test(raw) && !(c.confidence >= 0.6 && !["greet", "help", "define"].includes(intent))) intent = "frustration";
   // K6: a question the model is unsure of, or a "what is" with no report term, may be in the system's help
@@ -667,7 +691,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     const miss = missingData(message, { slots, intent, today, barangays: ctx.barangays || [] });
     if (miss) return guardReply("nodata", { message, slots, ctx, fil, PO, lang, extra: miss });
   }
-  const unsure = !followed && !slots.name && !viaHelp && !askedStatus && !["frustration", "greet"].includes(intent) && (c.confidence < MODEL_CHOICE.threshold || c.known === 0);
+  const unsure = !followed && !slots.name && !viaHelp && !askedStatus && !ruled && !["frustration", "greet"].includes(intent) && (c.confidence < MODEL_CHOICE.threshold || c.known === 0);
   if (unsure && !picked) {
     out.intent = "unsure";
     const opts = c.ranked.filter((r) => INTENT_HELP[r.intent]).slice(0, 3).map((r) => (fil ? INTENT_HELP_FIL : INTENT_HELP)[r.intent]);
@@ -684,7 +708,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   const DATA = ["overdue_count", "collected", "disbursed", "repayment_rate", "collection_rate", "applications", "pending_verification", "due_soon", "visit_first", "plan_route", "make_report", "why"];
   if (slots.brgyCandidates && !slots.barangay && DATA.includes(intent))
     return clarify(T("Which barangay?", "Aling barangay?"), slots.brgyCandidates.map((b) => ({ label: b, add: { barangay: b } })));
-  if (intent === "borrower" && !slots.name && slots.nameCandidates?.length)
+  if ((intent === "borrower" || intent === "credit_history") && !slots.name && slots.nameCandidates?.length)
     return clarify(T("Which borrower?", "Aling borrower?"), slots.nameCandidates.map((n) => ({ label: n, add: { name: n } })));
   if (intent === "make_report" && !slots.reportType)
     return clarify(T(`Which report${P.label ? ` for ${P.label}` : ""}?`, `Aling report${PL ? ` para sa ${PL}` : ""}?`), REPORTING.REPORT_TYPES.map(([t, name]) => ({ label: name, add: { reportType: t } })));
@@ -901,11 +925,21 @@ function answerCore(message, ctx, picked = null, opts = {}) {
         if (app.length) out.actions.push({ label: "Open the application", nav: ["applications", { refs: app.map((a) => a.ref), openRef: app[0].ref, label: slots.name }] });
         break;
       }
-      const a = acc.find((x) => x.status !== "Closed") || acc[0];
+      const a = (about && acc.find((x) => x.ref === about.ref)) || acc.find((x) => x.status !== "Closed") || acc[0];
       const late = a.dueDate && a.dueDate < today && a.balance > 0 ? Math.round((Date.parse(today) - Date.parse(a.dueDate)) / 86400000) : 0;
       out.text = T(`${a.name} (${a.ref}, ${a.barangay}): ${peso(a.balance)} still to pay; status ${a.status}.`, `${a.name} (${a.ref}, ${a.barangay}): ${peso(a.balance)} pa ang babayaran; status ${a.status}.`);
       if (a.balance > 0 && a.dueDate) out.lines.push(late > 0 ? T(`The instalment of ${peso(a.due)} was due ${longDate(a.dueDate)}, ${late} day${late > 1 ? "s" : ""} ago.`, `Ang hulog na ${peso(a.due)} ay due noong ${longDate(a.dueDate)}, ${late} araw na ang nakalipas.`)
         : T(`Next instalment: ${peso(a.due)} on ${longDate(a.dueDate)}.`, `Susunod na hulog: ${peso(a.due)} sa ${longDate(a.dueDate)}.`));
+      // R2-A6: why a loan is late, from the same case record as "how late" and "promises"
+      const cs = (ctx.cases || []).find((x) => x.ref === a.ref);
+      if (cs && cs.daysLate > 0) {
+        out.headline = { value: `${cs.daysLate}`, label: T(cs.daysLate === 1 ? "day late" : "days late", "araw na huli") };
+        out.lines.push(T(`${cs.missedCount} instalment${cs.missedCount === 1 ? " is" : "s are"} unpaid since ${longDate(cs.firstMissedDue)}: ${peso(cs.amountPastDue)} past due. That is ${cs.daysLate} day${cs.daysLate === 1 ? "" : "s"} late, in the "${cs.stageEn}" stage.`,
+          `${cs.missedCount} hulog ang hindi pa nababayaran mula ${longDate(cs.firstMissedDue)}: ${peso(cs.amountPastDue)} ang lampas na. ${cs.daysLate} araw na itong huli, nasa stage na "${cs.stageFil}".`));
+        if (cs.promise) out.lines.push(cs.promise.status === "broken" ? T(`Promised ${peso(cs.promise.amount)} by ${longDate(cs.promise.date)}; no payment followed.`, `Nangako ng ${peso(cs.promise.amount)} bago ang ${longDate(cs.promise.date)}; walang bayad na sumunod.`)
+          : T(`Promised ${peso(cs.promise.amount)} by ${longDate(cs.promise.date)}.`, `Nangako ng ${peso(cs.promise.amount)} bago ang ${longDate(cs.promise.date)}.`));
+        else if (cs.group === "follow_up") out.lines.push(T("A follow-up is due: no one has been in touch yet, or the date to come back has arrived.", "May dapat sundan: wala pang nakakausap, o dumating na ang petsa ng pagbabalik."));
+      }
       if (acc.length > 1) out.lines.push(T(`${acc.length} loans on record for this name.`, `${acc.length} loan ang naka-record sa pangalang ito.`));
       out.actions.push({ label: "Open the loan account", nav: ["accounts", { refs: acc.map((x) => x.ref), label: a.name }] });
       break;
@@ -944,6 +978,147 @@ function answerCore(message, ctx, picked = null, opts = {}) {
       table(T(`Due ${label}, earliest first`, `Due ${labelL}, pinakamaaga muna`), ["Borrower", "Barangay", "Instalment", "Due"], d.slice(0, 10).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]), d.slice(0, 10).map((x) => recLoan(x.ref, x.name)));
       if (d.length > 10) out.lines.push(T(`And ${d.length - 10} more; open them to see all.`, `At ${d.length - 10} pa; buksan para makita lahat.`));
       if (d.length) out.actions.push({ label: "Open these loans", nav: ["accounts", { from, to: until, label: `Due ${label}` }] });
+      break;
+    }
+    case "terms": {
+      // R10: the programme's own loan-terms text, the same wording an applicant is shown; the page supplies it.
+      const wz = typeof ctx.whyZero === "function" ? ctx.whyZero(fil ? "fil" : "en") : null;
+      if (!wz) { out.text = T("I can't read the programme's loan terms from here.", "Hindi ko mabasa ang terms ng loan mula rito."); break; }
+      const body = (id) => ((wz.blocks || []).find((b) => b.id === id) || { body: [] }).body;
+      const penalty = /\b(penalt\w*|multa|late fee|late payment|grace|palugit|paid late|kapag late|nahuli)\b/.test(raw);
+      out.headline = wz.headline || null;
+      out.text = body("pay")[0] || wz.title;
+      out.lines = (penalty ? [body("pay")[1], body("late")[0]] : [...body("interest"), ...body("collateral")]).filter(Boolean);
+      if (wz.pending) out.lines.unshift(wz.pending);   // first: the City has not yet confirmed the policy reference
+      out.basis = [T("The programme's own loan-terms text, the same wording applicants and borrowers are shown.", "Ang sariling teksto ng programa tungkol sa terms ng loan, ang parehong ipinapakita sa mga aplikante at borrower."), `As of ${longDate(today)}.`];
+      break;
+    }
+    case "aging": {
+      if (!can("view.program")) { out.text = T("Ask the LGU Admin or the Coop Officer: this needs access to the programme's loans.", "Magtanong sa LGU Admin o Coop Officer: kailangan nito ng access sa mga loan ng programa."); break; }
+      const cs = (ctx.cases || []).filter((x) => x.daysLate > 0 && (!slots.barangay || x.barangay === slots.barangay)).sort((a, b) => b.daysLate - a.daysLate || String(a.ref).localeCompare(String(b.ref)));
+      const inB = slots.barangay ? T(` in ${slots.barangay}`, ` sa ${slots.barangay}`) : "";
+      if (!cs.length) { out.text = T(`No loan is overdue${inB} as of ${longDate(today)}.`, `Walang overdue na loan${PO}${inB} as of ${longDate(today)}.`); break; }
+      const days = (n) => T(`${n} day${n === 1 ? "" : "s"}`, `${n} araw`);
+      const stages = []; for (const x of cs) { let s = stages.find((y) => y.id === x.stage); if (!s) { s = { id: x.stage, en: x.stageEn, fil: x.stageFil, from: x.stageFrom, to: x.stageTo, rows: [] }; stages.push(s); } s.rows.push(x); }
+      stages.sort((a, b) => a.from - b.from);
+      const worst = cs[0];
+      out.headline = { value: days(worst.daysLate), label: T("the longest overdue", "ang pinakamatagal na overdue") };
+      out.text = T(`${cs.length} loan${cs.length > 1 ? "s are" : " is"} overdue${inB}, ${peso(cs.reduce((t, x) => t + x.amountPastDue, 0))} in instalments past due. The longest, ${worst.name}, is ${days(worst.daysLate)} late.`,
+        `${cs.length} loan${PO} ang overdue${inB}; ${peso(cs.reduce((t, x) => t + x.amountPastDue, 0))} ang mga hulog na lampas na. Ang pinakamatagal, si ${worst.name}, ay ${days(worst.daysLate)} nang huli.`);
+      table(T("By stage", "Ayon sa stage"), [T("Stage", "Stage"), T("Days late", "Araw na huli"), T("Loans", "Loan"), T("Past due", "Lampas na")],
+        stages.map((s) => [fil ? s.fil : s.en, s.to === Infinity || s.to == null ? `${s.from}+` : `${s.from}–${s.to}`, String(s.rows.length), peso(s.rows.reduce((t, x) => t + x.amountPastDue, 0))]));
+      table(T("The longest overdue", "Ang pinakamatagal na overdue"), [T("Borrower", "Borrower"), T("Barangay", "Barangay"), T("Days late", "Araw na huli"), T("Past due", "Lampas na")],
+        cs.slice(0, 5).map((x) => [x.name, x.barangay, String(x.daysLate), peso(x.amountPastDue)]), cs.slice(0, 5).map((x) => recLoan(x.ref, x.name)));
+      out.actions.push({ label: T(`Open the ${cs.length} overdue`, `Buksan ang ${cs.length} na overdue`), nav: ["accounts", { refs: cs.map((x) => x.ref), label: `Overdue${inB}` }] });
+      const hard = cs.filter((x) => x.stageFrom >= 31);
+      if (hard.length && hard.length < cs.length) out.actions.push({ label: T(`Open the ${hard.length} over 30 days`, `Buksan ang ${hard.length} na lampas 30 araw`), nav: ["accounts", { refs: hard.map((x) => x.ref), label: "Over 30 days late" }] });
+      out.basis = [T("Days late are counted from the first instalment that was missed and is still unpaid, to today.", "Binibilang ang araw ng huli mula sa unang hulog na hindi nabayaran hanggang ngayon."),
+        T("The stages and their edges are the programme's defaults, for the City to confirm.", "Ang mga stage at ang hangganan nila ay default ng programa, para kumpirmahin ng Lungsod."), `As of ${longDate(today)}.`];
+      if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
+      break;
+    }
+    case "promises": {
+      if (!can("view.program") && !can("payment.record")) { out.text = T("Ask the LGU Admin or the Coop Officer: follow-ups are kept with the loans.", "Magtanong sa LGU Admin o Coop Officer: nasa mga loan ang mga follow-up."); break; }
+      const all = (ctx.cases || []).filter((x) => !slots.barangay || x.barangay === slots.barangay);
+      const group = (g) => all.filter((x) => x.group === g).sort((a, b) => b.daysLate - a.daysLate || String(a.ref).localeCompare(String(b.ref)));
+      const broken = group("broken"), todayP = group("promised_today"), follow = group("follow_up");
+      const wantBroken = /\b(broken|sira|nasira|nasirang|natupad|tumupad|missed|did not keep|not keep|hindi nagbayad ayon)\b/.test(raw), wantFollow = /\b(follow|sundan|tawagan)\b/.test(raw);
+      const focus = wantBroken ? "broken" : wantFollow ? "follow" : /\b(today|ngayon|ngayong)\b/.test(raw) ? "today" : null;
+      const inB = slots.barangay ? T(` in ${slots.barangay}`, ` sa ${slots.barangay}`) : "";
+      const open = all.filter((x) => x.promise && x.promise.status === "open" && x.promise.date > today).length;
+      const row = (x) => [x.name, x.barangay, x.promise ? `${peso(x.promise.amount)} · ${longDate(x.promise.date)}` : "—", String(x.daysLate)];
+      const cols = [T("Borrower", "Borrower"), T("Barangay", "Barangay"), T("Promised", "Pangako"), T("Days late", "Araw na huli")];
+      const section = (caption, list) => { if (list.length) { table(caption, cols, list.slice(0, 5).map(row), list.slice(0, 5).map((x) => recLoan(x.ref, x.name))); if (list.length > 5) out.lines.push(T(`And ${list.length - 5} more under "${caption}".`, `At ${list.length - 5} pa sa "${caption}".`)); } };
+      const pick = focus === "broken" ? broken : focus === "follow" ? follow : focus === "today" ? todayP : todayP.concat(broken);
+      out.headline = focus === "broken" ? { value: String(broken.length), label: T(broken.length === 1 ? "broken promise" : "broken promises", "nasirang pangako") }
+        : focus === "follow" ? { value: String(follow.length), label: T("follow-ups due", "dapat sundan") }
+        : { value: String(todayP.length), label: T("promised to pay today", "nangakong magbabayad ngayon") };
+      out.text = focus === "broken" ? (broken.length ? T(`${broken.length} promise${broken.length > 1 ? "s were" : " was"} broken${inB} and nobody has been in touch since.`, `${broken.length} pangako ang nasira${inB} at wala pang nakakausap mula noon.`)
+            : T(`No broken promise is waiting for a follow-up${inB}.`, `Walang nasirang pangako na naghihintay ng follow-up${inB}.`))
+        : focus === "follow" ? (follow.length ? T(`${follow.length} overdue loan${follow.length > 1 ? "s are" : " is"} due for a follow-up${inB}.`, `${follow.length} overdue na loan ang dapat sundan${inB}.`)
+            : T(`No follow-up is due${inB}.`, `Walang dapat sundan${inB}.`))
+        : focus === "today" ? T(`${todayP.length} borrower${todayP.length === 1 ? "" : "s"} promised to pay today${inB}.`, `${todayP.length} borrower ang nangakong magbabayad ngayon${inB}.`)
+        : T(`${todayP.length} borrower${todayP.length === 1 ? "" : "s"} promised to pay today${inB}; ${broken.length} earlier promise${broken.length === 1 ? " was" : "s were"} broken and not followed up.`,
+            `${todayP.length} borrower ang nangakong magbabayad ngayon${inB}; ${broken.length} naunang pangako ang nasira at hindi pa nasusundan.`);
+      if (focus === "broken") section(T("Broken promises", "Nasirang pangako"), broken);
+      else if (focus === "follow") section(T("Follow-up due", "Dapat sundan"), follow);
+      else if (focus === "today") section(T("Promised to pay today", "Nangakong magbabayad ngayon"), todayP);
+      else { section(T("Promised to pay today", "Nangakong magbabayad ngayon"), todayP); section(T("Broken promises", "Nasirang pangako"), broken); }
+      if (focus === "today" && broken.length) out.lines.push(T(`${broken.length} earlier promise${broken.length === 1 ? " was" : "s were"} broken and not followed up; ask for the broken promises to see ${broken.length === 1 ? "it" : "them"}.`, `${broken.length} naunang pangako ang nasira at hindi pa nasusundan; itanong ang mga nasirang pangako para makita.`));
+      if (!focus && open) out.lines.push(T(`${open} more promise${open === 1 ? " is" : "s are"} for a later date.`, `${open} pang pangako ang sa mas huling petsa.`));
+      if (pick.length) out.actions.push({ label: T(`Open these ${pick.length} loans`, `Buksan ang ${pick.length} na loan`), nav: ["accounts", { refs: pick.map((x) => x.ref), label: focus === "follow" ? "Follow-ups due" : focus === "broken" ? "Broken promises" : "Promises to pay" }] });
+      out.basis = [T("A promise is the one logged in the follow-up log; whether it was kept is worked out from the payments received, not typed.", "Ang pangako ay ang nakatala sa follow-up log; ang pagtupad dito ay kinukuwenta mula sa mga bayad na natanggap, hindi tina-type."), `As of ${longDate(today)}.`];
+      if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
+      break;
+    }
+    case "comaker": {
+      if (!can("view.program")) { out.text = T("Ask the LGU Admin or the Coop Officer: co-makers are seen with the application.", "Magtanong sa LGU Admin o Coop Officer: nakikita ang mga co-maker kasama ng application."); break; }
+      if (!Array.isArray(ctx.contacts)) { out.text = T("I can't read the co-makers from here.", "Hindi ko mabasa ang mga co-maker mula rito."); break; }
+      // a reference only (R9-A7): nothing here says a co-maker must pay
+      const note = T("A reference only: the City has not decided that a co-maker must repay, so nothing here asks them to.", "Sanggunian lamang: hindi pa nagpapasya ang Lungsod na may pananagutan sa bayad ang co-maker, kaya walang hinihiling sa kanila.");
+      const role = (x) => (x.role === "comaker" ? T("Co-maker", "Co-maker") : T("Trusted contact", "Taong mapagkakatiwalaan"));
+      const rate = (x) => (x.effectLabel ? T(`rated ${x.effectLabel.en}`, `tasa: ${x.effectLabel.fil}`) : T("not checked yet", "hindi pa nasusuri"));
+      if (slots.name) {
+        const mine = ctx.contacts.filter((x) => x.applicant === slots.name);
+        const app = (ctx.apps || []).find((a) => a.name === slots.name);
+        if (!mine.length) { out.text = T(`No co-maker or trusted contact is named on ${slots.name}'s application.`, `Walang co-maker o taong mapagkakatiwalaan na nakapangalan sa application ni ${slots.name}.`); }
+        else {
+          out.text = T(`${slots.name}'s application names ${mine.length === 1 ? "one person" : `${mine.length} people`}.`, `Ang application ni ${slots.name} ay may ${mine.length} pinangalanan.`);
+          out.lines = mine.map((x) => `${role(x)}: ${x.name}${x.relationship ? ` (${x.relationship})` : ""}, ${rate(x)}${x.overdueNow ? T(`; has ${x.overdueNow} overdue loan${x.overdueNow > 1 ? "s" : ""} of their own`, `; may ${x.overdueNow} overdue na loan din`) : ""}.`);
+        }
+        out.lines.push(note);
+        if (app) out.actions.push({ label: T("Open the application", "Buksan ang application"), nav: ["applications", { refs: [app.ref], openRef: app.ref, label: slots.name }] });
+        out.basis = [T("Read from the people named on the application and the officer's check in Credit Investigation.", "Binasa mula sa mga pinangalanan sa application at sa pagsusuri ng officer sa Credit Investigation."), `As of ${longDate(today)}.`];
+        break;
+      }
+      const makers = ctx.contacts.filter((x) => x.role === "comaker");
+      const late = makers.filter((x) => x.overdueNow > 0);
+      const flagged = makers.filter((x) => x.effect === "weakens" || x.effect === "blocks");
+      const arrears = /\b(arrears|overdue|late|atraso|nahuhuli|huli|sariling utang)\b/.test(raw);
+      const list = arrears ? late : flagged.length ? flagged : [];
+      out.headline = { value: String(arrears ? late.length : makers.length), label: arrears ? T("co-makers with an overdue loan of their own", "co-maker na may sariling overdue") : T(makers.length === 1 ? "co-maker named" : "co-makers named", "co-maker ang nakapangalan") };
+      out.text = arrears ? (late.length ? T(`${late.length} co-maker${late.length > 1 ? "s have" : " has"} an overdue loan of their own.`, `${late.length} co-maker ang may sariling overdue na loan.`) : T("No co-maker has an overdue loan of their own.", "Walang co-maker na may sariling overdue na loan."))
+        : T(`${makers.length} application${makers.length === 1 ? " names" : "s name"} a co-maker; ${flagged.length} ${flagged.length === 1 ? "is" : "are"} rated Weakens or Blocks.`, `${makers.length} application ang may pinangalanang co-maker; ${flagged.length} ang tasang Nagpapahina o Hadlang.`);
+      if (list.length) table(arrears ? T("Co-makers in arrears", "Mga co-maker na may atraso") : T("Rated Weakens or Blocks", "Tasang Nagpapahina o Hadlang"), [T("Co-maker", "Co-maker"), T("For", "Para kay"), T("Their overdue loans", "Kanilang overdue")], list.slice(0, 5).map((x) => [x.name, x.applicant, String(x.overdueNow || 0)]), list.slice(0, 5).map((x) => recApp(x.ref, x.applicant)));
+      out.lines.push(note);
+      out.basis = [T("Read from the people named on each application and the officer's check; a co-maker's own loans are matched by name and phone.", "Binasa mula sa mga pinangalanan sa bawat application at sa pagsusuri ng officer; ang sariling loan ng co-maker ay tinutugma sa pangalan at telepono."), `As of ${longDate(today)}.`];
+      break;
+    }
+    case "credit_history": {
+      if (!can("view.program")) { out.text = T("Ask the LGU Admin or the Coop Officer: payment history is seen with the application.", "Magtanong sa LGU Admin o Coop Officer: nakikita ang kasaysayan ng bayad kasama ng application."); break; }
+      if (!slots.name) { out.text = T("Which borrower? Give the first name and surname, e.g. \"Payment history of Imelda Mendiola\"", "Aling borrower? Ibigay ang pangalan at apelyido, hal. \"Kasaysayan ng bayad ni Imelda Mendiola\""); break; }
+      const h = typeof ctx.historyOf === "function" ? ctx.historyOf(slots.name) : null;
+      if (!h) { out.text = T(`I can't read ${slots.name}'s payment history from here.`, `Hindi ko mabasa ang kasaysayan ng bayad ni ${slots.name} mula rito.`); break; }
+      const r = h.history, app = (ctx.apps || []).find((a) => a.name === slots.name);
+      if (!r || !r.loanCount) out.text = T(`${slots.name} has no earlier loan on record: this is a first loan.`, `Walang naunang loan na naka-record para kay ${slots.name}: ito ang unang loan.`);
+      else {
+        out.headline = r.onTimeRate == null ? null : { value: `${Math.round(r.onTimeRate * 100)}%`, label: T("of instalments paid on time", "ng mga hulog ay nasa oras") };
+        out.text = T(`${slots.name} has ${r.loanCount} earlier loan${r.loanCount > 1 ? "s" : ""} on record: ${h.label.en.toLowerCase()}.`, `May ${r.loanCount} naunang loan na naka-record si ${slots.name}: ${h.label.fil.toLowerCase()}.`);
+        if (r.dueCount) out.lines.push(T(`${r.onTimeCount} of ${r.dueCount} instalments that fell due were paid on time; ${r.lateCount} ${r.lateCount === 1 ? "was" : "were"} late${r.maxDaysLate ? `, the longest ${r.maxDaysLate} days` : ""}.`,
+          `${r.onTimeCount} sa ${r.dueCount} na hulog ang nabayaran sa oras; ${r.lateCount} ang huli${r.maxDaysLate ? `, ang pinakamatagal ay ${r.maxDaysLate} araw` : ""}.`));
+        if (r.overdueNow) out.lines.push(T(`${r.overdueNow} of those loans is overdue now.`, `${r.overdueNow} sa mga loan na iyon ang overdue ngayon.`));
+        if (r.penaltyCount) out.lines.push(T(`${r.penaltyCount} late-payment penalt${r.penaltyCount > 1 ? "ies" : "y"} charged (${peso(r.penaltyAmount)}).`, `${r.penaltyCount} multa sa huling bayad ang naipataw (${peso(r.penaltyAmount)}).`));
+      }
+      if (h.possible) out.lines.push(T(`${h.possible} other loan${h.possible > 1 ? "s" : ""} might be the same person's and ${h.possible > 1 ? "are" : "is"} not counted until an officer confirms.`, `${h.possible} pang loan ang maaaring sa iisang tao at hindi pa binibilang hangga't hindi kinukumpirma ng officer.`));
+      if ((h.refs || []).length) out.actions.push({ label: T("Open the earlier loans", "Buksan ang mga naunang loan"), nav: ["accounts", { refs: h.refs, label: `Earlier loans of ${slots.name}` }] });
+      if (app) out.actions.push({ label: T("Open the application", "Buksan ang application"), nav: ["applications", { refs: [app.ref], openRef: app.ref, label: slots.name }] });
+      out.basis = [T("Worked out from the loans' own schedules and payments. A loan counts as the same person's only when the name and a second detail match or an officer confirms.", "Kinuwenta mula sa iskedyul at bayad ng mga loan. Ang loan ay binibilang na sa iisang tao lamang kapag tugma ang pangalan at isa pang detalye o kinumpirma ng officer."), `As of ${longDate(today)}.`];
+      if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
+      break;
+    }
+    case "insights": {
+      if (!can("view.program")) { out.text = T("Ask the LGU Admin: the programme's insights need access to all loans.", "Magtanong sa LGU Admin: kailangan ng access sa lahat ng loan ang mga insight ng programa."); break; }
+      const ins = typeof ctx.insights === "function" ? ctx.insights() : null;
+      if (!ins) { out.text = T("I can't read the programme's insights from here.", "Hindi ko mabasa ang mga insight ng programa mula rito."); break; }
+      const items = (ins.items || []).slice(0, 5);
+      if (!items.length) { out.text = T(`Nothing stands out ${ins.period ? `in ${ins.period}` : "right now"}.`, `Walang agaw-pansin ${ins.period ? `sa ${ins.period}` : "ngayon"}.`); break; }
+      out.headline = { value: String(items.length), label: T(items.length === 1 ? "thing stands out" : "things stand out", "ang agaw-pansin") };
+      out.text = T(`${items.length} thing${items.length > 1 ? "s" : ""} stand${items.length > 1 ? "" : "s"} out ${ins.period ? `in ${ins.period}` : "now"}, most important first.`, `${items.length} ang agaw-pansin ${ins.period ? `sa ${ins.period}` : "ngayon"}, pinakamahalaga muna.`);
+      out.lines = items.map((x) => `${x.title}: ${x.text}`);
+      out.ordered = true;
+      out.actions.push({ label: T("Open the insights", "Buksan ang mga insight"), nav: ["reports", { tab: "insights", label: "Insights" }] });
+      out.basis = [T("From the same insight rules as Reports › Insights, with the sample-size guard: a change on very few loans is not called a trend.", "Mula sa parehong insight rules ng Reports › Insights, na may bantay sa laki ng sample: ang pagbabago sa napakakaunting loan ay hindi tinatawag na trend."), `As of ${longDate(today)}.`];
+      if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
       break;
     }
     case "define": {

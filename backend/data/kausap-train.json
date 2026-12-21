@@ -1,7 +1,7 @@
 {
 "built": "2026-11-25",
 "seed": 25,
-"size": 792,
+"size": 1011,
 "counts": {
 "greet": {
 "hand": 20,
@@ -90,6 +90,30 @@
 "howto": {
 "hand": 26,
 "pattern": 10
+},
+"terms": {
+"hand": 35,
+"pattern": 1
+},
+"aging": {
+"hand": 32,
+"pattern": 4
+},
+"promises": {
+"hand": 27,
+"pattern": 9
+},
+"comaker": {
+"hand": 30,
+"pattern": 6
+},
+"credit_history": {
+"hand": 27,
+"pattern": 9
+},
+"insights": {
+"hand": 39,
+"pattern": 0
 }
 },
 "examples": [
@@ -2459,6 +2483,956 @@
 "source": "hand"
 },
 {
+"intent": "terms",
+"text": "why is interest zero",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "bakit walang interes ang loan",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "why is there no collateral",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "bakit walang kolateral",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "do borrowers pay interest",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "may interes ba ang loan",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what protects the loan if there is no collateral",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang nagpoprotekta sa loan kung walang kolateral",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what is the penalty for late payment",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "magkano ang multa kapag late",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what happens if an instalment is paid late",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang mangyayari kapag nahuli ang hulog",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "how is the penalty computed",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "paano kinukuwenta ang multa",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "is there a service fee",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "may service fee ba",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "explain zero interest to a borrower",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ipaliwanag ang zero interest",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what are the loan terms",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang terms ng loan",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "is there a grace period",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "may palugit ba sa bayad",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "why no collateral required",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "bakit hindi hinihingan ng collateral",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang patakaran sa multa",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "late payment rule",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what do borrowers pay back",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "how much is the weekly penalty",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang multa kada linggo",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what is the late fee",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano ang late fee",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "what else does a borrower pay besides the loan",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "ano pa ang binabayaran bukod sa utang",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "do we charge borrowers anything extra",
+"source": "hand"
+},
+{
+"intent": "terms",
+"text": "may dagdag bang singil sa borrower",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many days past due are the overdue loans",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "gaano na katagal ang overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "overdue by stage",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "overdue ayon sa stage",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many are more than 30 days late",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang lampas 30 araw",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many are seriously overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang matagal nang overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "aging of overdue accounts",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "aging of the overdue loans",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "which loans are for review",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang para sa pagsusuri",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "days past due breakdown",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "breakdown of overdue by days",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "oldest overdue loans",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "pinakamatagal na overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "longest overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang lampas 90 araw",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many loans are 1 to 30 days late",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "overdue buckets",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "pinakamatagal na hindi nagbabayad",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many loans are more than 60 days past due",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "loans over 90 days past due",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang overdue nang higit sa 30 araw",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "overdue accounts by number of days",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilang araw nang lampas ang mga overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "stage of each overdue loan",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how many overdue loans are in the serious stage",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "ilan ang nasa seryosong yugto ng overdue",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how late are the overdue loans",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how late are they",
+"source": "hand"
+},
+{
+"intent": "aging",
+"text": "how late are the overdue accounts",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who promised to pay today",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang nangakong magbabayad ngayon",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "broken promises",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "mga nasirang pangako",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who broke their promise to pay",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang hindi tumupad sa pangako",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "promises to pay",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "mga pangako na magbabayad",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who said they would pay today",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang nagsabing magbabayad ngayon",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "which promises were missed",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "alin ang nasirang pangako",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "promise to pay due today",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang kailangang sundan",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who needs a follow up",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "accounts needing follow up",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "mga account na kailangang sundan",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who should be called again",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang dapat tawagan ulit",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "who did not pay as they said",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "sino ang hindi nagbayad ayon sa sinabi",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "overdue loans with a promise",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "may pangako ba ang mga overdue",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "promised payments",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "nangakong magbabayad",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "how many promises were kept",
+"source": "hand"
+},
+{
+"intent": "promises",
+"text": "ilang pangako ang natupad",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "who vouches for <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang nagpapatunay kay <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "co-maker of <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang co-maker ni <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "does <name> have a co-maker",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "may co-maker ba si <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "who is the trusted contact of <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang trusted contact ni <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "co-makers with overdue loans",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "mga co-maker na may overdue",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "which co-makers are in arrears",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "co-makers na may atraso",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "who is vouching for the applicant",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang kasamang magpapatunay",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "list of co-makers",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "listahan ng mga co-maker",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "applications with a co-maker concern",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "mga application na may problema sa co-maker",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "who are the guarantors",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang mga nagpapatunay",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "reference person of <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang reference ni <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "check the co-maker of <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "who vouched for <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang nag-vouch para kay <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "trusted contact of <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "may kasamang magpapatunay ba si <name>",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "co-makers who are also late on their own loan",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "mga co-maker na may sariling utang na overdue",
+"source": "hand"
+},
+{
+"intent": "comaker",
+"text": "sino ang kakilalang nagpatunay kay <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "credit history of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "payment history of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "kasaysayan ng bayad ni <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "does <name> pay on time",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "nagbabayad ba nang tama sa oras si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "has <name> borrowed before",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "nangutang na ba dati si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "earlier loans of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "mga naunang loan ni <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "is <name> a repeat borrower",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "repeat borrower ba si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "how reliable is <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "gaano ka-reliable si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "past loans of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "dating loan ni <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "did <name> ever pay late",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "nahuli na ba magbayad si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "track record of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "kasaysayan ng pagbabayad ni <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "has <name> been late before",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "ilang loan na ang nakuha ni <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "how did <name> pay the earlier loan",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "good payer ba si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "show the loan history of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "on time payment rate of <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "gaano kadalas late si <name>",
+"source": "hand"
+},
+{
+"intent": "credit_history",
+"text": "credit record of <name>",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what insights do we have",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang mga insight ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "anything unusual this month",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "may kakaiba ba ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what should i watch out for",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang dapat bantayan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "any warnings",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "mga babala ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what stands out in the portfolio",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang agaw-pansin sa portfolio",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what are the risks right now",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang mga panganib ngayon",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "key findings this month",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "mga pangunahing natuklasan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "summary of the program's health",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "buod ng kalagayan ng programa",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "30 second summary",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "mabilis na buod",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what is going wrong",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang hindi maganda",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what is going well",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "program highlights",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "give me the insights",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what are the main things to know this month",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang mga mahalagang dapat malaman ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "are there warning signs in the numbers",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "may mga babala ba sa numero",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "how is the programme doing overall",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "kumusta ang takbo ng programa",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what should the admin look at first",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang dapat tingnan muna ng admin",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "quick read on the portfolio",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "mabilis na basa sa portfolio",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what did you notice this month",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "ano ang napansin mo ngayong buwan",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what stands out this month",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what stands out",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "anything that stands out",
+"source": "hand"
+},
+{
+"intent": "insights",
+"text": "what is notable this month",
+"source": "hand"
+},
+{
 "intent": "greet",
 "text": "po yo please",
 "source": "pattern"
@@ -4051,6 +5025,151 @@
 {
 "intent": "howto",
 "text": "pakisabi what happens after approval",
+"source": "pattern"
+},
+{
+"intent": "terms",
+"text": "kausap, ano ang terms ng loan ngayon",
+"source": "pattern"
+},
+{
+"intent": "aging",
+"text": "tanong lang, ilang araw nang lampas ang mga overdue sa <brgy> ngayon",
+"source": "pattern"
+},
+{
+"intent": "aging",
+"text": "po stage of each overdue loan ngayon",
+"source": "pattern"
+},
+{
+"intent": "aging",
+"text": "paki-check aging of overdue accounts",
+"source": "pattern"
+},
+{
+"intent": "aging",
+"text": "ilan ang overdue nang higit sa 30 araw po",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "kausap, alin ang nasirang pangako",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "mga account na kailangang sundan sa <brgy> po",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "tanong lang, alin ang nasirang pangako",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "kausap, broken promises",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "please show who did not pay as they said",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "please show promises to pay ba",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "paki-check mga pangako na magbabayad please",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "can you tell me who should be called again please",
+"source": "pattern"
+},
+{
+"intent": "promises",
+"text": "po mga account na kailangang sundan sa <brgy> please",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "please show sino ang trusted contact ni <name> please",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "please show sino ang kasamang magpapatunay ba",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "po sino ang nagpapatunay kay <name> please",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "tanong lang, reference person of <name> po",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "po trusted contact of <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "comaker",
+"text": "co-makers with overdue loans nga",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "has <name> been late before nga",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "kausap, repeat borrower ba si <name> ba",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "can you tell me nagbabayad ba nang tama sa oras si <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "kausap, credit record of <name> ngayon",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "paki-check how did <name> pay the earlier loan po",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "po nahuli na ba magbayad si <name> po",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "kausap, kasaysayan ng pagbabayad ni <name> please",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "pakisabi kasaysayan ng bayad ni <name> nga",
+"source": "pattern"
+},
+{
+"intent": "credit_history",
+"text": "can you tell me is <name> a repeat borrower please",
 "source": "pattern"
 }
 ]

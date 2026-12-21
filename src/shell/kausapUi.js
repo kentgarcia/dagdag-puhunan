@@ -97,3 +97,21 @@ export function kausapGroups(role, page, { perGroup = 2 } = {}) {
 
 // Every question the start screen can show for a role (for tests).
 export const kausapQuestions = role => [...new Set((BY_ROLE[role] || []).flatMap(g => g.items))];
+
+// ── "Ask Kausap about this" (R2 4.2.6) ────────────────────────────────────────────────────────────────
+// A loan row or an application file opens the panel with that record in focus: a chip (`DP-2026-0045 · Ana Cruz ✕`) and three questions
+// worth asking about it. The engine is told the record (opts.about), so nobody types the name; a question that names something wider
+// (a barangay, a period, another borrower) is read as typed.
+export const ABOUT_QUESTIONS = {
+  en: { late: "Why is this overdue?", owed: "How much is still owed?", status: "What is the status of this application?", history: "Payment history", vouches: "Who vouches for this borrower?" },
+  fil: { late: "Bakit overdue ito?", owed: "Magkano pa ang utang?", status: "Ano ang status ng application na ito?", history: "Kasaysayan ng bayad", vouches: "Sino ang nagpapatunay sa borrower na ito?" },
+};
+export const aboutOfLoan = r => (r && r.ref && r.name ? { kind: "loan", ref: String(r.ref), name: String(r.name), late: String(r.status) === "Overdue" } : null);
+export const aboutOfApplication = a => (a && a.ref && a.name ? { kind: "application", ref: String(a.ref), name: String(a.name), late: false } : null);
+export const aboutQuestions = (about, lang = "en") => {
+  if (!about) return [];
+  const q = ABOUT_QUESTIONS[lang === "fil" ? "fil" : "en"];
+  return [about.kind === "application" ? q.status : about.late ? q.late : q.owed, q.history, q.vouches];
+};
+// Only the roles that have the assistant are offered the action.
+export const canAskAbout = role => kausapRoles().includes(role);

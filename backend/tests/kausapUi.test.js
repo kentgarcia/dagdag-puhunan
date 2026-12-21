@@ -199,7 +199,75 @@ test("R2 the engine in the page is the same code as the engine in the API (the p
   assert.ok(/answer, todayFacts, intentPrompt/.test(JSX), "the page's engine exports todayFacts");
 });
 
+test("R2 slice 2 the whole engine is the same in the page and the API: the question words, the classifier, and the training bank", () => {
+  const lines = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+  const api = fs.readFileSync(path.join(ROOT, "backend/src/lib/kausap.js"), "utf8");
+  const top = lines(api.slice(api.indexOf("const INTENT_HELP"), api.indexOf("function answerCore")));
+  const uiTop = lines(JSX.slice(JSX.indexOf("const INTENT_HELP"), JSX.indexOf("function answerCore")));
+  assert.ok(top.length > 500, "region found");
+  assert.deepStrictEqual(uiTop, top);
+  // the training bank is copied into the page as data
+  const bank = require("../src/lib/kausapBank");
+  const m = JSX.match(/\n  const BANK = (\[\[.*\]\]);\n/);
+  assert.ok(m, "the page holds the bank");
+  assert.deepStrictEqual(JSON.parse(m[1]), bank);
+});
+
 // ── the panel's geometry and what fits ────────────────────────────────────────────────────────────────
+
+test("R2-A6 'Ask Kausap about this': three questions per record, each read as what it offers in both languages, with the record passed in", () => {
+  const late = U.aboutOfLoan({ ref: "L1", name: "Ana Cruz", status: "Overdue" }), onTime = U.aboutOfLoan({ ref: "L4", name: "Dan Reyes", status: "Active" }), app = U.aboutOfApplication({ ref: "DP-1", name: "Ivy Co", status: "Under CI" });
+  assert.deepStrictEqual(late, { kind: "loan", ref: "L1", name: "Ana Cruz", late: true }); assert.strictEqual(onTime.late, false);
+  assert.deepStrictEqual(app, { kind: "application", ref: "DP-1", name: "Ivy Co", late: false });
+  assert.strictEqual(U.aboutOfLoan(null), null); assert.strictEqual(U.aboutOfLoan({ ref: "L1" }), null); assert.strictEqual(U.aboutOfApplication({ name: "x" }), null);
+  const ADMIN2 = { ...ADMIN, contacts: [], historyOf: () => ({ history: { loanCount: 0 }, label: { en: "none", fil: "wala" }, refs: [], possible: 0 }) };
+  const WANT_ABOUT = [[late, ["borrower", "credit_history", "comaker"]], [onTime, ["borrower", "credit_history", "comaker"]], [app, ["borrower", "credit_history", "comaker"]]];
+  for (const [about, intents] of WANT_ABOUT) for (const lang of ["en", "fil"]) {
+    const qs = U.aboutQuestions(about, lang);
+    assert.strictEqual(qs.length, 3); assert.strictEqual(new Set(qs).size, 3);
+    qs.forEach((q, i) => {
+      const r = K.answer(q, ADMIN2, null, { langPref: lang, about });
+      assert.strictEqual(r.intent, intents[i], `${lang}: "${q}" → ${r.intent}`);
+      assert.match(r.text + r.lines.join(" "), new RegExp(about.name), `${q}: names the borrower`);
+    });
+  }
+  assert.match(K.answer(U.aboutQuestions(late)[0], ADMIN, null, { ...EN, about: late }).text, /^Ana Cruz \(L1,/);
+  assert.match(K.answer(U.aboutQuestions(app)[0], ADMIN, null, { ...EN, about: app }).text, /Application DP-1 is Under CI/);
+  assert.deepStrictEqual(U.aboutQuestions(late), ["Why is this overdue?", "Payment history", "Who vouches for this borrower?"], "a late loan: why");
+  assert.deepStrictEqual(U.aboutQuestions(onTime), ["How much is still owed?", "Payment history", "Who vouches for this borrower?"], "a loan that is not late: how much is owed");
+  assert.deepStrictEqual(U.aboutQuestions(app), ["What is the status of this application?", "Payment history", "Who vouches for this borrower?"], "an application: its status");
+  assert.deepStrictEqual(U.aboutQuestions(late, "fil"), ["Bakit overdue ito?", "Kasaysayan ng bayad", "Sino ang nagpapatunay sa borrower na ito?"]);
+  assert.deepStrictEqual(U.aboutQuestions(null), []);
+  assert.notStrictEqual(U.aboutQuestions(late, "fil")[0], U.aboutQuestions(late, "en")[0]);
+  assert.ok(U.canAskAbout("lgu_admin") && U.canAskAbout("coop_officer") && U.canAskAbout("city_councilor") && !U.canAskAbout("msme_borrower") && !U.canAskAbout(undefined));
+});
+
+test("R2-A6 the page: a loan row and an application file open the panel on that record; the panel shows the chip, passes the record with every question, and a new chat forgets it", () => {
+  assert.match(JSX, /aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout \} from "\.\/shell\/kausapUi\.js"/);
+  // the Loans row: a small round button on a wide screen, "Ask Kausap" under More on a phone; only for roles that have the assistant
+  assert.match(JSX, /const askAbout = \(\) => kausapAskOpen\(\{ about: aboutOfLoan\(r\) \}\);/);
+  assert.match(JSX, /const ask = canAskAbout\(user\.role\) && \(block\s*\? <ClxPillBtn[^\n]*testId="account-ask-kausap" onClick=\{askAbout\}/);
+  assert.match(JSX, /<MoreActions>\{history\}\{plan\}\{ask\}<\/MoreActions>/);
+  assert.match(JSX, /return \(<>\{history\}\{ask\}\{record\}\{plan\}<\/>\);/);
+  // the application file closes its window first (it would sit over the panel) and then opens the panel on that application
+  assert.match(JSX, /\{canAskAbout\(user\.role\) && \(\s*<div[^>]*>\s*<ClxPillBtn[^>]*testId="app-ask-kausap" onClick=\{\(\)=>\{ const about = aboutOfApplication\(selected\); setSelected\(null\); kausapAskOpen\(\{ about \}\); \}\}/);
+  // the panel: listens for the record, shows the chip and the questions, passes the record with each question and each retry
+  assert.match(JSX, /const a = e\.detail\?\.about; if \(a\?\.ref && a\?\.name\) \{ setAbout\(a\); setAboutUsed\(false\); \} setOpen\(true\);/);
+  assert.match(JSX, /about: on = about, echo = null/);
+  assert.match(JSX, /store\.kausapAsk\?\.\(t, \{ useLocal: local, prev, drop, pick, add, about: on,/);
+  assert.match(JSX, /asked:\{ q:t, prev, drop, pick, add, about: on \}/); assert.match(JSX, /retry: failed \? \{ t, opts: \{ prev, drop, pick, add, about: on \} \} : null/);
+  assert.match(JSX, /pending\.current = \{ t, opts: \{ prev, drop, pick, add, about: on, echo \} \};/);
+  assert.match(JSX, /about: m\.asked\.about, record: false/);
+  assert.match(JSX, /about: on \? `\$\{on\.ref\} · \$\{on\.name\}` : null/);
+  assert.match(JSX, /data-testid="kausap-about-chip"/); assert.match(JSX, /data-testid="kausap-about-clear"[^>]*onClick=\{\(\) => \{ setAbout\(null\); setAboutUsed\(false\); \}\}/);
+  assert.match(JSX, /\{!aboutUsed && \(\s*<div data-testid="kausap-about-questions"/); assert.match(JSX, /aboutQuestions\(about, langPref === "fil" \? "fil" : "en"\)/);
+  assert.match(JSX, /if \(on\) setAboutUsed\(true\);/);
+  assert.match(JSX, /const clearChat = \(\) => \{[^\n]*setAbout\(null\); setAboutUsed\(false\); \};/);
+  // the store hands it to the engine
+  assert.match(JSX, /const kausapAnswer = async \(message, \{[^}]*add = null, about = null,/);
+  assert.match(JSX, /const opts = \{ prev, drop, add, about, prevBasis,/);
+  assert.match(JSX, /const kausapAsk = async \(message, \{[^}]*add = null, about = null,[^\n]*\n\s*const r = await kausapAnswer\(message, \{ useLocal, prev, drop, pick, add, about,/);
+});
 
 test("R2 panel width: 420 by default, 640 when larger, 520 docked only where the page keeps room, the whole width on a phone", () => {
   assert.strictEqual(U.panelWidth("normal", 1366, false), 420);

@@ -66,6 +66,9 @@ test("L1 every follow-up chip and example is understood as what it offers, in bo
     "Who is due this week?": "due_soon", "Sino ang due ngayong linggo?": "due_soon", "How many loans are overdue?": "overdue_count", "Ilan ang overdue?": "overdue_count",
     "What changed compared to last month?": "compare", "Ano ang nagbago ngayong buwan?": "compare", "What is our repayment rate?": "repayment_rate", "Ano ang repayment rate natin?": "repayment_rate",
     "Why did overdue go up?": "why", "Bakit tumaas ang overdue?": "why",
+    // R2 slice 2: the chips the new intents offer
+    "What is the penalty for a late payment?": "terms", "Ano ang multa kapag late magbayad?": "terms", "Who promised to pay today?": "promises", "Sino ang nangakong magbabayad ngayon?": "promises",
+    "How many days late are the overdue loans?": "aging", "Gaano na katagal ang mga overdue?": "aging", "Who vouches for this borrower?": "comaker", "Sino ang nagpapatunay sa borrower na ito?": "comaker",
   };
   const chips = new Set([...Object.values(K.FOLLOWUPS_EN), ...Object.values(K.FOLLOWUPS_FIL)].flat());
   const wrong = [];

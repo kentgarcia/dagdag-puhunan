@@ -106,6 +106,31 @@ HAND = {
    "what happens after approval", "paano i confirm ang pin sa mapa", "ano ang proseso", "how does the loan process work", "sino ang pwedeng mag reject",
    "sino ang nagre-release", "who checks the documents", "paano ang credit investigation", "ano ang mga hakbang", "how do i unlock a file",
    "what does this page do", "ano ang laman ng page na ito", "who approves loans", "ano ang bi ci checklist", "how long is the edit window"],
+ "terms": ["why is interest zero", "bakit walang interes ang loan", "why is there no collateral", "bakit walang kolateral", "do borrowers pay interest", "may interes ba ang loan",
+   "what protects the loan if there is no collateral", "ano ang nagpoprotekta sa loan kung walang kolateral", "what is the penalty for late payment", "magkano ang multa kapag late",
+   "what happens if an instalment is paid late", "ano ang mangyayari kapag nahuli ang hulog", "how is the penalty computed", "paano kinukuwenta ang multa", "is there a service fee",
+   "may service fee ba", "explain zero interest to a borrower", "ipaliwanag ang zero interest", "what are the loan terms", "ano ang terms ng loan", "is there a grace period",
+   "may palugit ba sa bayad", "why no collateral required", "bakit hindi hinihingan ng collateral", "ano ang patakaran sa multa", "late payment rule", "what do borrowers pay back", "how much is the weekly penalty", "ano ang multa kada linggo", "what is the late fee", "ano ang late fee", "what else does a borrower pay besides the loan", "ano pa ang binabayaran bukod sa utang", "do we charge borrowers anything extra", "may dagdag bang singil sa borrower"],
+ "aging": ["how many days past due are the overdue loans", "gaano na katagal ang overdue", "overdue by stage", "overdue ayon sa stage", "how many are more than 30 days late", "ilan ang lampas 30 araw",
+   "how many are seriously overdue", "ilan ang matagal nang overdue", "aging of overdue accounts", "aging of the overdue loans", "which loans are for review", "ilan ang para sa pagsusuri",
+   "days past due breakdown", "breakdown of overdue by days", "oldest overdue loans", "pinakamatagal na overdue", "longest overdue", "ilan ang lampas 90 araw",
+   "how many loans are 1 to 30 days late", "overdue buckets", "pinakamatagal na hindi nagbabayad", "how many loans are more than 60 days past due", "loans over 90 days past due", "ilan ang overdue nang higit sa 30 araw", "overdue accounts by number of days", "ilang araw nang lampas ang mga overdue", "stage of each overdue loan", "how many overdue loans are in the serious stage", "ilan ang nasa seryosong yugto ng overdue", "how late are the overdue loans", "how late are they", "how late are the overdue accounts"],
+ "promises": ["who promised to pay today", "sino ang nangakong magbabayad ngayon", "broken promises", "mga nasirang pangako", "who broke their promise to pay", "sino ang hindi tumupad sa pangako",
+   "promises to pay", "mga pangako na magbabayad", "who said they would pay today", "sino ang nagsabing magbabayad ngayon", "which promises were missed", "alin ang nasirang pangako",
+   "promise to pay due today", "sino ang kailangang sundan", "who needs a follow up", "accounts needing follow up", "mga account na kailangang sundan", "who should be called again", "sino ang dapat tawagan ulit", "who did not pay as they said", "sino ang hindi nagbayad ayon sa sinabi", "overdue loans with a promise",
+   "may pangako ba ang mga overdue", "promised payments", "nangakong magbabayad", "how many promises were kept", "ilang pangako ang natupad"],
+ "comaker": ["who vouches for <name>", "sino ang nagpapatunay kay <name>", "co-maker of <name>", "sino ang co-maker ni <name>", "does <name> have a co-maker", "may co-maker ba si <name>",
+   "who is the trusted contact of <name>", "sino ang trusted contact ni <name>", "co-makers with overdue loans", "mga co-maker na may overdue", "which co-makers are in arrears",
+   "co-makers na may atraso", "who is vouching for the applicant", "sino ang kasamang magpapatunay", "list of co-makers", "listahan ng mga co-maker", "applications with a co-maker concern",
+   "mga application na may problema sa co-maker", "who are the guarantors", "sino ang mga nagpapatunay", "reference person of <name>", "sino ang reference ni <name>", "check the co-maker of <name>", "who vouched for <name>", "sino ang nag-vouch para kay <name>", "trusted contact of <name>", "may kasamang magpapatunay ba si <name>", "co-makers who are also late on their own loan", "mga co-maker na may sariling utang na overdue", "sino ang kakilalang nagpatunay kay <name>"],
+ "credit_history": ["credit history of <name>", "payment history of <name>", "kasaysayan ng bayad ni <name>", "does <name> pay on time", "nagbabayad ba nang tama sa oras si <name>",
+   "has <name> borrowed before", "nangutang na ba dati si <name>", "earlier loans of <name>", "mga naunang loan ni <name>", "is <name> a repeat borrower", "repeat borrower ba si <name>",
+   "how reliable is <name>", "gaano ka-reliable si <name>", "past loans of <name>", "dating loan ni <name>", "did <name> ever pay late", "nahuli na ba magbayad si <name>",
+   "track record of <name>", "kasaysayan ng pagbabayad ni <name>", "has <name> been late before", "ilang loan na ang nakuha ni <name>", "how did <name> pay the earlier loan", "good payer ba si <name>", "show the loan history of <name>", "on time payment rate of <name>", "gaano kadalas late si <name>", "credit record of <name>"],
+ "insights": ["what insights do we have", "ano ang mga insight ngayong buwan", "anything unusual this month", "may kakaiba ba ngayong buwan", "what should i watch out for", "ano ang dapat bantayan",
+   "any warnings", "mga babala ngayong buwan", "what stands out in the portfolio", "ano ang agaw-pansin sa portfolio", "what are the risks right now", "ano ang mga panganib ngayon",
+   "key findings this month", "mga pangunahing natuklasan", "summary of the program's health", "buod ng kalagayan ng programa", "30 second summary", "mabilis na buod",
+   "what is going wrong", "ano ang hindi maganda", "what is going well", "program highlights", "give me the insights", "what are the main things to know this month", "ano ang mga mahalagang dapat malaman ngayong buwan", "are there warning signs in the numbers", "may mga babala ba sa numero", "how is the programme doing overall", "kumusta ang takbo ng programa", "what should the admin look at first", "ano ang dapat tingnan muna ng admin", "quick read on the portfolio", "mabilis na basa sa portfolio", "what did you notice this month", "ano ang napansin mo ngayong buwan", "what stands out this month", "what stands out", "anything that stands out", "what is notable this month"],
 }
 
 # Pattern step: courtesy words and details, only where they make sense for the question type.
@@ -117,11 +142,12 @@ DETAIL = {
  "pending_verification": [" sa <brgy>"], "visit_first": [" sa <brgy>", " ngayong linggo"], "plan_route": [" mula <brgy>", " bukas"], "make_report": [" para <month>", " <period>"],
  "due_soon": [" sa <brgy>", " ngayong linggo"], "compare": [""], "worst_barangay": [""], "sector": [""], "needs_decision": [""], "borrower": [""], "define": [""], "why": [" ngayong buwan", ""],
  "todo": [""], "howto": [""], "greet": [""], "help": [""],
+ "terms": [""], "aging": [" sa <brgy>", ""], "promises": [" sa <brgy>", ""], "comaker": [""], "credit_history": [""], "insights": [""],
 }
 TARGET = 36
 
 def heldout():
-    src = "const a=require('../tests/kausap.eval.js'),b=require('../tests/kausap.eval2.js');console.log(JSON.stringify([...a,...b,...b.NEXT].map(x=>x[1].toLowerCase())))"
+    src = "const a=require('../tests/kausap.eval.js'),b=require('../tests/kausap.eval2.js'),c=require('../tests/kausap.eval3.js');console.log(JSON.stringify([...a,...b,...b.NEXT,...c,...c.NEXT].map(x=>x[1].toLowerCase())))"
     out = subprocess.run(["node", "-e", src], cwd=HERE, capture_output=True, text=True, check=True).stdout
     return set(json.loads(out))
 HELD = heldout()

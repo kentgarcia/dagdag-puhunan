@@ -85,6 +85,7 @@ const termsText = {
     const ref = terms.basis.reference;
     return {
       title: ptPick(lang, "Why is there no interest and no collateral?", "Bakit walang interes at walang kolateral?"),
+      headline: { value: termsText.interestPct(terms), label: ptPick(lang, "interest, and no collateral", "interes, at walang kolateral") },
       pending: ref ? null : ptPick(lang,
         "The City has not yet given the official policy reference for this, so the wording below is the program's own explanation. The City will confirm it.",
         "Hindi pa naibibigay ng Lungsod ang opisyal na batayan ng patakarang ito, kaya ang pananalita sa ibaba ay paliwanag ng programa mismo. Kukumpirmahin ito ng Lungsod."),
