@@ -72,7 +72,7 @@ test("R3 each role sees its own next step: a button where it can act, the name o
   let n = NS.nextStep(app("Pending"), ctx("coop_officer"));
   assert.strictEqual(n.mine, true); assert.deepStrictEqual(n.action, { page: "applications", args: { refs: ["DP-2026-0099"], openRef: "DP-2026-0099", label: "Check the papers: DP-2026-0099" }, text: "Check the papers" });
   n = NS.nextStep(app("Under CI"), ctx("coop_officer"));
-  assert.strictEqual(n.action.page, "ci"); assert.strictEqual(n.action.args.openRef, "DP-2026-0099");
+  assert.strictEqual(n.action.page, "applications"); assert.strictEqual(n.action.args.openRef, "DP-2026-0099");
   // LGU Admin cannot check papers or investigate: no button, and the card names the Coop Officer
   for (const status of ["Pending", "Under Verification", "Under CI"]) {
     n = NS.nextStep(app(status), ctx("lgu_admin"));
@@ -126,11 +126,10 @@ test("R3 'who does what' is read from one place: How the program works and the c
   assert.match(fnBody("HowItWorksPage"), /holdersOf\(g\.cap\)/);
 });
 
-test("R3 the Applications list and the credit investigation open the application they are sent", () => {
-  const apps = fnBody("ApplicationsPage"), ci = fnBody("CIPage");
+test("R3 the Applications list opens the application it is sent (the papers check and the credit investigation are both in it)", () => {
+  const apps = fnBody("ApplicationsPage");
   assert.match(apps, /const ref = store\.navFilter\?\.page === "applications" && store\.navFilter\.openRef;/);
   assert.match(apps, /if \(a\) setSelected\(a\);/);
-  assert.match(ci, /nf\?\.page === "ci" && nf\.openRef\) setSelectedRef\(nf\.openRef\)/);
   // what the card sends is what those pages read: the page ids the stage table names (the papers check is taken in the Applications page)
-  assert.strictEqual(NAV.STAGE_GUIDE.Verification.page, "applications"); assert.strictEqual(NAV.STAGE_GUIDE.CI.page, "ci");
+  assert.strictEqual(NAV.STAGE_GUIDE.Verification.page, "applications"); assert.strictEqual(NAV.STAGE_GUIDE.CI.page, "applications");
 });

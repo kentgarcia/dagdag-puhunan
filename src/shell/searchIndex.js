@@ -82,9 +82,11 @@ function shortcuts({ role, pages, apps, repayments, users, today }) {
     const v = apps.filter((a) => a.status === "Pending" || a.status === "Under Verification");
     add("sc-verify", "To verify", ["verify", "verification", "pending", "papers", "suriin"], v, { page: "applications", filter: { refs: refs(v), papers: true, label: "To verify" } }, "verification");
   }
-  if (role === "coop_officer" && pages.has("ci")) {
+  // R3: the credit investigation queue is the same list, on the files Under CI that have no report yet.
+  if (role === "coop_officer" && pages.has("applications")) {
     const ci = apps.filter((a) => a.status === "Under CI" && !a.ciDecision);
-    add("sc-ci", "Credit investigations to do", ["investigation", "credit", "ci", "visit", "bisita"], ci, { page: "ci", filter: null }, "ci");
+    add("sc-ci", "Credit investigations to do", ["investigation", "credit", "ci", "visit", "bisita"], ci,
+      { page: "applications", filter: { refs: refs(ci), investigation: true, label: "Credit investigations to do" } }, "ci");
   }
   if ((role === "lgu_admin" || role === "city_councilor") && pages.has("applications")) {
     const w = apps.filter((a) => a.status === "Under CI" && a.ciDecision);

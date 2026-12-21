@@ -60,7 +60,7 @@ export const NAV_ITEMS = {
   lgu_admin: menu(HOME, APPS([["ci_reports", "CI Reports"]]), LOANS(["collections", "To collect"]), PEOPLE, INSIGHTS, ADMIN),
   coop_officer: menu(
     HOME,
-    APPS([["ci", "Credit Investigation"], ["ci_reports", "CI Reports"]], ["verification"]),
+    APPS([["ci_reports", "CI Reports"]], ["verification", "ci"]),
     LOANS(["collections", "To collect"], ["ocr", "Ledger Digitizer"]),
     PEOPLE,
   ),
@@ -101,6 +101,8 @@ export const pagesOfMenu = (navItems) => new Set((navItems || []).flatMap((g) =>
  */
 export const PAGE_ALIASES = {
   verification: { to: "applications", filter: { statuses: PAPERS_OPEN, papers: true, label: "Waiting for the papers check" } },
+  // The Credit Investigation queue is the same list, on the files Under CI; opening one lands on its Investigation tab.
+  ci: { to: "applications", filter: { statuses: ["Under CI"], investigation: true, label: "Waiting for the credit investigation" } },
 };
 
 /** Where a navigation request really goes: { page, filter }. A filter the link carries wins over the alias's own. */
@@ -154,7 +156,7 @@ export const STAGE_GUIDE = {
     borrower: { en: "A Coop Officer checks your papers against the list of requirements.", fil: "Sinusuri ng Coop Officer ang iyong mga papeles ayon sa listahan ng mga kailangan." },
   },
   CI: {
-    cap: "app.ci", page: "ci",
+    cap: "app.ci", page: "applications",
     does: "The Coop Officer visits the home and the business, talks to the character references and scores the application. The report recommends; it does not decide.",
     checks: "A weighted score and a recommendation. If the officer chooses a different recommendation from the system's, a written reason is required and is logged.",
     borrower: { en: "A Coop Officer visits your home and business and talks to your references. The result is a recommendation, not a decision.", fil: "Bumibisita ang Coop Officer sa iyong bahay at negosyo at kinakausap ang iyong mga reference. Rekomendasyon lamang ang resulta, hindi desisyon." },

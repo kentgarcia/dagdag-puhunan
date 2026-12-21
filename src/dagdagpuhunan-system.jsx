@@ -12,7 +12,8 @@ import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole, resolvePage } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
 import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights, papersChip, papersInProgress, PAPERS_PROGRESS_OPTS } from "./shell/papers.js";
-import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote } from "./shell/investigation.js";
+import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote, investigationChip, investigationAtStage } from "./shell/investigation.js";
+import { RANGE_PRESETS, RANGE_ORDER, rangeOf, inRange } from "./shell/listFilters.js";
 import { once, latestApplication, kausapCases, kausapContacts, kausapHistory, kausapMonthInsights } from "./shell/kausapData.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions, aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout } from "./shell/kausapUi.js";
 
@@ -14346,6 +14347,18 @@ function PapersChip({ app, p }) {
   );
 }
 
+// R3 5.2: the line under an Under CI file: where its investigation is (the same stage the Investigation tab shows).
+function InvestigationChip({ app, inv }) {
+  const c = investigationChip(app, inv, { stages: CI_STAGES });
+  if (!c) return null;
+  const col = c.tone === "green" ? G.textSuccess : c.tone === "amber" ? G.textWarn : G.textMuted;
+  return (
+    <div data-testid="investigation-chip" data-tone={c.tone} style={{ display:"flex", alignItems:"flex-start", gap:6, marginTop:6, fontSize:fz(12), lineHeight:1.35, color:col, ...F.medium }}>
+      <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:col, flexShrink:0, marginTop:4 }} />{c.text}
+    </div>
+  );
+}
+
 function ApplicationsPage({ store = {} }) {
   const { isMobile } = useResponsive();
   const { user = {}, search = "", apps = [], updateAppStatus, addApp, activeCategories = [] } = store;
@@ -14373,8 +14386,20 @@ function ApplicationsPage({ store = {} }) {
   // link, or the Pending / Under Verification chip) it says how far each is, can filter by it, and opens a file on its Papers tab.
   const [fProgress, setFProgress] = useState("all");
   const papersView = !isMsme && (!!linked?.papers || (!linked && (filter === "Pending" || filter === "Under Verification")));
-  useEffect(() => { setWinTab(papersView && selected && papersOpen(selected) ? "papers" : "overview"); }, [selected?.id]);
   useEffect(() => { if (!papersView) setFProgress("all"); }, [papersView]);
+  // R3 5.2: and it is the credit investigation queue. On the files Under CI (the "Waiting for the credit investigation" link, or the Under CI
+  // chip) each row says which stage its investigation is at, the list can be narrowed by stage, and a file opens on its Investigation tab.
+  const investigationView = !isMsme && (!!linked?.investigation || (!linked && filter === "Under CI"));
+  const [fStage, setFStage] = useState("all");
+  const [showCiProgress, setShowCiProgress] = useState(false);
+  useEffect(() => { if (!investigationView) { setFStage("all"); setShowCiProgress(false); } }, [investigationView]);
+  // Two filters that belong to no one view: the loan type, and when the file was submitted (a preset, or two dates).
+  const [fCat, setFCat] = useState("all");
+  const [fRange, setFRange] = useState("any");
+  const [fFrom, setFFrom] = useState("");
+  const [fTo, setFTo] = useState("");
+  const range = rangeOf(fRange, { from: fFrom, to: fTo }, { dateOf: phDateOf });
+  const appCats = useMemo(() => ["all", ...Array.from(new Set(apps.map(a => a.category).filter(Boolean)))], [apps]);
   // R3 5.2: the window's tabs. Staff see Papers (the check that used to be only on the Verification page); a borrower sees the file as before.
   const winLive = selected ? (apps.find(x => x.id === selected.id) || selected) : null;
   const papersNow = winLive && !isMsme ? papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(winLive, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(winLive, "Under CI") }) : null;
@@ -14389,6 +14414,8 @@ function ApplicationsPage({ store = {} }) {
   // The window shows the file as it stands: when the file changes while the window is open (the investigation starts here, the report goes in),
   // the snapshot follows. winLive is the same object as the snapshot until the store has a newer one, so this settles after one render.
   useEffect(() => { if (selected && winLive && winLive !== selected) setSelected(winLive); }, [winLive]);
+  // A file opens on the tab of the queue it was opened from: its papers, its investigation, or the overview.
+  useEffect(() => { setWinTab(selected && papersView && papersOpen(selected) ? "papers" : selected && investigationView && invTab ? "investigation" : "overview"); }, [selected?.id]);
   // IMP-01: the approving officer's queue — investigated files waiting for a decision.
   const awaiting = can(user, "app.approve") ? kpisOf(store).awaitingDecision.rows : [];   // R3-A2: the registry's rule, the same as Home
   const matchSearchOf = a => !search || [a.name, a.ref, a.barangay, a.business].some(v => String(v || "").toLowerCase().includes(search.toLowerCase()));
@@ -14399,26 +14426,28 @@ function ApplicationsPage({ store = {} }) {
   const paperRows = useMemo(() => isMsme ? {} : Object.fromEntries(apps.filter(papersOpen).map(a =>
     [a.id, papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(a, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(a, "Under CI") })])), [apps, isMsme]);
   const inProgressFilter = a => !papersView || papersInProgress(paperRows[a.id], fProgress);
+  const invOf = a => a.status === "Under CI" ? store.investigationFor?.(a.ref) : null;
+  const matchExtraOf = a => (fCat === "all" || a.category === fCat) && inRange(a.submitted, range);
+  const stageFilter = a => !investigationView || investigationAtStage(invOf(a), fStage);
   const filtered = apps.filter(a => {
     const matchSearch = matchSearchOf(a);
     const matchStatus = linked?.refs ? linked.refs.includes(a.ref)
       : linked?.editRequests ? pendingEditIds.has(a.id)
       : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter || (filter==="Paper files" && !!paperGaps(a)));
     const matchRole   = matchRoleOf(a);
-    return matchSearch && matchStatus && matchRole && inProgressFilter(a);
+    return matchSearch && matchStatus && matchRole && matchExtraOf(a) && inProgressFilter(a) && stageFilter(a);
   });
   // What each progress chip would show: the list as filtered, before the progress filter itself.
-  const progressCount = o => apps.filter(a => {
-    if (!matchSearchOf(a) || !matchRoleOf(a)) return false;
-    if (!(linked?.refs ? linked.refs.includes(a.ref) : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter))) return false;
-    return o === "all" ? !!paperRows[a.id] : papersInProgress(paperRows[a.id], o);
-  }).length;
-  // What each chip would show (same search and role rules as the list).
-  const countOf = s => apps.filter(a => matchSearchOf(a) && matchRoleOf(a) && (s === "All" || (s === "Paper files" ? !!paperGaps(a) : a.status === s))).length;
+  const inScope = a => matchSearchOf(a) && matchRoleOf(a) && matchExtraOf(a)
+    && (linked?.refs ? linked.refs.includes(a.ref) : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter));
+  const progressCount = o => apps.filter(a => inScope(a) && (o === "all" ? !!paperRows[a.id] : papersInProgress(paperRows[a.id], o))).length;
+  const stageCount = o => apps.filter(a => inScope(a) && investigationAtStage(invOf(a), o)).length;
+  // What each chip would show (same search, role, loan type and date rules as the list).
+  const countOf = s => apps.filter(a => matchSearchOf(a) && matchRoleOf(a) && matchExtraOf(a) && (s === "All" || (s === "Paper files" ? !!paperGaps(a) : a.status === s))).length;
   // S1: one page of rows at a time; search and filters still cover every application.
   const tableTop = useRef(null);
   const glow = useGlow(linked);
-  const pg = usePaged(glow.first(filtered), { id: "applications", resetKey: `${search}|${filter}|${JSON.stringify(linked || null)}|${glow.glow ? glow.glow.label : ""}`,
+  const pg = usePaged(glow.first(filtered), { id: "applications", resetKey: `${search}|${filter}|${JSON.stringify(linked || null)}|${glow.glow ? glow.glow.label : ""}|${fCat}|${fRange}|${fFrom}|${fTo}|${fStage}`,
     match: (a, d) => (d.ref && a.ref === d.ref) || (d.name && a.name === d.name) });
 
   const cardBox = { background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, minWidth:0 };
@@ -14507,6 +14536,45 @@ function ApplicationsPage({ store = {} }) {
           ))}
         </div>
       )}
+      {investigationView && (
+        <div role="group" aria-label="Filter: Any stage" data-testid="investigation-stage-chips" style={{ display:"flex", gap:8, marginBottom:16, ...(isMobile ? { overflowX:"auto", margin:"0 -16px 16px", padding:"0 16px 2px", WebkitOverflowScrolling:"touch" } : { flexWrap:"wrap" }) }}>
+          {["all", ...CI_STAGES.map(x => x.key)].map(o => (
+            <ApxChip key={o} label={o === "all" ? "Any stage" : CI_STAGES.find(x => x.key === o).label} count={stageCount(o)} active={fStage === o} pressed={fStage === o}
+              dot={{ assigned:APX_TONE.grey, field:APX_TONE.amber, employment:APX_TONE.amber, scoring:APX_TONE.amber, completed:APX_TONE.green }[o]} onClick={()=>setFStage(o)} />
+          ))}
+        </div>
+      )}
+      {investigationView && can(user, "app.ci") && (store.ciMetrics?.stalled || 0) > 0 && !showCiProgress && (
+        <BorrowerAlert tone="#F0A82B" icon="clock" title={`${store.ciMetrics.stalled} investigation${store.ciMetrics.stalled === 1 ? " has" : "s have"} stalled`}
+          action="Progress dashboard" onAction={()=>setShowCiProgress(true)} testId="ci-stalled" style={{ marginBottom:16 }}>
+          No update in over 7 days.
+        </BorrowerAlert>
+      )}
+      {!isMsme && (
+        <div role="group" aria-label="Filter by loan type and submission date" data-testid="list-filters" style={{ display:"flex", gap:8, marginBottom:16, flexWrap:"wrap", alignItems:"center" }}>
+          <CixSelect value={fCat} onChange={e=>setFCat(e.target.value)} options={appCats} allLabel="All loan types" />
+          <CixSelect value={fRange} onChange={e=>setFRange(e.target.value)} options={RANGE_ORDER} allLabel="Any submission date" labels={RANGE_PRESETS} neutral="any" />
+          {fRange === "custom" && (
+            <span style={{ display:"inline-flex", alignItems:"center", gap:6, flexWrap:"wrap", padding:"0 12px", minHeight:40, borderRadius:R.pill, background:cixSoftBg() }}>
+              <span style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>from</span>
+              <input type="date" aria-label="Submitted from" value={fFrom} onChange={e=>setFFrom(e.target.value)}
+                style={css.input({ marginBottom:0, width:136, padding:"5px 9px", border:"none", background:"transparent" })} />
+              <span style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>to</span>
+              <input type="date" aria-label="Submitted to" value={fTo} onChange={e=>setFTo(e.target.value)}
+                style={css.input({ marginBottom:0, width:136, padding:"5px 9px", border:"none", background:"transparent" })} />
+            </span>
+          )}
+          {(fCat !== "all" || fRange !== "any") && (
+            <ApxBtn kind="soft" onClick={()=>{ setFCat("all"); setFRange("any"); setFFrom(""); setFTo(""); }} style={{ minHeight:40 }}>Clear</ApxBtn>
+          )}
+          {investigationView && can(user, "app.ci") && (
+            <span style={{ marginLeft: isMobile ? 0 : "auto" }}>
+              <ApxChip label="Progress dashboard" active={showCiProgress} pressed={showCiProgress} testId="ci-progress-toggle" onClick={()=>setShowCiProgress(v => !v)} />
+            </span>
+          )}
+        </div>
+      )}
+      {investigationView && can(user, "app.ci") && showCiProgress && <div data-testid="ci-progress" style={{ marginBottom:16 }}><CIProgressDashboard store={store} /></div>}
       {filter === "Paper files" && !linked && (
         <ApxNote tone="amber" style={{ marginBottom:16 }}>
           Applications decided before the program forms were digital. They stay valid; their forms and documents are not yet encoded. New files cannot move forward incomplete.
@@ -14526,6 +14594,7 @@ function ApplicationsPage({ store = {} }) {
                   <BorrowerPill status={a.status} />
                 </div>
                 <PapersChip app={a} p={paperRows[a.id]} />
+                <InvestigationChip app={a} inv={invOf(a)} />
                 <div style={{ marginTop:6, fontSize:fz(15), color:G.textStrong, ...F.medium }}>{a.name}</div>
                 <div style={{ fontSize:fz(13), color:G.textBody, ...F.body }}>{[a.business, a.barangay].filter(Boolean).join(" · ")}</div>
                 {reasonOf(a)}
@@ -14563,6 +14632,7 @@ function ApplicationsPage({ store = {} }) {
                       <td style={{ ...td, color:G.textStrong, whiteSpace:"nowrap", ...F.figure }}>{formatPeso(a.amount)}</td>
                       <td style={td}><BorrowerPill status={a.status} />
                         <PapersChip app={a} p={paperRows[a.id]} />
+                        <InvestigationChip app={a} inv={invOf(a)} />
                         {reasonOf(a)}
                         {!isMsme && <div><ApxPaperFlag app={a} /></div>}</td>
                       <td style={{ ...td, color:G.textBody, ...F.body }}>{a.officer}</td>
@@ -15970,7 +16040,7 @@ function PapersCheck({ app, store = {}, onStarted }) {
           )}
           {unmet.length === 0 && (
             <ApxNote tone="green" style={{ flexBasis:"100%" }}>
-              The file moves to Under CI and opens in Credit Investigation, where you continue as Chief Investigator.
+              The file moves to Under CI and opens on its Investigation tab, where you continue as Chief Investigator.
             </ApxNote>
           )}
         </>)}
@@ -16019,7 +16089,7 @@ const weightedScore = s => CI_CRITERIA.reduce((t,c) => t + (Number(s?.[c.key]) |
 const scoreBand     = v => CI_BANDS.find(b => v >= b.min) || CI_BANDS[CI_BANDS.length-1];
 
 // ─── CI PAGES · SHARED LOOK (Cix) ────────────────────────────────────────────
-// The Credit Investigation and CI Reports pages share the borrower dashboard's look: flat cards on
+// The CI Reports page, the progress dashboard and the investigation share the borrower dashboard's look: flat cards on
 // the pale page, tinted tiles with filled icons, soft pills, one green accent.
 const CIX_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6", grey:"#8A968F" };
 const cixAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
@@ -16069,19 +16139,6 @@ function CixTile({ icon, tone, label, value, onOpen, active, testId, isMobile })
 
 function CixTiles({ cols, isMobile, children }) {
   return <div style={{ display:"grid", gridTemplateColumns: isMobile ? (cols > 3 ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)") : `repeat(${cols}, minmax(0,1fr))`, gap: isMobile ? 10 : 14, marginBottom: isMobile ? 12 : 16 }}>{children}</div>;
-}
-
-// Filter chip / tab: active = accent tint with a 1.5px accent border, inactive = soft grey.
-function CixChip({ active, onClick, children, testId }) {
-  const accent = cixAccent();
-  return (
-    <button type="button" onClick={onClick} data-testid={testId} aria-pressed={!!active}
-      style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:40, padding:"0 16px", borderRadius:R.pill, cursor:"pointer", fontSize:fz(13.5),
-               border:`1.5px solid ${active ? accent : "transparent"}`, background: active ? cixTint(accent) : cixSoftBg(),
-               color: active ? G.textStrong : G.textBody, ...(active ? { fontWeight:700 } : F.medium) }}>
-      {children}
-    </button>
-  );
 }
 
 // A pill-shaped dropdown filter, the same behaviour as FilterSelect with the soft look.
@@ -16234,231 +16291,9 @@ function CIProgressDashboard({ store = {} }) {
   );
 }
 
-function CIPage({ store = {} }) {
-  const { isMobile } = useResponsive();
-  const { apps = [], investigationFor } = store;
-  const [tab, setTab] = useState("queue");     // queue | progress
-  // Edit #4 — the queue was an unfiltered list. With sixty-odd applications an
-  // officer had no way to reach a specific one except by scrolling.
-  const [q, setQ]           = useState("");
-  const [fCat, setFCat]     = useState("all");
-  const [fStage, setFStage] = useState("all");
-  // Two bare date boxes sitting under an orphaned "Submitted" label read as
-  // fields to fill in, not as a filter — which is exactly how they were taken.
-  // A preset covers the cases an officer actually wants, and the two inputs only
-  // appear when someone deliberately asks for a custom span.
-  const [fRange, setFRange] = useState("any");
-  const [fFrom, setFFrom]   = useState("");
-  const [fTo, setFTo]       = useState("");
-
-  const RANGE_PRESETS = {
-    any:      { label:"Any submission date", days:null },
-    "7":      { label:"Submitted last 7 days",  days:7 },
-    "30":     { label:"Submitted last 30 days", days:30 },
-    "90":     { label:"Submitted last 90 days", days:90 },
-    custom:   { label:"Custom date range",      days:null },
-  };
-
-  // Resolved once, so the filter reads a plain from/to whichever way it was set.
-  const range = (() => {
-    if (fRange === "custom") return { from:fFrom, to:fTo };
-    const days = RANGE_PRESETS[fRange]?.days;
-    if (!days) return { from:"", to:"" };
-    return { from: phDateOf(new Date(Date.now() - days * 86400000)), to:"" };
-  })();
-
-  // Applications an officer may investigate. Under CI is the working set, but
-  // being able to look back at what was already concluded is part of doing the
-  // job — so application status is a filter rather than a hardcoded restriction.
-  const [fStatus, setFStatus] = useState("Under CI");
-  const CI_VISIBLE_STATUSES = ["Under CI", "Approved", "Rejected", "Under Verification"];
-  // P3: a rejection made at verification never reached CI, so it is not listed here.
-  const reachedCI = a => a.status !== "Rejected" || !!investigationFor?.(a.ref) || /credit investigation/i.test(rejectionReason(a) || "");
-  const allCiApps = apps.filter(a => CI_VISIBLE_STATUSES.includes(a.status) && reachedCI(a));
-
-  const ciApps = allCiApps.filter(a => {
-    const needle = q.trim().toLowerCase();
-    if (needle && !`${a.ref} ${a.name} ${a.business} ${formatAddress(a)} ${a.officer}`.toLowerCase().includes(needle)) return false;
-    if (fStatus !== "all" && a.status !== fStatus) return false;
-    if (fCat !== "all" && a.category !== fCat) return false;
-    if (range.from && a.submitted < range.from) return false;
-    if (range.to   && a.submitted > range.to)   return false;
-    if (fStage !== "all") {
-      const rec = investigationFor?.(a.ref);
-      if ((rec?.stage || "assigned") !== fStage) return false;
-    }
-    return true;
-  });
-  const ciCats = ["all", ...Array.from(new Set(allCiApps.map(a=>a.category).filter(Boolean)))];
-  const ciFiltered = q.trim() || fStatus!=="Under CI" || fCat!=="all" || fStage!=="all" || fRange!=="any";
-
-  // Keyed by reference, not by array index. An index-keyed selection silently
-  // switches to a different application the moment a filter changes the list —
-  // which, in a module that records findings against a named borrower, is the
-  // kind of bug that produces a report attached to the wrong person.
-  const [selectedRef, setSelectedRef] = useState(null);
-  const app = ciApps.find(a => a.ref === selectedRef) || ciApps[0] || {};
-  // R3 5.2: sent here from an application's "Next step": select that application.
-  useEffect(() => { const nf = store.navFilter; if (nf?.page === "ci" && nf.openRef) setSelectedRef(nf.openRef); }, [store.navFilter?.at]);
-
-  // If the current selection is filtered out, fall back deliberately and say so
-  // rather than silently landing on whatever is now first.
-  useEffect(() => {
-    if (selectedRef && !ciApps.some(a => a.ref === selectedRef)) setSelectedRef(null);
-  }, [ciApps.length, selectedRef]);
-
-  const inv = app.ref ? investigationFor?.(app.ref) : null;
-
-  // R3 5.2: open, submitted or record, and whether this person works on it (src/shell/investigation.js).
-  const rights = investigationRights(app, inv, { holds: cap => can(store.user, cap) });
-
-  const accent = cixAccent();
-  const gap = isMobile ? 12 : 16;
-  const stalledOpen = store.ciMetrics?.stalled || 0;
-
-  return (
-    <div style={{ padding: isMobile ? 16 : 28 }}>
-      <CixHeading isMobile={isMobile} title="Credit Investigation"
-        subtitle={"Weighted assessment · Financial 40% · Character 35% · Viability 25%"} />
-
-      {/* The queue answers "what is in front of me"; the dashboard answers
-          "how is this module performing". Separate questions, separate views. */}
-      <div style={{ display:"flex", gap:8, marginBottom:gap, flexWrap:"wrap" }}>
-        {[["queue","Investigation queue","ci"],["progress","Progress dashboard","monitoring"]].map(([k,label,icon])=>(
-          <CixChip key={k} active={tab===k} onClick={()=>setTab(k)}>
-            <Icon name={icon} size={14} color={tab===k ? accent : G.textMuted} /> {label}
-          </CixChip>
-        ))}
-      </div>
-
-      {tab === "progress" && <CIProgressDashboard store={store} />}
-      {tab === "queue" && (<>
-        {stalledOpen > 0 && (
-          <BorrowerAlert tone="#F0A82B" icon="clock" title={`${stalledOpen} investigation${stalledOpen === 1 ? " has" : "s have"} stalled`}
-            action="Progress dashboard" onAction={()=>setTab("progress")} style={{ marginBottom:gap }}>
-            No update in over 7 days.
-          </BorrowerAlert>
-        )}
-        <CixTiles cols={3} isMobile={isMobile}>
-          {/* P3 (27 Nov): the cards filter the list below; "Rejected" counts only files that reached CI. */}
-          <CixTile isMobile={isMobile} icon="clock" tone={CIX_TONE.blue} label="Pending CI" value={apps.filter(a=>a.status==="Under CI").length}
-            testId="ci-card-pending" active={fStatus==="Under CI"} onOpen={()=>{ setFStatus("Under CI"); setSelectedRef(null); }} />
-          <CixTile isMobile={isMobile} icon="check" tone={CIX_TONE.green} label="Approved" value={apps.filter(a=>a.status==="Approved").length}
-            testId="ci-card-approved" active={fStatus==="Approved"} onOpen={()=>{ setFStatus("Approved"); setSelectedRef(null); }} />
-          <CixTile isMobile={isMobile} icon="alert" tone={CIX_TONE.red} label="Rejected after CI" value={allCiApps.filter(a=>a.status==="Rejected").length}
-            testId="ci-card-rejected" active={fStatus==="Rejected"} onOpen={()=>{ setFStatus("Rejected"); setSelectedRef(null); }} />
-        </CixTiles>
-
-        <div style={cixCardBox(isMobile, { padding: isMobile ? 12 : "14px 16px", marginBottom:gap })}>
-          <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
-            <div style={{ flex: isMobile ? "1 1 100%" : "0 1 260px" }}>
-              <SearchBar value={q} onChange={setQ} />
-            </div>
-            <CixSelect value={fStatus} onChange={e=>setFStatus(e.target.value)}
-              options={["all", ...CI_VISIBLE_STATUSES]} allLabel="Any application status" />
-            <CixSelect value={fCat} onChange={e=>setFCat(e.target.value)} options={ciCats} allLabel="All loan types" />
-            <CixSelect value={fStage} onChange={e=>setFStage(e.target.value)}
-              options={["all", ...CI_STAGES.map(x=>x.key)]} allLabel="Any investigation stage"
-              labels={CI_STAGES.reduce((m,x)=>((m[x.key]=x.label),m),{})} />
-            <CixSelect value={fRange} onChange={e=>setFRange(e.target.value)}
-              options={Object.keys(RANGE_PRESETS)} allLabel="Any submission date"
-              labels={RANGE_PRESETS} neutral="any" />
-            {fRange === "custom" && (
-              <span style={{ display:"inline-flex", alignItems:"center", gap:6, flexWrap:"wrap", padding:"0 12px", minHeight:40, borderRadius:R.pill, background:cixSoftBg() }}>
-                <span style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>from</span>
-                <input type="date" aria-label="Submitted from" value={fFrom}
-                  onChange={e=>setFFrom(e.target.value)}
-                  style={css.input({ marginBottom:0, width:136, padding:"5px 9px", border:"none", background:"transparent" })} />
-                <span style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>to</span>
-                <input type="date" aria-label="Submitted to" value={fTo}
-                  onChange={e=>setFTo(e.target.value)}
-                  style={css.input({ marginBottom:0, width:136, padding:"5px 9px", border:"none", background:"transparent" })} />
-              </span>
-            )}
-            {ciFiltered && (
-              <CixPillBtn
-                onClick={()=>{ setQ(""); setFStatus("Under CI"); setFCat("all"); setFStage("all"); setFRange("any"); setFFrom(""); setFTo(""); }}>
-                Clear
-              </CixPillBtn>
-            )}
-            <span style={{ marginLeft:"auto", fontSize:fz(13), color:G.textMuted, ...F.body }}>
-              {ciApps.length} of {allCiApps.length} shown
-            </span>
-          </div>
-        </div>
-
-      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap, alignItems:"start" }}>
-        <div style={cixCardBox(isMobile)}>
-          {/* A dropdown cannot be searched or scanned. Filtering a collapsed
-              picker shows the officer nothing about what they are choosing
-              between, so the filters above it appeared to do nothing. The
-              selector is a list, and selection is keyed by reference — an
-              index-keyed selection jumps to a different borrower whenever a
-              filter changes the list, which in this module means findings
-              recorded against the wrong person. */}
-          <div style={{ marginBottom:16 }}>
-            <CixTitle isMobile={isMobile} style={{ marginBottom:12 }}>Select application ({ciApps.length})</CixTitle>
-            {ciApps.length === 0 ? (
-              <CixEmpty icon="ci" title="No applications match these filters."
-                sub="Widen the status filter or clear the search." />
-            ) : (
-              <div style={{ maxHeight:300, overflowY:"auto", border:`1px solid ${G.border}`, borderRadius:12 }}>
-                {ciApps.map(a => {
-                  const rec = investigationFor?.(a.ref);
-                  const stage = CI_STAGES.find(st => st.key === (rec?.stage || "assigned"));
-                  const active = a.ref === app.ref;
-                  return (
-                    <div key={a.id} role="button" tabIndex={0}
-                      onClick={()=>setSelectedRef(a.ref)}
-                      onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setSelectedRef(a.ref); } }}
-                      style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", padding:"12px 14px", cursor:"pointer",
-                               borderBottom:`1px solid ${G.border}`,
-                               background: active ? cixTint(accent, "0D", "14") : "transparent", boxShadow: active ? `inset 3px 0 0 ${accent}` : "none" }}>
-                      <div style={{ minWidth:0, flex:"1 1 170px" }}>
-                        <div style={{ fontSize:fz(13.5), color:G.textStrong, ...F.medium, overflowWrap:"anywhere" }}>
-                          {a.name}
-                          <span style={{ color:G.textMuted, fontWeight:400, marginLeft:7, fontSize:fz(12) }}>{a.ref}</span>
-                        </div>
-                        <div style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>
-                          {formatAddress(a)}
-                        </div>
-                        <div style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>
-                          {formatPeso(a.amount)} · {a.submitted}
-                        </div>
-                      </div>
-                      <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
-                        <BorrowerPill status={a.status} />
-                        {stage && <BorrowerPill tone="grey" label={stage.label} />}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <CixNote style={{ marginBottom:16 }}>
-            <span style={{ color:accent, ...F.medium }}>{app.ref || "No application selected"}{app.name ? ` — ${app.name}` : ""}</span>
-          </CixNote>
-          {app.ref && <InvestigationRecord key={app.ref} app={app} store={store} edit={rights.edit} />}
-        </div>
-
-        <div style={cixCardBox(isMobile)}>
-          {app.ref ? (<>
-            <InvestigationNote state={rights.state} edit={rights.edit} />
-            <InvestigationAssessment key={app.ref} app={app} store={store} edit={rights.edit} />
-          </>) : (
-            <CixEmpty icon="ci" title="Select an application." sub="The assessment appears here." />
-          )}
-        </div>
-      </div>
-      </>)}
-    </div>
-  );
-}
-
 // ─── INVESTIGATION (R3 5.2) ─────────────────────────────────────────────────
-// The credit investigation is part of the application: the Credit Investigation page and the application window's Investigation tab draw
-// the same two parts. The rules (open, submitted, record; who may edit) are in src/shell/investigation.js. Both parts are keyed by the
+// The credit investigation is part of the application: it is drawn in the application window's Investigation tab (the Credit Investigation page
+// that used to draw it is gone; the Applications list is its queue). The rules (open, submitted, record; who may edit) are in src/shell/investigation.js. Both parts are keyed by the
 // application by whoever draws them, so the sliders and notes of one file never carry over to the next.
 // The forms, what the system recorded by itself, and the two notes.
 function InvestigationRecord({ app, store = {}, edit = true }) {
@@ -16770,7 +16605,7 @@ function InvestigationNote({ state, edit }) {
   return <CixNote tone={state === "submitted" ? CIX_TONE.green : CIX_TONE.blue} icon={state === "submitted" ? "check" : undefined} role="status" style={{ marginBottom:16 }}>{text}</CixNote>;
 }
 
-// The Investigation tab of the application window: the same two parts as the Credit Investigation page, one under the other, for this file.
+// The Investigation tab of the application window: the two parts of the investigation, one under the other, for this file.
 function InvestigationTab({ app, store = {} }) {
   const inv = store.investigationFor?.(app.ref);
   const rights = investigationRights(app, inv, { holds: cap => can(store.user, cap) });
@@ -25189,7 +25024,7 @@ function BorrowerAccountsPanel({ store = {} }) {
 // that can view the application's documents, and never appears in a list.
 // Items 2.2, 2.3 · H6: the original scan and the other documents sit at the top
 // of the application file, so whoever verifies or assesses can open the paper
-// beside the encoded values. Opened from Verification, Credit Investigation,
+// beside the encoded values. Opened from the application window, the Investigation tab,
 // Applications and My Loan Status alike, since all of them open this file.
 function ApplicationDocuments({ app, store = {}, flat = false }) {
   const user = store.user || {};
@@ -25988,13 +25823,12 @@ const PAGE_HELP = {
   dashboard: { staff:"A summary of the programme and of what needs attention. Numbers open the list they count.",
                en:"Your loan at a glance: what you have paid, what is left, your next payment and where your application is.",
                fil:"Ang iyong pautang sa isang tingin: nabayaran, natitira, susunod na bayad, at kung nasaan ang iyong aplikasyon." },
-  applications: { staff:"Every application. Use the status buttons to filter; on Pending and Under Verification each file shows how far its papers check is, and you can filter by that. Encode for a Borrower starts a new one from the paper form; View opens a file: Overview, Papers (tick the papers, then Start credit investigation) and Investigation. The LGU Admin approves or rejects from “Awaiting your decision”." },
+  applications: { staff:"Every application. Use the status buttons to filter; on Pending and Under Verification each file shows how far its papers check is, and you can filter by that. Encode for a Borrower starts a new one from the paper form; On Under CI each file shows which stage its investigation is at, and you can filter by that; the loan type and the submission date filter every list. View opens a file: Overview, Papers (tick the papers, then Start credit investigation) and Investigation (score the three criteria, record the home visit and character notes, attach evidence and submit the report; the report recommends, it does not decide). The LGU Admin approves or rejects from “Awaiting your decision”." },
   apply: { en:"Shows whether you can apply for a loan now. If you can, start here with your paper form or by filling in the form. If you already have a loan, it shows its progress and what your application still needs.",
            fil:"Makikita rito kung maaari kang mag-apply ngayon. Kung maaari, magsimula rito gamit ang papel na form o sa pagpuno ng form. Kung may pautang ka na, makikita rito ang takbo nito at ang kulang pa sa iyong aplikasyon." },
   my_docs: { en:"The documents kept with your application. Add a photo or PDF of a valid ID, certificate or other requirement.",
              fil:"Ang mga dokumentong nakatabi sa iyong aplikasyon. Magdagdag ng litrato o PDF ng valid ID, sertipiko o iba pang requirement." },
   my_loan: { en:"Your application form, routing slip and repayment schedule.", fil:"Ang iyong application form, routing slip at iskedyul ng pagbabayad." },
-  ci: { staff:"Credit investigations. Score the three criteria, record the home visit and character notes, attach evidence and submit the report. The report recommends; the LGU Admin decides." },
   ci_reports: { staff:"Completed credit investigation reports. Click a borrower's name to open the application file; download or print the formatted report." },
   borrowers: { staff:"Every borrower and their loan history." },
   collections: { staff:"Record payments at the counter or post a field round. Accounts that are overdue come first, then those due soonest." },
@@ -26667,11 +26501,11 @@ const kausapDocs = (role) => {
     docs.push({ id:"add-user", title:"Adding a staff account",
       text:`Your role cannot add accounts. Staff accounts are added in User Management by the ${[...new Set(STAFF_ROLES.filter(r => ROLE_CAPABILITIES[r]?.includes("user.manage")).map(roleLabel))].join(" or the ")}.` });
   const attach = [];
-  if (mineIds.has("ci")) attach.push(`evidence for an investigation: open ${whereIs(role, "ci")}, open the investigation and click “Attach documents” (the signed CI report goes there too)`);
+  if (ROLE_CAPABILITIES[role]?.includes("app.ci")) attach.push(`evidence for an investigation: open ${whereIs(role, "applications")}, open the application, go to its Investigation tab and click “Attach documents” (the signed CI report goes there too)`);
   if (nav.some(it => it.id === "applications") && ROLE_CAPABILITIES[role]?.includes("app.encode")) attach.push("a paper application form: Applications › Encode for a Borrower, where the scan is kept with the application");
   docs.push({ id:"attach", title:"Uploading or attaching documents",
     text: attach.length ? `You can attach ${attach.join("; and ")}. Files can be JPG, PNG, WebP or PDF. Borrowers attach their own papers in My Documents.`
-                        : `Documents are attached by the Coop Officer (Credit Investigation) and by borrowers (My Documents). Your role can open the files but not attach them.` });
+                        : `Documents are attached by the Coop Officer (in the investigation) and by borrowers (My Documents). Your role can open the files but not attach them.` });
   for (const [term, def] of GLOSSARY) docs.push({ id:`term:${term}`, title:term, text:def });
   const has = id => nav.some(it => it.id === id || (it.also || []).includes(id));
   docs.push({ id:"requirements", title:"Requirements for a new borrower", page: has("applications") ? "applications" : undefined, pageTitle:"Applications",
@@ -26688,8 +26522,8 @@ const kausapDocs = (role) => {
     text:`An application moves ${path.join(" → ")}. It can be rejected while ${rejectFrom.join(", ")}. An active loan turns Overdue when an instalment is unpaid after its due date and returns to Active when it is paid up.` });
   docs.push({ id:"step-verify", title:"Verification step", page:apps, pageTitle:"Applications",
     text:`${who("app.verify")} checks the papers of a Pending application against the requirements checklist: open the application and use its Papers tab (the Pending and Under Verification buttons on the Applications page list every application waiting for this check, with how far each is). When everything is complete the file is forwarded to credit investigation (Under CI); it can also be rejected.` });
-  docs.push({ id:"step-ci", title:"Credit investigation step", page: has("ci") ? "ci" : apps, pageTitle: has("ci") ? "Credit Investigation" : "Applications",
-    text:`${who("app.ci")} conducts the credit investigation: the home and business visit, character references and a weighted score. The report recommends; it does not decide.` });
+  docs.push({ id:"step-ci", title:"Credit investigation step", page:apps, pageTitle:"Applications",
+    text:`${who("app.ci")} conducts the credit investigation: the home and business visit, character references and a weighted score. Open the application and use its Investigation tab (the Under CI button on the Applications page lists every file in the investigation, with the stage each is at). The report recommends; it does not decide.` });
   docs.push({ id:"step-approve", title:"Approving or rejecting an application", page:apps, pageTitle:"Applications",
     text:`${who("app.approve")} approves or rejects an application after the credit investigation, from “Awaiting your decision” on the Applications page.` });
   docs.push({ id:"step-release", title:"Releasing a loan", page:apps, pageTitle:"Applications",
@@ -26789,14 +26623,14 @@ const WALK_STEPS = [
     why:"Nothing reaches the investigator incomplete.",
     target:[{ button:/Start credit investigation/ }, { rowOf:true, rowButton:/View/ }], done:c => ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed"].includes(c.app()?.status),
     run:async c => { await c.S().forwardToCI(c.app().id); } },
-  { id:"brief", stage:2, role:"coop_officer", page:"ci", title:"Read the Katuwang case check", manual:true,
-    what:"Open the sample's investigation. Katuwang lists any disagreement between the forms, the ID, the map pin and other applications.",
+  { id:"brief", stage:2, role:"coop_officer", page:"applications", title:"Read the Katuwang case check", manual:true,
+    what:"Open the sample (View) on its Investigation tab. Katuwang lists any disagreement between the forms, the ID, the map pin and other applications.",
     why:"Mismatches are caught before the visit and the decision, not after release. It advises; it never decides.",
-    target:[{ rowOf:true }, { heading:/Katuwang|Case check/i }] },
-  { id:"ciforms", stage:2, role:"coop_officer", page:"ci", title:"Record the investigation",
+    target:[{ heading:/Katuwang|Case check/i }, { rowOf:true, rowButton:/View/ }] },
+  { id:"ciforms", stage:2, role:"coop_officer", page:"applications", title:"Record the investigation",
     what:"Fill in the BI/CI checklist (visit, sales, a neighbour interview), the officer's result, the recommended amount and the routing sign-offs.",
     why:"The recommendation rests on recorded facts that the approving officer can read.",
-    target:[{ rowOf:true }], done:c => walkDone(c.app(), ["ci", "review", "sign:prepared", "sign:conforme", "sign:bici", "amount"]),
+    target:[{ button:/^BI\/CI checklist/ }, { rowOf:true, rowButton:/View/ }], done:c => walkDone(c.app(), ["ci", "review", "sign:prepared", "sign:conforme", "sign:bici", "amount"]),
     run:async c => { const a = c.app(), me = c.me().name;
       await c.S().saveAppForm(a.id, "ci", { ...(a.forms?.ci || {}), dateConducted: todayISO(), businessAddress:"12 Mabini St., Narra", businessType:"Sari-sari store", salesFreq:"Daily",
         grossSales:"12000", openFreq:"Daily", stockFreq:"Weekly", stockSource:"Wholesaler in San Pedro", reason:"Add stock for the store", cityHelp:"no",
@@ -26806,10 +26640,10 @@ const WALK_STEPS = [
       await walkTick(); const a3 = c.app(), r = a3.forms?.routing || {};
       await c.S().saveAppForm(a3.id, "routing", { ...r, recommendedAmount: r.recommendedAmount || a3.amount,
         signoffs:{ ...(r.signoffs || {}), prepared: walkSign(me, "Monitoring Officer"), conforme: walkSign(me, "Secretary"), bici: walkSign(me, "Monitoring") } }); } },
-  { id:"cisubmit", stage:2, role:"coop_officer", page:"ci", title:"Submit the CI report",
+  { id:"cisubmit", stage:2, role:"coop_officer", page:"applications", title:"Submit the CI report",
     what:"Score the three criteria and press “Submit CI Report”.",
     why:"The report recommends; only the LGU Admin decides.",
-    target:[{ button:/Submit CI Report/ }, { rowOf:true }], done:c => !!c.app()?.ciDecision,
+    target:[{ button:/Submit CI Report/ }, { rowOf:true, rowButton:/View/ }], done:c => !!c.app()?.ciDecision,
     run:async c => { await c.S().submitCI(c.app().id, "Recommended for Approval", { total:8.3, scores:{ financial:8, character:9, viability:8 } }); } },
   { id:"approve", stage:3, role:"lgu_admin", page:"applications", title:"Approve the loan",
     what:"Open the sample from “Awaiting your decision” and press “Approve Loan”.",
@@ -27129,12 +26963,6 @@ const PAGE_TOURS = {
       { t:[{ heading:/^Bantay-Bayad/, tight:true }], title:"Who to visit first", body:"Bantay-Bayad ranks open loans by signs of trouble in their payment history, with the reasons. It ranks visits; it never decides a loan." },
       ASK_KAUSAP,
     ],
-    ci: [
-      { t:[{ button:/^Investigation queue/ }], title:"Your investigations", body:"The applications assigned to you for credit investigation." },
-      { t:[{ button:/^BI\/CI checklist/ }], title:"The investigation forms", body:"The BI/CI checklist, the poverty scorecard and the routing slip, filled in from the visit." },
-      { t:[{ heading:/^Katuwang/, tight:true }], title:"Katuwang case check", body:"Lists anything that disagrees between the forms, the ID, the map pin and other applications. It advises; you decide what to note." },
-      { t:[{ button:/^Upload CI report/ }], title:"The CI report", body:"Attach the signed report. The recommendation goes to the LGU Admin, who decides." },
-    ],
     collections: [
       { t:[{ button:/^To collect$/ }], title:"To collect", body:"Loans with a payment due soon or overdue." },
       { t:[{ button:/^Record payment$/ }], title:"Record a payment", body:"Enter the amount and the receipt number. The balance, the schedule and the reports update at once." },
@@ -27154,7 +26982,8 @@ const PAGE_TOURS = {
 const APPLICATIONS_TOUR = [
   { t:[{ button:/^Encode for a Borrower$/ }], title:"Encode for a Borrower", body:"Start an application for a borrower from their paper form. Upload a photo of the Pagtatasa form: when automatic reading is on, the applicant's boxes are filled in for you to check. A PDF is saved and typed in." },
   { t:[{ heading:/^Edit requests awaiting your decision/, tight:true }, { heading:/^Your edit requests/, tight:true }], title:"Edit requests", body:"Requests to change a locked file. The LGU Admin approves or denies; an approval opens the file to that officer for 24 hours." },
-  { t:[{ button:/^Under Verification$/ }], title:"Filter by status", body:"Show only the applications at one stage, from Pending to Closed or Rejected. On Pending and Under Verification each file shows how far its papers check is, and you can filter by that." },
+  { t:[{ button:/^Under Verification$/ }], title:"Filter by status", body:"Show only the applications at one stage, from Pending to Closed or Rejected. On Pending and Under Verification each file shows how far its papers check is, and you can filter by that. On Under CI it shows which stage its investigation is at." },
+  { t:[{ css:'[data-testid="list-filters"]' }], title:"Loan type and date", body:"Narrow any list to one loan type, or to the files submitted in the last 7, 30 or 90 days, or between two dates you choose." },
   { t:[{ css:'[data-testid="app-row"]' }], title:"One application", body:"Select View to open its file. Overview has the details and the decision buttons; Papers is the papers check; Investigation is the credit investigation. The forms, the documents and the history of every step are there too." },
 ];
 const CI_REPORTS_TOUR = [
@@ -27624,7 +27453,7 @@ function BorrowerTour({ user, page, onNav, onClose }) {
 // Live mode: the same eight stages as a read-only list; no sample, no role switch.
 function WalkthroughOverview({ onClose, onNav }) {
   const rows = [["Apply (assisted)", "Coop Officer, LGU Admin or Councilor", "Applications › Encode for a Borrower", "applications"],
-    ["Check the papers", "Coop Officer", "Applications › open the application › Papers › Start credit investigation", "applications"], ["Credit investigation", "Coop Officer", "Credit Investigation › BI/CI checklist › Submit CI Report", "ci"],
+    ["Check the papers", "Coop Officer", "Applications › open the application › Papers › Start credit investigation", "applications"], ["Credit investigation", "Coop Officer", "Applications › open the application › Investigation › BI/CI checklist › Submit CI Report", "applications"],
     ["Decide", "LGU Admin", "Applications › Awaiting your decision › Approve Loan", "applications"], ["Release", "LGU Admin", "Application file › Release loan", "applications"],
     ["Collect", "Coop Officer or LGU Admin", "Loans › To collect › Record payment; Borrower Map › Collection round", "collections"], ["Paid in full", "Coop Officer or LGU Admin", "The last payment closes the loan", "accounts"],
     ["Oversight", "LGU Admin, Councilor", "Dashboard, Reports, Kausap", "reports"]];
@@ -28577,7 +28406,6 @@ function AppShell() {
         if (user.role==="city_councilor") return <LguDashboard      store={S} />;
         return <LguDashboard store={S} />;
       case "applications":        return <ApplicationsPage   store={S} />;
-      case "ci":                  return <CIPage             store={S} />;
       case "ci_reports":          return <CIReportsPage      store={S} />;
       case "borrowers":           return <BorrowersPage      store={S} />;
       case "map":                 return <BorrowerMapPage    store={S} />;

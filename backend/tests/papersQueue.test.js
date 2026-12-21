@@ -42,7 +42,7 @@ test("R3 a progress chip keeps the files whose progress has that word, 'any' kee
 });
 
 test("R3 the old page id opens the Applications list on the files waiting for their papers; a link's own filter wins", () => {
-  assert.deepStrictEqual(Object.keys(N.PAGE_ALIASES), ["verification"]);
+  assert.deepStrictEqual(Object.keys(N.PAGE_ALIASES), ["verification", "ci"]);
   assert.strictEqual(N.PAGE_ALIASES.verification.to, "applications");
   const r = N.resolvePage("verification");
   assert.strictEqual(r.page, "applications");
@@ -54,7 +54,7 @@ test("R3 the old page id opens the Applications list on the files waiting for th
   // a page that was never an alias is left alone, with or without a filter
   const f = { refs: ["x"] };
   assert.deepStrictEqual(N.resolvePage("applications", f), { page: "applications", filter: f });
-  assert.deepStrictEqual(N.resolvePage("ci", null), { page: "ci", filter: null });
+  assert.deepStrictEqual(N.resolvePage("ci_reports", null), { page: "ci_reports", filter: null }, "the CI Reports page is still a page");
   assert.deepStrictEqual(N.resolvePage("accounts"), { page: "accounts", filter: null });
   assert.strictEqual(N.resolvePage("collections").page, "collections");
 });
@@ -66,7 +66,7 @@ test("R3 the old page id is named, found and allowed where it moved to", () => {
   assert.strictEqual(N.locate("msme_borrower", "verification"), null, "a borrower has no Applications page");
   assert.strictEqual(N.locate("super_admin", "verification"), null);
   assert.ok(N.NAV_ITEMS.coop_officer[0].items.find((i) => i.id === "applications").also.includes("verification"), "still a page id the Coop Officer's menu holds");
-  assert.deepStrictEqual(N.NAV_ITEMS.coop_officer[0].items.find((i) => i.id === "applications").tabs.map((t) => t.id), ["applications", "ci", "ci_reports"], "but no tab");
+  assert.deepStrictEqual(N.NAV_ITEMS.coop_officer[0].items.find((i) => i.id === "applications").tabs.map((t) => t.id), ["applications", "ci_reports"], "but no tab");
   assert.strictEqual(N.STAGE_GUIDE.Verification.page, "applications", "'How the program works' says the papers are checked in Applications");
   assert.ok(![...N.NAV_ITEMS.lgu_admin[0].items.find((i) => i.id === "applications").also].includes("verification"), "no role gains a page");
 });
@@ -93,10 +93,11 @@ test("R3 the list: the papers view, its progress chips, the line on each row, an
   assert.match(win, /const papersView = !isMsme && \(!!linked\?\.papers \|\| \(!linked && \(filter === "Pending" \|\| filter === "Under Verification"\)\)\);/);
   assert.match(win, /useEffect\(\(\) => \{ if \(!papersView\) setFProgress\("all"\); \}, \[papersView\]\);/, "leaving the papers view forgets the progress chip");
   assert.match(win, /const inProgressFilter = a => !papersView \|\| papersInProgress\(paperRows\[a\.id\], fProgress\);/);
-  assert.match(win, /return matchSearch && matchStatus && matchRole && inProgressFilter\(a\);/);
-  assert.match(win, /return o === "all" \? !!paperRows\[a\.id\] : papersInProgress\(paperRows\[a\.id\], o\);/, "a chip's count is the list as filtered, before the chip itself");
+  assert.match(win, /return matchSearch && matchStatus && matchRole && matchExtraOf\(a\) && inProgressFilter\(a\) && stageFilter\(a\);/);
+  assert.match(win, /\(o === "all" \? !!paperRows\[a\.id\] : papersInProgress\(paperRows\[a\.id\], o\)\)\)\.length;/, "a chip's count is the list as filtered, before the chip itself");
   // ...which is the same list the page shows: the same search, the same role, and the same link or status
-  assert.match(win, /const progressCount = o => apps\.filter\(a => \{\s*if \(!matchSearchOf\(a\) \|\| !matchRoleOf\(a\)\) return false;\s*if \(!\(linked\?\.refs \? linked\.refs\.includes\(a\.ref\) : linked\?\.statuses \? \(linked\.statuses\.includes\(a\.status\) && \(!linked\.ciDecision \|\| !!a\.ciDecision\)\) : \(filter==="All" \|\| a\.status===filter\)\)\) return false;/);
+  assert.match(win, /const inScope = a => matchSearchOf\(a\) && matchRoleOf\(a\) && matchExtraOf\(a\)\s*&& \(linked\?\.refs \? linked\.refs\.includes\(a\.ref\) : linked\?\.statuses \? \(linked\.statuses\.includes\(a\.status\) && \(!linked\.ciDecision \|\| !!a\.ciDecision\)\) : \(filter==="All" \|\| a\.status===filter\)\);/);
+  assert.match(win, /const progressCount = o => apps\.filter\(a => inScope\(a\) && \(o === "all"/);
   const shown = win.match(/const matchStatus = (linked\?\.refs[^;]*);/);
   assert.ok(shown && shown[1].includes('linked.refs.includes(a.ref)') && shown[1].includes('linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)'), "the list's own rule for a link, which the count repeats");
   assert.match(win, /onClick=\{\(\)=>setFProgress\(o\)\} \/>/, "a chip chooses its own word");
@@ -111,7 +112,7 @@ test("R3 the list: the papers view, its progress chips, the line on each row, an
   // the search the Verification page had by barangay is the list's search now
   assert.match(win, /const matchSearchOf = a => !search \|\| \[a\.name, a\.ref, a\.barangay, a\.business\]\.some\(v => String\(v \|\| ""\)\.toLowerCase\(\)\.includes\(search\.toLowerCase\(\)\)\);/);
   // the window opens on Papers from the papers view, and only for a file whose check is open
-  assert.match(win, /setWinTab\(papersView && selected && papersOpen\(selected\) \? "papers" : "overview"\)/);
+  assert.match(win, /setWinTab\(selected && papersView && papersOpen\(selected\) \? "papers" : selected && investigationView && invTab \? "investigation" : "overview"\)/);
 });
 
 test("R3 what the page says about itself no longer sends anyone to a Verification page", () => {

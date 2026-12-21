@@ -77,7 +77,7 @@ test("R3 a menu item's tabs are its aliases, with its own page first and no page
     }
   }
   assert.equal(whereIs("coop_officer", "verification", nav), "Applications", "a retired page is named by the page that holds it now");
-  assert.equal(whereIs("coop_officer", "ci", nav), "Applications › Credit Investigation");
+  assert.equal(whereIs("coop_officer", "ci", nav), "Applications", "the Credit Investigation tab is gone too: it is named by the page that holds it now");
   assert.equal(whereIs("lgu_admin", "collections", nav), "Loans › To collect");
   assert.equal(whereIs("lgu_admin", "accounts", nav), "Loans › All accounts");
   assert.equal(whereIs("lgu_admin", "dashboard", nav), "Home");
@@ -85,7 +85,7 @@ test("R3 a menu item's tabs are its aliases, with its own page first and no page
   assert.equal(whereIs("city_councilor", "accounts", nav), "Loans", "no tabs: just the item");
   assert.equal(whereIs("super_admin", "settings", nav), "User Management");
   assert.equal(whereIs("coop_officer", "logs", nav), null);
-  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "ci", "ci_reports", "accounts", "collections", "ocr", "borrowers", "map"], "Verification is no longer a tab");
+  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "ci_reports", "accounts", "collections", "ocr", "borrowers", "map"], "Verification and Credit Investigation are no longer tabs");
 });
 
 test("R3-A6 the journey page has a row for every stage, in order, drawn from the role table and the menu", async () => {
@@ -138,7 +138,7 @@ test("R3 the top-bar search finds a tab by its name and opens that tab's page", 
   const { searchStaff } = await load("searchIndex.js");
   const find = (role, q) => searchStaff({ role, query: q, navItems: nav[role], data: {}, today: "2026-12-21" }).flatMap((g) => g.key === "pages" ? g.items : []);
   assert.deepEqual(find("coop_officer", "verification"), [], "no tab of that name any more: the quick filter 'To verify' finds the papers queue instead");
-  assert.deepEqual(find("coop_officer", "credit investigation").map((i) => i.go.page), ["ci"]);
+  assert.deepEqual(find("coop_officer", "credit investigation"), [], "no tab of that name any more: the quick filter 'Credit investigations to do' finds the queue instead");
   assert.deepEqual(find("lgu_admin", "to collect").map((i) => i.go.page), ["collections"]);
   assert.ok(find("lgu_admin", "all accounts").some((i) => i.go.page === "accounts"), "the item's own tab name finds the item");
   assert.deepEqual(find("lgu_admin", "loans").map((i) => i.go.page), ["accounts"], "no duplicate row for the item and its first tab");

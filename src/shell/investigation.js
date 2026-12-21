@@ -68,3 +68,26 @@ export function investigationNote(state, edit) {
   if (state === "record") return "The investigation was done before this file moved on. This is the record.";
   return null;
 }
+
+// ── the Applications list as the investigation queue ───────────────────────────────────────────────
+// The Credit Investigation page was a queue of its own. Its job is now done by the Applications list filtered to files that are Under CI:
+// each row says how far its investigation is, and the list can be narrowed by that stage.
+
+/** The stage an investigation is at: a record that was never moved on is still at the first one. */
+export const investigationStage = (inv) => inv?.stage || "assigned";
+
+/**
+ * The line under an Under CI row: where the investigation is. null when the file is not being investigated (nothing to say) or has
+ * moved on. The first stage is grey (nobody has started), the others amber, and the report being in is green.
+ */
+export function investigationChip(app, inv, { stages = [] } = {}) {
+  const state = investigationState(app, inv);
+  if (state === "submitted") return { text: "Investigation · Report in", tone: "green" };
+  if (state !== "open") return null;
+  const key = investigationStage(inv);
+  const label = stages.find((s) => s.key === key)?.label || key;
+  return { text: `Investigation · ${label}`, tone: key === "assigned" ? "grey" : "amber" };
+}
+
+/** Whether a file is at the stage the filter names ("all" is every file). */
+export const investigationAtStage = (inv, option) => option === "all" || investigationStage(inv) === option;

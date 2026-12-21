@@ -128,7 +128,7 @@ test("R3 the window: staff get Overview and Papers tabs, a borrower gets none; i
   const win = fnBody("ApplicationsPage");
   assert.match(win, /const \[winTab, setWinTab\] = useState\("overview"\);/);
   assert.match(win, /const papersView = !isMsme && \(!!linked\?\.papers \|\| \(!linked && \(filter === "Pending" \|\| filter === "Under Verification"\)\)\);/);
-  assert.match(win, /useEffect\(\(\) => \{ setWinTab\(papersView && selected && papersOpen\(selected\) \? "papers" : "overview"\); \}, \[selected\?\.id\]\);/);
+  assert.match(win, /useEffect\(\(\) => \{ setWinTab\(selected && papersView && papersOpen\(selected\) \? "papers" : selected && investigationView && invTab \? "investigation" : "overview"\); \}, \[selected\?\.id\]\);/);
   assert.match(win, /const winTabs = isMsme \? \[\] : \[\s*\{ id:"overview", label:"Overview" \},\s*\{ id:"papers", label:"Papers", sub: papersNow && papersOpen\(winLive\) \? `\$\{papersNow\.done\} of \$\{papersNow\.total\}` : null,/);
   assert.match(win, /const papersNow = winLive && !isMsme \? papersProgress\(/);
   assert.match(win, /\{winTabs\.length > 0 && <FileTabs tabs=\{winTabs\} value=\{winTab\} onChange=\{setWinTab\} label=\{`Application \$\{selected\.ref\}`\} idp="aw" \/>\}/);

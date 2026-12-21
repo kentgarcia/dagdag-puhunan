@@ -8,7 +8,7 @@ const load = () => import(pathToFileURL(path.join(__dirname, "../../src/shell/se
 const nav = (...ids) => [{ group: "x", items: ids.map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1), icon: id })) }];
 const NAV = {
   lgu_admin: nav("dashboard", "applications", "borrowers", "accounts", "map", "logs", "settings"),
-  coop_officer: nav("dashboard", "applications", "verification", "ci", "borrowers", "accounts", "map"),
+  coop_officer: nav("dashboard", "applications", "borrowers", "accounts", "map"),
   city_councilor: nav("dashboard", "applications", "borrowers", "accounts", "logs", "settings"),
   super_admin: nav("settings", "logs"),
 };

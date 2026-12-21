@@ -131,21 +131,18 @@ test("R3 the Next step for an application under investigation switches to the In
   const a = app("Under CI", { name: "X" });
   assert.deepStrictEqual(NS.nextStep(a, { ...coop, tabs: ["overview", "papers", "investigation"] }).action, { tab: "investigation", text: "Open the investigation" });
   const without = NS.nextStep(a, { ...coop, tabs: ["overview", "papers"] }).action;
-  assert.strictEqual(without.page, "ci", "with no such tab it goes to the page, as it did");
+  assert.strictEqual(without.page, "applications", "with no such tab it goes to the list, which opens the file");
   assert.deepStrictEqual(without.args, { refs: ["DP-1"], openRef: "DP-1", label: "Open the investigation: DP-1" });
-  assert.strictEqual(NS.nextStep(a, coop).action.page, "ci");
+  assert.strictEqual(NS.nextStep(a, coop).action.page, "applications");
   assert.strictEqual(NS.nextStep(a, { ...coop, holds: holds("lgu_admin"), tabs: ["investigation"] }).action, null, "someone who does not carry it out gets no button");
   assert.strictEqual(NS.stepOf(a).tab, "investigation");
   assert.strictEqual(NS.stepOf(app("Under CI", { ciDecision: DECISION })).tab, undefined, "after the report the step is the decision, taken in the Overview");
 });
 
-test("R3 one set of parts: the page and the window draw the investigation with the same components, and the page keeps none of its own", () => {
-  const page = fnBody("CIPage");
-  assert.match(page, /<InvestigationRecord key=\{app\.ref\} app=\{app\} store=\{store\} edit=\{rights\.edit\} \/>/);
-  assert.match(page, /<InvestigationNote state=\{rights\.state\} edit=\{rights\.edit\} \/>/);
-  assert.match(page, /<InvestigationAssessment key=\{app\.ref\} app=\{app\} store=\{store\} edit=\{rights\.edit\} \/>/);
-  assert.match(page, /const rights = investigationRights\(app, inv, \{ holds: cap => can\(store\.user, cap\) \}\);/);
-  assert.doesNotMatch(page, /setScores|setOverride|submitCI|advanceStage|setSubmitted|<EvidencePanel|<ContactChecks|CI_CRITERIA/, "the page keeps no copy of the scoring or the progress");
+test("R3 one set of parts: the investigation is drawn in the window's tab and nowhere else; the page that drew it is gone", () => {
+  assert.doesNotMatch(JSX, /function CIPage\(/, "the Credit Investigation page is retired");
+  assert.doesNotMatch(JSX, /case "ci":/, "and so is its route (the page id is an alias)");
+  assert.doesNotMatch(JSX, /<CIPage\b/);
   const tab = fnBody("InvestigationTab");
   assert.match(tab, /const rights = investigationRights\(app, inv, \{ holds: cap => can\(store\.user, cap\) \}\);\s*if \(!rights\.read\) return null;/);
   assert.match(tab, /<InvestigationRecord key=\{`r-\$\{app\.ref\}`\} app=\{app\} store=\{store\} edit=\{rights\.edit\} \/>/);
