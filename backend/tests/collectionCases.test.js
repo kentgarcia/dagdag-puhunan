@@ -164,31 +164,9 @@ test("R8 migration 025 and the API stay in step: the same limits, the same funct
   assert.deepEqual([...called].sort(), [...args].sort());
 });
 
-// ─── the route, with a stand-in for the database ─────────────────────────────
-let hasDeps = true; try { require.resolve("express"); } catch { hasDeps = false; }
+// ─── the route, with a stand-in for the database (tests/loansHarness.js) ─────
+const { hasDeps, mountLoans, post } = require("./loansHarness");
 const routeTest = (name, fn) => test(name, { skip: !hasDeps && "backend packages not installed (npm install)" }, fn);
-function mountLoans() {
-  const stub = (rel, exp) => { const id = require.resolve(path.join(__dirname, "..", "src", rel)); require.cache[id] = { id, filename: id, loaded: true, exports: exp }; };
-  const S = { rpcCalls: [], rpcResult: null, selects: [], audits: [], role: "coop_officer" };
-  const db = {
-    rpc: async (name, args) => { S.rpcCalls.push({ name, args }); return S.rpcResult || { data: { id: 7, ref: "DP-X", ...args }, error: null }; },
-    from: () => { const b = { select(q) { S.selects.push(q); return b; }, order() { return b; }, then(res) { return Promise.resolve({ data: [], error: null }).then(res); } }; return b; },
-  };
-  // the real capability table and refusal handling; only the sign-in step is replaced
-  stub("lib/db.js", { admin: () => db, unwrap: (r) => { if (r.error) throw r.error; return r.data; }, forUser: () => db, actorStore: { run: (_s, next) => next() } });
-  stub("lib/audit.js", { record: async (_req, e) => { S.audits.push(e); }, refused: async (_req, e) => { S.audits.push({ ...e, outcome: "Refused" }); } });
-  stub("lib/settings.js", { get: async () => ({}) });
-  delete require.cache[require.resolve("../src/middleware/auth")];
-  const realAuth = require("../src/middleware/auth");
-  stub("middleware/auth.js", { ...realAuth, authenticate: (req, _res, next) => { req.user = { id: 3, full_name: "Officer", role: S.role }; req.db = db; next(); } });
-  stub("lib/notify.js", { notify: async () => {} });
-  delete require.cache[require.resolve("../src/routes/loans")];
-  const express = require("express");
-  const app = express(); app.use(express.json()); app.use("/api/loans", require("../src/routes/loans"));
-  app.use((err, _req, res, _next) => res.status(500).json({ error: String(err && err.message) }));
-  return new Promise((resolve) => { const srv = app.listen(0, "127.0.0.1", () => resolve({ S, srv, url: `http://127.0.0.1:${srv.address().port}/api/loans` })); });
-}
-const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
 routeTest("R8 POST /api/loans/:id/actions checks the entry, then hands exactly the checked values to the database function", async () => {
   const { S, srv, url } = await mountLoans();

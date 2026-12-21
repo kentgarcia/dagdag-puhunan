@@ -2,9 +2,9 @@
 /**
  * R8 · how late a loan is: the stage, the days late and the amount past due.
  *
- * The code between each pair of markers (delinquency, collection-cases) is copied verbatim into the
+ * The code between each pair of markers (delinquency, collection-cases, reminders) is copied verbatim into the
  * front end (src/dagdagpuhunan-system.jsx); backend/tests/delinquency.test.js fails if they differ.
- * Edit both together. The reminder job (R8, section 10.3.3) will use it on the server.
+ * Edit both together. The reminders raised at sign-in (R8, section 10.3.3) use it on the server.
  */
 // <delinquency>
 // R8 (21 Dec): how late a loan is, in one place. The stage is derived from the days late; nothing
@@ -174,5 +174,62 @@ function collectionMessage(lang, { name, amount, date }) {
 }
 // </collection-cases>
 
+// <reminders>
+// R8 (21 Dec): what a loan has to say today, for the reminders raised when staff sign in. A loan says one
+// thing at a time: how late it is (its stage), or that a payment is coming. Each event has a kind and a key
+// that name it for good, so it is raised once however many people sign in and however many days pass between
+// sign-ins. The same block sits in backend/src/lib/delinquency.js; tests keep the two copies identical.
+//   due_soon  a payment falls due in 1 to 3 days        key: the due date
+//   due_today a payment falls due today                 key: the due date
+//   stage     a late loan has reached a stage           key: the stage and the first missed due date
+// A stage reached more than STAGE_NOTICE_DAYS ago is recorded without a notice: the first sign-in after this
+// ships, or after a long break, must not announce every loan that has been late for months.
+const STAGE_NOTICE_DAYS = 14;
+const REMINDER_DIGEST = Object.freeze({
+  title: "Payment reminders",
+  order: Object.freeze(["due_today", "due_soon", "stage_serious", "stage_new"]),
+  lines: Object.freeze({
+    due_today:     Object.freeze(["1 instalment is due today", "{n} instalments are due today"]),
+    due_soon:      Object.freeze(["1 payment falls due in the next 3 days", "{n} payments fall due in the next 3 days"]),
+    stage_serious: Object.freeze(["1 loan is now seriously overdue or for review", "{n} loans are now seriously overdue or for review"]),
+    stage_new:     Object.freeze(["1 loan has just become late or overdue", "{n} loans have just become late or overdue"]),
+  }),
+});
+const rmDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : String(iso || ""); };
+const rmPeso = (n) => "\u20B1" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** loan: as for delinquencyOf(). → [{ kind, key, bucket, announce, dueDate?, daysToDue?, stage?, daysLate? }] (none, or one). */
+function reminderEventsOf(loan, today) {
+  const d = delinquencyOf(loan, today);
+  if (d.daysLate > 0) {
+    const stage = delinquencyStage(d.stage);
+    const reachedOn = caAddDays(d.firstMissedDue, stage.from);
+    return [{ kind: "stage", key: `${stage.id}:${d.firstMissedDue}`, stage: stage.id, daysLate: d.daysLate,
+             bucket: stage.id === "serious" || stage.id === "review" ? "stage_serious" : "stage_new",
+             announce: (Date.parse(today) - Date.parse(reachedOn)) / 86400000 <= STAGE_NOTICE_DAYS }];
+  }
+  if (d.stage === "due_soon" && d.nextDue) {
+    const kind = d.daysToDue === 0 ? "due_today" : "due_soon";
+    return [{ kind, key: d.nextDue, bucket: kind, announce: true, dueDate: d.nextDue, daysToDue: d.daysToDue }];
+  }
+  return [];
+}
+
+/** The borrower's own notice for a due_soon or due_today event; null for events only staff hear about. */
+function reminderNotice(event, { ref, amount }) {
+  if (event.kind === "due_today") return { title: "Payment due today", message: `${ref} \u2014 your payment of ${rmPeso(amount)} is due today.` };
+  if (event.kind === "due_soon") return { title: "Payment due soon", message: `${ref} \u2014 your payment of ${rmPeso(amount)} is due on ${rmDate(event.dueDate)}, in ${event.daysToDue} day${event.daysToDue === 1 ? "" : "s"}.` };
+  return null;
+}
+
+/** The staff summary for the events raised in one run: { bucket: count } → text, or null when there is nothing to say. */
+function reminderDigestText(counts) {
+  const parts = REMINDER_DIGEST.order.filter((b) => counts && counts[b] > 0)
+    .map((b) => REMINDER_DIGEST.lines[b][counts[b] === 1 ? 0 : 1].replace("{n}", counts[b]));
+  return parts.length ? parts.join("; ") + "." : null;
+}
+// </reminders>
+
 module.exports = { DELINQUENCY_STAGES, DUE_SOON_STAGE, DUE_SOON_DAYS, stageForDaysLate, delinquencyStage, delinquencyOf,
-  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, promiseStatusOf, caseOf, collectionMessage };
+  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, promiseStatusOf, caseOf, collectionMessage,
+  STAGE_NOTICE_DAYS, REMINDER_DIGEST, reminderEventsOf, reminderNotice, reminderDigestText };

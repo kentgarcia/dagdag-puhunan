@@ -1456,6 +1456,62 @@ function collectionMessage(lang, { name, amount, date }) {
 }
 // </collection-cases>
 
+// <reminders>
+// R8 (21 Dec): what a loan has to say today, for the reminders raised when staff sign in. A loan says one
+// thing at a time: how late it is (its stage), or that a payment is coming. Each event has a kind and a key
+// that name it for good, so it is raised once however many people sign in and however many days pass between
+// sign-ins. The same block sits in backend/src/lib/delinquency.js; tests keep the two copies identical.
+//   due_soon  a payment falls due in 1 to 3 days        key: the due date
+//   due_today a payment falls due today                 key: the due date
+//   stage     a late loan has reached a stage           key: the stage and the first missed due date
+// A stage reached more than STAGE_NOTICE_DAYS ago is recorded without a notice: the first sign-in after this
+// ships, or after a long break, must not announce every loan that has been late for months.
+const STAGE_NOTICE_DAYS = 14;
+const REMINDER_DIGEST = Object.freeze({
+  title: "Payment reminders",
+  order: Object.freeze(["due_today", "due_soon", "stage_serious", "stage_new"]),
+  lines: Object.freeze({
+    due_today:     Object.freeze(["1 instalment is due today", "{n} instalments are due today"]),
+    due_soon:      Object.freeze(["1 payment falls due in the next 3 days", "{n} payments fall due in the next 3 days"]),
+    stage_serious: Object.freeze(["1 loan is now seriously overdue or for review", "{n} loans are now seriously overdue or for review"]),
+    stage_new:     Object.freeze(["1 loan has just become late or overdue", "{n} loans have just become late or overdue"]),
+  }),
+});
+const rmDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : String(iso || ""); };
+const rmPeso = (n) => "\u20B1" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** loan: as for delinquencyOf(). → [{ kind, key, bucket, announce, dueDate?, daysToDue?, stage?, daysLate? }] (none, or one). */
+function reminderEventsOf(loan, today) {
+  const d = delinquencyOf(loan, today);
+  if (d.daysLate > 0) {
+    const stage = delinquencyStage(d.stage);
+    const reachedOn = caAddDays(d.firstMissedDue, stage.from);
+    return [{ kind: "stage", key: `${stage.id}:${d.firstMissedDue}`, stage: stage.id, daysLate: d.daysLate,
+             bucket: stage.id === "serious" || stage.id === "review" ? "stage_serious" : "stage_new",
+             announce: (Date.parse(today) - Date.parse(reachedOn)) / 86400000 <= STAGE_NOTICE_DAYS }];
+  }
+  if (d.stage === "due_soon" && d.nextDue) {
+    const kind = d.daysToDue === 0 ? "due_today" : "due_soon";
+    return [{ kind, key: d.nextDue, bucket: kind, announce: true, dueDate: d.nextDue, daysToDue: d.daysToDue }];
+  }
+  return [];
+}
+
+/** The borrower's own notice for a due_soon or due_today event; null for events only staff hear about. */
+function reminderNotice(event, { ref, amount }) {
+  if (event.kind === "due_today") return { title: "Payment due today", message: `${ref} \u2014 your payment of ${rmPeso(amount)} is due today.` };
+  if (event.kind === "due_soon") return { title: "Payment due soon", message: `${ref} \u2014 your payment of ${rmPeso(amount)} is due on ${rmDate(event.dueDate)}, in ${event.daysToDue} day${event.daysToDue === 1 ? "" : "s"}.` };
+  return null;
+}
+
+/** The staff summary for the events raised in one run: { bucket: count } → text, or null when there is nothing to say. */
+function reminderDigestText(counts) {
+  const parts = REMINDER_DIGEST.order.filter((b) => counts && counts[b] > 0)
+    .map((b) => REMINDER_DIGEST.lines[b][counts[b] === 1 ? 0 : 1].replace("{n}", counts[b]));
+  return parts.length ? parts.join("; ") + "." : null;
+}
+// </reminders>
+
 // IMP-05: names compared as people type them from a form: case, full stops,
 // accents and extra spaces do not make a different person.
 const personKey = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -4530,7 +4586,8 @@ const LS_KEYS = ["dp_apps","dp_repayments","dp_users","dp_notifications",
                  "dp_investigations","dp_digitizations","dp_borrowers","dp_settings","dp_edit_requests",
                  "dp_sales_logs","dp_repayment_plans",    // N1 Kuwaderno AI
                  "dp_evaluations",                        // P6 ISO/IEC 25010 answers
-                 "dp_case_findings"];                     // N2 "checked" notes on case findings
+                 "dp_case_findings",                      // N2 "checked" notes on case findings
+                 "dp_reminders"];                         // R8 payment reminders already raised (demo mode)
 
 // Captured once, before any hydrator reads, so every slice sees the same answer.
 const STORED_VERSION = (() => {
@@ -5119,6 +5176,7 @@ function useAppStore(currentUser) {
       module:      target.module      || page,
       recordId:    target.recordId    ?? null,
       recordLabel: target.recordLabel || null,
+      audience:    target.audience    || null,   // R8: "borrower" notices are for that borrower, not the staff list
     };
     // IMP-03: in live mode the server notifies the other people involved
     // (lib/notify.js); this entry is only the acting person's own feedback.
@@ -6766,6 +6824,40 @@ function useAppStore(currentUser) {
     // Active → Overdue as its transition rule requires, and writes its own audit entries.
     if (live()) api.post("/loans/overdue-check").then(r => { if (r.ok && r.data?.changed) scheduleReload(); });
   }, [repayments, apps, dayTick, currentUser]);
+
+  // R8 · payment reminders are worked out when a Coop Officer or LGU Admin signs in (and when a session left
+  // open rolls over to a new day), not by a daily job: there is no scheduler. Each event (a payment due in 1 to
+  // 3 days or today, a late loan reaching a stage) is raised once: the server's reminder_events table in live
+  // mode (migration 026), the "dp_reminders" list in demo mode. Nothing leaves the system.
+  const remindedOn = useRef("");
+  useEffect(() => {
+    if (!currentUser || loading || !can(currentUser, "payment.record") || remindedOn.current === dayTick) return;
+    if (live()) {
+      remindedOn.current = dayTick;
+      api.post("/loans/reminders").then(r => { if (r.ok && r.data?.data?.announced) scheduleReload(); });
+      return;
+    }
+    if (!repayments.length) return;
+    remindedOn.current = dayTick;
+    const seen = new Set(LS.get("dp_reminders", []));
+    const counts = {};
+    for (const r of repayments) {
+      if (r.status === "Closed" || !(Number(r.balance) > 0)) continue;
+      for (const ev of reminderEventsOf(r, dayTick)) {
+        const id = `${r.id}|${ev.kind}|${ev.key}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (!ev.announce) continue;
+        counts[ev.bucket] = (counts[ev.bucket] || 0) + 1;
+        const owed = (r.schedule || []).find(x => x.dueDate === ev.dueDate && x.status !== "Paid");
+        const notice = reminderNotice(ev, { ref: r.ref, amount: owed ? Math.max(0, owed.amount - (owed.paidAmount || 0)) : Math.min(Number(r.due) || 0, Number(r.balance) || 0) });
+        if (notice) pushNotif(notice.title, notice.message, "accounts", { type:"deadline", module:"accounts", recordId:r.id, recordLabel:r.ref, audience:"borrower" });
+      }
+    }
+    LS.set("dp_reminders", [...seen]);
+    const text = reminderDigestText(counts);
+    if (text) pushNotif(REMINDER_DIGEST.title, text, "collections", { type:"deadline", module:"collections" });
+  }, [currentUser, loading, dayTick, repayments]);
 
   // ─── EVIDENCE (Edit #3) ─────────────────────────────────────────────────
   // ─── LOCKED FILES (items 5.1, 5.2) ──────────────────────────────────────
@@ -26515,7 +26607,7 @@ function AppShell() {
   const visibleNotifs = user.role === "super_admin"
     ? (store.notifications || []).filter(n => n.module === "settings")
     : user.role === "msme_borrower" ? borrowerNotices(store.notifications, user, store.apps, store.repayments)
-    : store.notifications;
+    : (store.notifications || []).filter(n => n.audience !== "borrower");
   const openPrivacy = () => { setMobileMenuOpen(false); setPrivacyOpen(true); };
   // G1 · one-click role switch for the walkthrough. Demo mode only: it skips the
   // sign-in PIN, so it is refused whenever a server is connected, and every switch is logged.

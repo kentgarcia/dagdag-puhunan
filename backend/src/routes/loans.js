@@ -14,6 +14,7 @@ const audit = require("../lib/audit");
 const { notify } = require("../lib/notify");
 const { termsText } = require("../lib/programTerms");
 const { checkCollectionAction, ACTION_TYPES } = require("../lib/delinquency");
+const reminders = require("../lib/reminders");
 
 const router = express.Router();
 router.use(authenticate);
@@ -140,6 +141,38 @@ router.post("/:id/actions", requireCap("payment.record"), asyncRoute(async (req,
     action: `Logged follow-up: ${ACTION_TYPES[v.type].en}${v.outcome ? ` (${v.outcome})` : ""}${v.promisedDate ? ` — ₱${v.promisedAmount} by ${v.promisedDate}` : ""}`,
     updatedValue: `next: ${v.nextActionDate}` });
   res.status(201).json({ data });
+}));
+
+/**
+ * POST /api/loans/reminders — R8: the payment reminders, raised when a Coop Officer or LGU Admin signs in
+ * (there is no scheduler to do it daily). Works out what each open loan has to say today (a payment due
+ * in 1 to 3 days or today, a late loan reaching a stage), then run_reminders() (migration 026) records each
+ * event once and writes the notifications in one transaction: the borrower's own notice for a payment
+ * coming up, and one summary for each officer and admin. Calling it again, or from many sessions at once,
+ * adds nothing. Nothing is sent outside the system.
+ */
+router.post("/reminders", requireCap("payment.record"), asyncRoute(async (req, res) => {
+  const today = phToday();
+  const rows = unwrap(await req.db.from("repayments")
+    .select("id, ref, status, balance, instalment_due, due_date, payment_schedules(due_date, amount, paid_amount, status)")
+    .neq("status", "Closed").gt("balance", 0), "read loans") || [];
+  const plan = reminders.planReminders(rows, today);
+  const none = { recorded: 0, announced: 0, borrowers: 0, staff: 0, today };
+  if (!plan.length) return res.json({ data: none });
+  // whose account each upcoming-payment notice goes to
+  const owners = {};
+  const refs = reminders.refsNeedingOwners(plan);
+  for (let i = 0; i < refs.length; i += 100) {
+    const apps = unwrap(await req.db.from("loan_applications").select("ref, borrower_user_id").in("ref", refs.slice(i, i + 100)), "read applications") || [];
+    for (const a of apps) if (a.borrower_user_id != null) owners[a.ref] = a.borrower_user_id;
+  }
+  const { events, digest } = reminders.buildRun(plan, owners);
+  const { data, error } = await req.db.rpc("run_reminders", { p_events: events, p_digest: digest });
+  if (error) {
+    await audit.refused(req, { module: "Collections", action: "Payment reminders refused", updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : 409).json({ error: error.message });
+  }
+  res.json({ data: { ...none, ...data } });
 }));
 
 // ─── Kuwaderno AI (N1, migration 015): monthly sales and cash-flow plans ─────
