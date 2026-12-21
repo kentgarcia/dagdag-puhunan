@@ -1949,6 +1949,208 @@ function chooseBorrower(app, others, decisions) {
 }
 // </credit-history>
 
+// <application-contacts>
+// R9 (21 Dec): one co-maker and one trusted contact at most on an application, named with their consent, then
+// checked by the Coop Officer in Credit Investigation. The effect rating is a visible flag; it is not folded into the
+// weighted score. The limits below (three attempts, two open loans vouched for) are defaults for the City to confirm (D-G).
+const CONTACT_MAX_ATTEMPTS = 3;      // tries to reach the person, then they count as unreachable
+const CONTACT_VOUCH_LIMIT = 2;       // open loans one person may already vouch for
+const CONTACT_ROLES = Object.freeze({
+  comaker:         Object.freeze({ en: "Co-maker",        fil: "Kasamang magpapatunay" }),
+  trusted_contact: Object.freeze({ en: "Trusted contact", fil: "Taong mapagkakatiwalaan" }),
+});
+const CONTACT_CONSENT = Object.freeze({
+  signed_paper:         Object.freeze({ en: "Signed paper",                                   fil: "Pirmadong papel" }),
+  in_person:            Object.freeze({ en: "Agreed in person, officer present",              fil: "Pumayag nang personal, kasama ang officer" }),
+  declared_by_borrower: Object.freeze({ en: "Declared by the borrower, not yet confirmed",    fil: "Sinabi ng borrower, hindi pa kumpirmado" }),
+});
+const CONTACT_NOTE = Object.freeze({
+  en: "A reference only. The City has not decided whether a co-maker is responsible for repayment, so nothing here asks this person to pay.",
+  fil: "Sanggunian lamang. Hindi pa nagpapasya ang Lungsod kung may pananagutan sa pagbabayad ang co-maker, kaya walang hinihiling na bayad sa taong ito.",
+});
+const CONTACT_EFFECTS = Object.freeze({
+  strengthens: Object.freeze({ tone: "green", rank: 0, en: "Strengthens",           fil: "Nagpapalakas",            means: "Reached, independent, in good standing and willing." }),
+  neutral:     Object.freeze({ tone: "grey",  rank: 1, en: "Neutral",               fil: "Walang epekto",           means: "A trusted contact only, or nothing notable." }),
+  weakens:     Object.freeze({ tone: "amber", rank: 2, en: "Weakens",               fil: "Nagpapahina",             means: "A concern, for example the person's own loan is overdue." }),
+  blocks:      Object.freeze({ tone: "red",   rank: 3, en: "Blocks until resolved", fil: "Hadlang hanggang maayos", means: "Not reached after three attempts, or not independent of the borrower: replace the person." }),
+});
+const CONTACT_HOW = Object.freeze({ call: "Call", visit: "Visit", message: "Message" });
+
+const ctS = (v) => String(v == null ? "" : v).trim().replace(/\s+/g, " ");
+const ctBool = (v) => (v === true || v === false ? v : null);
+const ctFail = (error) => ({ ok: false, error });
+
+/** What is typed when a person is named. → { ok, value } or { ok: false, error }. today: "YYYY-MM-DD". */
+function checkContact(raw, today) {
+  const r = raw || {};
+  const role = ctS(r.role);
+  if (!CONTACT_ROLES[role]) return ctFail("Choose co-maker or trusted contact.");
+  const name = ctS(r.name);
+  if (name.length < 3 || name.length > 120) return ctFail("Enter the person's full name.");
+  const relationship = ctS(r.relationship);
+  if (relationship.length < 2 || relationship.length > 60) return ctFail("Say how the person is related to the borrower, or how they know each other.");
+  const digits = chDigits(r.phone);
+  if (digits.length !== 10) return ctFail("Enter the person's mobile number, for example 0917 123 4567.");
+  const barangay = ctS(r.barangay);
+  if (barangay.length < 2 || barangay.length > 80) return ctFail("Enter the person's barangay.");
+  const address = ctS(r.address), occupation = ctS(r.occupation);
+  if (address.length > 200) return ctFail("Keep the address to 200 characters.");
+  if (occupation.length > 80) return ctFail("Keep the occupation to 80 characters.");
+  let monthlyIncome = null;
+  if (ctS(r.monthlyIncome) !== "") {
+    if (role !== "comaker") return ctFail("Income is asked of a co-maker only.");
+    const n = Number(String(r.monthlyIncome).replace(/,/g, ""));
+    if (!Number.isFinite(n) || n < 0 || n > 1000000) return ctFail("Enter the monthly income as a number, or leave it blank.");
+    monthlyIncome = Math.round(n * 100) / 100;
+  }
+  if (r.consent !== true) return ctFail("Record that the person agreed to be named. A third person's details are kept only with their consent.");
+  const consentHow = ctS(r.consentHow);
+  if (!CONTACT_CONSENT[consentHow]) return ctFail("Say how the person's consent was given.");
+  const consentOn = ctS(r.consentOn) || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(consentOn) || Number.isNaN(Date.parse(consentOn))) return ctFail("Enter the date the person agreed.");
+  if (consentOn > today) return ctFail("The consent date cannot be in the future.");
+  return { ok: true, value: { role, name, relationship, phone: "0" + digits, barangay, address, occupation, monthlyIncome, consentHow, consentOn } };
+}
+
+/** Why the person may not be independent of the borrower. app: the application (with forms.assessment when there is one). → [{ key, text }] */
+function contactIndependence(contact, app) {
+  const flags = [], a = app || {}, f = (a.forms && a.forms.assessment) || {}, sp = f.spouse || {};
+  const phone = chDigits(contact.phone);
+  const joined = (...p) => p.map(ctS).filter(Boolean).join(" ");
+  if (phone && (phone === chDigits(a.contact) || phone === chDigits(f.contact))) flags.push({ key: "same_phone", text: "Has the same mobile number as the applicant." });
+  if (phone && phone === chDigits(sp.contact)) flags.push({ key: "spouse_phone", text: "Has the same mobile number as the applicant's spouse." });
+  // The same house, not the same street: equal after dropping punctuation, or one contains the other and carries a house number.
+  const plain = (v) => chText(v).replace(/[^a-z0-9\u00f1 ]/g, " ").replace(/\s+/g, " ").trim();
+  const mine = plain(joined(a.houseNo, a.street, a.subdivision) || a.address || f.address), theirs = plain(contact.address);
+  const shorter = mine.length <= theirs.length ? mine : theirs, longer = shorter === mine ? theirs : mine;
+  if (shorter.length >= 8 && (shorter === longer || (/\d/.test(shorter) && longer.includes(shorter)))) flags.push({ key: "same_address", text: "Lives at the same address as the applicant." });
+  const spouse = joined(sp.firstName, sp.middleName, sp.lastName);
+  if (spouse && nameScore(contact.name, spouse) >= LIMITS.nameLike) flags.push({ key: "spouse", text: "Is named as the applicant's spouse on the form." });
+  for (const c of Array.isArray(f.children) ? f.children : []) {
+    const n = typeof c === "string" ? c : joined(c && c.firstName, c && c.lastName) || ctS(c && c.name);
+    if (n && nameScore(contact.name, n) >= LIMITS.nameLike) { flags.push({ key: "child", text: "Is named as the applicant's child on the form." }); break; }
+  }
+  if (a.name && nameScore(contact.name, a.name) >= LIMITS.nameSame) flags.push({ key: "same_person", text: "Has the same name as the applicant." });
+  return flags;
+}
+
+/**
+ * The person's own standing in the program. ctx: { ownRef, apps, loans (each with its schedule), contacts (every contact row:
+ * { applicationRef, role, name, phone }), today, limit }. → { loans: [ref], maybe: [ref], record, overdueNow, hasOpen, vouchingFor: [ref], atLimit }.
+ */
+function contactObligations(contact, ctx) {
+  const me = { name: contact.name, contact: contact.phone, barangay: contact.barangay, email: "", birthDate: "", borrowerId: null, borrowerUserId: null };
+  const apps = ctx.apps || [], own = [], maybe = [];
+  for (const loan of ctx.loans || []) {
+    if (!loan || loan.ref === ctx.ownRef) continue;
+    const a = apps.find((x) => x.ref === loan.ref);
+    if (!a) continue;
+    const m = personMatch(me, chIdentity(a));
+    if (m) (m.level === "possible" ? maybe : own).push(loan);
+  }
+  const record = creditHistory(own, ctx.today);
+  const open = (l) => l.status !== "Closed" && Number(l.balance) > 0;
+  const phone = chDigits(contact.phone), vouching = [];
+  for (const c of ctx.contacts || []) {
+    if (!c || c.applicationRef === ctx.ownRef || c.role !== "comaker" || !phone || chDigits(c.phone) !== phone || nameScore(c.name, contact.name) < LIMITS.nameLike) continue;
+    const loan = (ctx.loans || []).find((l) => l.ref === c.applicationRef);
+    if (loan && open(loan) && !vouching.includes(c.applicationRef)) vouching.push(c.applicationRef);
+  }
+  const limit = ctx.limit || CONTACT_VOUCH_LIMIT;
+  return { loans: own.map((l) => l.ref), maybe: maybe.map((l) => l.ref), record, overdueNow: record.overdueNow || 0, hasOpen: own.some(open), vouchingFor: vouching, atLimit: vouching.length >= limit, limit };
+}
+
+const ctAttempts = (check) => (check && Array.isArray(check.attempts) ? check.attempts : []);
+const ctReached = (check) => ctAttempts(check).some((x) => x && x.reached === true);
+
+/** What still has to be done before a rating can be chosen. → [text] */
+function contactMissing(contact, check) {
+  const c = check || {}, left = [];
+  if (!ctReached(c) && ctAttempts(c).length < CONTACT_MAX_ATTEMPTS) left.push("Reach the person (up to three tries, each logged)");
+  if (c.knowsBorrower == null) left.push("Does the person know the borrower and the loan?");
+  if (c.willing == null) left.push("Is the person willing to vouch?");
+  if (contact.role === "comaker" && c.capacitySeen == null) left.push("Was proof of the co-maker's income seen?");
+  if (c.conflict == null || ctS(c.conflict) === "") left.push("Any relation to program staff declared? (write \"none\" if not)");
+  if (contact.consentHow === "declared_by_borrower" && c.consentConfirmed !== true) left.push("Confirm with the person that they agreed to be named");
+  return left;
+}
+
+/** The effect the system would suggest, and the reasons, from the officer's answers and the automatic lookups. → { suggested, reasons: [{ effect, text }] } */
+function suggestEffect(contact, check, flags, ob) {
+  const c = check || {}, reasons = [], push = (effect, text) => reasons.push({ effect, text });
+  const att = ctAttempts(c);
+  if (att.length >= CONTACT_MAX_ATTEMPTS && !ctReached(c)) push("blocks", `Not reached after ${CONTACT_MAX_ATTEMPTS} tries.`);
+  for (const f of flags || []) push("blocks", `${f.text} Not independent of the borrower.`);
+  if (ob && ob.overdueNow > 0) push("weakens", "The person's own loan is overdue now.");
+  if (ob && ob.record && ob.record.label === "repeated") push("weakens", "The person's own repayment record shows repeated lateness.");
+  if (ob && ob.atLimit) push("weakens", `Already vouching for ${ob.vouchingFor.length} open loans (limit ${ob.limit}).`);
+  if (c.willing === false) push("weakens", "Not willing to vouch.");
+  if (c.knowsBorrower === false) push("weakens", "Does not know the borrower.");
+  if (c.conflict != null && !/^(none|wala|n\/a|no)\.?$/i.test(ctS(c.conflict)) && ctS(c.conflict) !== "") push("weakens", "Declared a relation to program staff.");
+  const bad = reasons.length > 0;
+  const good = ctReached(c) && !bad && c.knowsBorrower === true && c.willing === true && (contact.role !== "comaker" || c.capacitySeen === true)
+    && (contact.consentHow !== "declared_by_borrower" || c.consentConfirmed === true);
+  let suggested = "neutral";
+  if (reasons.some((x) => x.effect === "blocks")) suggested = "blocks";
+  else if (bad) suggested = "weakens";
+  else if (good && contact.role === "comaker") suggested = "strengthens";
+  if (good) push(contact.role === "comaker" ? "strengthens" : "neutral", contact.role === "comaker" ? "Reached, independent, willing, and income proof seen." : "A trusted contact only: reached and willing, which is a reference.");
+  return { suggested, reasons };
+}
+
+/** What the officer saves for one person. contact: the saved person. → { ok, value } or { ok: false, error } */
+function checkContactCheck(raw, contact, today) {
+  const r = raw || {};
+  const att = Array.isArray(r.attempts) ? r.attempts : null;
+  if (!att) return ctFail("Log the tries to reach the person as a list.");
+  if (att.length > CONTACT_MAX_ATTEMPTS) return ctFail(`Log at most ${CONTACT_MAX_ATTEMPTS} tries to reach the person.`);
+  const attempts = [];
+  for (const x of att) {
+    const on = ctS(x && x.on) || today, how = ctS(x && x.how), note = ctS(x && x.note);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on))) return ctFail("Enter the date of each try.");
+    if (on > today) return ctFail("A try cannot be dated in the future.");
+    if (!CONTACT_HOW[how]) return ctFail("Say how each try was made: call, visit or message.");
+    if (note.length > 200) return ctFail("Keep each note to 200 characters.");
+    attempts.push({ on, how, reached: x.reached === true, note });
+  }
+  const conflict = r.conflict == null ? null : ctS(r.conflict), standing = ctS(r.standing), effectNote = ctS(r.effectNote);
+  if ((conflict || "").length > 200 || standing.length > 200) return ctFail("Keep each answer to 200 characters.");
+  if (effectNote.length > 300) return ctFail("Keep the reason to 300 characters.");
+  const effect = r.effect == null || r.effect === "" ? null : ctS(r.effect);
+  const suggested = r.suggested == null || r.suggested === "" ? null : ctS(r.suggested);
+  if (effect != null && !CONTACT_EFFECTS[effect]) return ctFail("Choose one of the four effects.");
+  if (suggested != null && !CONTACT_EFFECTS[suggested]) return ctFail("The suggested effect is not one of the four.");
+  const value = { attempts, knowsBorrower: ctBool(r.knowsBorrower), willing: ctBool(r.willing), capacitySeen: contact.role === "comaker" ? ctBool(r.capacitySeen) : null,
+                  conflict: conflict === "" ? null : conflict, standing, consentConfirmed: ctBool(r.consentConfirmed), effect, effectNote, suggested };
+  if (effect != null) {
+    const left = contactMissing(contact, value);
+    if (left.length) return ctFail(`Finish the checks before choosing an effect: ${left[0]}.`);
+    if (suggested != null && effect !== suggested && effectNote.length < 5) return ctFail("Say why you chose a different effect from the one the system suggests (at least 5 characters).");
+  }
+  return { ok: true, value };
+}
+
+/** "References checked: 1 of 2": how far the checks have got on one application. contacts: the application's rows, each with .check. */
+function referencesProgress(contacts) {
+  const list = (contacts || []).filter(Boolean), done = list.filter((c) => c.check && c.check.effect).length;
+  return { total: list.length, done, en: `References checked: ${done} of ${list.length}`, fil: `Nasuri na ang mga sanggunian: ${done} sa ${list.length}` };
+}
+
+/** One flag for the CI report and the decision screen: the worst effect among the people named. null when no one is named. */
+function contactFlag(contacts) {
+  const list = (contacts || []).filter(Boolean);
+  if (!list.length) return null;
+  const rated = list.filter((c) => c.check && c.check.effect);
+  // A concern anywhere decides the flag. Without one, a co-maker who strengthens is not pulled down to "neutral" by a trusted contact, who can be no more than neutral.
+  const rank = (e) => CONTACT_EFFECTS[e].rank, concerns = rated.filter((c) => rank(c.check.effect) >= rank("weakens"));
+  const worst = concerns.length ? concerns.reduce((w, c) => (rank(c.check.effect) > rank(w) ? c.check.effect : w), concerns[0].check.effect)
+    : rated.some((c) => c.check.effect === "strengthens") ? "strengthens" : rated.length ? "neutral" : null;
+  const names = rated.map((c) => `${CONTACT_ROLES[c.role].en}: ${CONTACT_EFFECTS[c.check.effect].en}`).join("; ");
+  if (!rated.length) return { effect: null, tone: "grey", total: list.length, done: 0, label: "Not yet checked", text: `${list.map((c) => CONTACT_ROLES[c.role].en).join(" and ")} named, not yet checked` };
+  return { effect: worst, tone: CONTACT_EFFECTS[worst].tone, total: list.length, done: rated.length, label: CONTACT_EFFECTS[worst].en, text: rated.length < list.length ? `${names}; ${list.length - rated.length} not yet checked` : names };
+}
+// </application-contacts>
+
 // ─── P2 · LAKAD-SINGIL COLLECTION ROUND ──────────────────────────────────────
 // The same code as the API's src/lib/route.js (copied verbatim; a test keeps them equal).
 const LAKAD = (() => {
@@ -4769,7 +4971,8 @@ const LS_KEYS = ["dp_apps","dp_repayments","dp_users","dp_notifications",
                  "dp_evaluations",                        // P6 ISO/IEC 25010 answers
                  "dp_case_findings",                      // N2 "checked" notes on case findings
                  "dp_reminders",                          // R8 payment reminders already raised (demo mode)
-                 "dp_identity"];                          // R11 "same person / different person" answers (demo mode)
+                 "dp_identity",                           // R11 "same person / different person" answers (demo mode)
+                 "dp_contacts"];                          // R9 co-maker / trusted contact and the officer's check (demo mode)
 
 // Captured once, before any hydrator reads, so every slice sees the same answer.
 const STORED_VERSION = (() => {
@@ -5096,6 +5299,8 @@ function useAppStore(currentUser) {
   const [salesLogs,      setSalesLogs]      = useState(() => LS.hydrate("dp_sales_logs", demoSalesLogs(), () => demoSalesLogs()));
   // R11 (migration 027): an officer's answers to "is this the same person as that earlier loan?"
   const [identityDecisions, setIdentityDecisions] = useState(() => LS.hydrate("dp_identity", [], () => []));
+  // R9 (migration 028): the co-maker and trusted contact named on an application, each with the officer's check (null until made).
+  const [contacts, setContacts] = useState(() => LS.hydrate("dp_contacts", [], () => []));
   const [repaymentPlans, setRepaymentPlans] = useState(() => LS.hydrate("dp_repayment_plans", [], () => []));
   // P6: ISO/IEC 25010 answers given on this device (demo mode). Starts empty: no answers are made up.
   const [evalResponses, setEvalResponses] = useState(() => LS.hydrate("dp_evaluations", [], () => []));
@@ -5129,7 +5334,7 @@ function useAppStore(currentUser) {
     const manages = ["lgu_admin", "city_councilor", "super_admin"].includes(role);
     const lends = role !== "super_admin";
     const program = ["coop_officer", "lgu_admin", "city_councilor"].includes(role);
-    const [ra, rl, rn, ru, rg, rer, rci, rb, rid] = await Promise.all([
+    const [ra, rl, rn, ru, rg, rer, rci, rb, rid, rct] = await Promise.all([
       lends ? api.get("/applications?limit=2000&include=forms") : Promise.resolve({ ok:true, data:{ data:[] } }),
       lends ? api.get("/loans") : Promise.resolve({ ok:true, data:{ data:[] } }),
       api.get("/notifications?limit=200"),
@@ -5139,6 +5344,7 @@ function useAppStore(currentUser) {
       program ? api.get("/investigations") : Promise.resolve(null),
       program ? api.get("/borrowers?limit=2000") : Promise.resolve(null),   // the borrower profiles: the Borrowers page and the search read them
       program ? api.get("/applications/identity-decisions") : Promise.resolve(null),   // R11: "same person / different person" answers
+      lends ? api.get("/applications/contacts") : Promise.resolve(null),                // R9: co-maker / trusted contact (a borrower's own, without the checks)
     ]);
     if (!ra.ok || !rl.ok) { setBackendOk(false); setLastError({ key:"server", message: ra.error || rl.error }); return false; }
     const mappedApps = (ra.data?.data || []).map(mapApp);
@@ -5149,6 +5355,10 @@ function useAppStore(currentUser) {
     // Anonymised rows keep their figures but no name; they are not shown as people.
     if (rb?.ok) setBorrowers((rb.data?.data || []).filter(b => b.full_name).map(b => mapBorrower(b, mappedApps)));
     if (rid?.ok) setIdentityDecisions((rid.data?.data || []).map(d => ({ applicationRef: d.application_ref, otherRef: d.other_ref, decision: d.decision, by: d.decided_by || "", at: d.decided_at || null })));
+    if (rct?.ok) {
+      const byContact = Object.fromEntries((rct.data?.data?.checks || []).map(c => [c.contactId, c]));
+      setContacts((rct.data?.data?.contacts || []).map(c => ({ ...c, applicationRef: c.ref, check: byContact[c.id] || null })));
+    }
     if (rn?.ok) setNotifications((rn.data?.data || []).map(mapNotif));
     if (ru?.ok) setUsers((ru.data?.data || []).map(mapUser));
     if (rg?.ok) setAuditLogs((rg.data?.data || []).map(mapLog));
@@ -5256,6 +5466,7 @@ function useAppStore(currentUser) {
   useEffect(() => { LS.set("dp_borrowers",      borrowers);      }, [borrowers]);
   useEffect(() => { LS.set("dp_sales_logs",     salesLogs);      }, [salesLogs]);
   useEffect(() => { LS.set("dp_identity",       identityDecisions); }, [identityDecisions]);
+  useEffect(() => { LS.set("dp_contacts",       contacts);          }, [contacts]);
   useEffect(() => { LS.set("dp_repayment_plans", repaymentPlans); }, [repaymentPlans]);
   useEffect(() => { LS.set("dp_evaluations",   evalResponses);  }, [evalResponses]);
   useEffect(() => { LS.set("dp_case_findings", caseNotes);      }, [caseNotes]);
@@ -6204,6 +6415,88 @@ function useAppStore(currentUser) {
     if (decision === "same" && !ba && bo) setBorrowers(prev => prev.map(b => b.id === bo.id ? { ...b, applicationRefs: Array.from(new Set([...(b.applicationRefs || []), appRef])), updatedAt: new Date().toISOString() } : b));
     addLog(decision === "same" ? `Confirmed the same person as ${otherRef}` : `Confirmed a different person from ${otherRef}`, appRef, { module:"Applications" });
     return entry;
+  });
+
+  // R9 · a co-maker and a trusted contact (migration 028). A reference only: nothing here records a promise to pay (spec D-G).
+  // The same rules as the database functions, in both modes: who may change a person, when, and that a check ends when the
+  // person's details change. The rules for what a person must provide are the shared ones (checkContact, checkContactCheck).
+  const contactsOf = (ref) => contacts.filter(c => c.applicationRef === ref);
+  const contactEditable = (a, who = currentUser) => {
+    if (!a || !who || ["Closed", "Rejected"].includes(a.status)) return false;
+    if (investigations.some(i => i.applicationRef === a.ref && i.completedAt)) return false;
+    if (who.role === "coop_officer") return true;
+    return who.role === "msme_borrower" && ownsApplication(who, a) && ["Pending", "Under Verification"].includes(a.status);
+  };
+  const saveContact = (appRef, input) => guard(`contact:${appRef}:${input?.role}`, async () => {
+    const a = appsRef.current.find(x => x.ref === appRef);
+    if (!a) throw new Error("Application not found.");
+    if (!can(currentUser, "app.verify") && !(currentUser?.role === "msme_borrower" && can(currentUser, "app.submit"))) {
+      requireCap("app.verify", "adding a co-maker or trusted contact"); return null;
+    }
+    if (!contactEditable(a)) throw new Error(currentUser?.role === "msme_borrower"
+      ? "This application is already being reviewed. Ask the Coop Officer to change the reference."
+      : "References can no longer change on this application.");
+    const borrowerSelf = currentUser?.role === "msme_borrower";
+    const checked = checkContact({ ...input, consentHow: borrowerSelf ? "declared_by_borrower" : input?.consentHow }, todayISO());
+    if (!checked.ok) throw new Error(checked.error);
+    if (!borrowerSelf && !["signed_paper", "in_person"].includes(checked.value.consentHow)) throw new Error("An officer records that the person agreed on paper or in person.");
+    const v = checked.value;
+    let saved;
+    if (live()) {
+      const res = await api.post(`/applications/${encodeURIComponent(appRef)}/contacts`, { ...v, consent: true });
+      if (!res.ok) throw new Error(res.error);
+      scheduleReload();
+      saved = { ...res.data.data, applicationRef: appRef };
+    } else {
+      saved = { id: Date.now(), applicationRef: appRef, ...v, consentBy: currentUser?.name || "System", addedAt: new Date().toISOString() };
+    }
+    setContacts(prev => {
+      const old = prev.find(c => c.applicationRef === appRef && c.role === v.role);
+      // A check was made on the person as they were: change who they are and it no longer applies.
+      const same = old && ["name", "relationship", "phone", "address", "barangay", "occupation", "monthlyIncome"].every(k => (old[k] ?? "") === (saved[k] ?? ""));
+      const next = { ...saved, check: old && same ? old.check : null };
+      return [...prev.filter(c => !(c.applicationRef === appRef && c.role === v.role)), next];
+    });
+    addLog(`Saved the ${CONTACT_ROLES[v.role].en.toLowerCase()}`, appRef, { module:"Co-maker and trusted contact" });
+    return saved;
+  });
+  const removeContact = (appRef, role) => guard(`contact:${appRef}:${role}`, async () => {
+    const a = appsRef.current.find(x => x.ref === appRef);
+    if (!a) throw new Error("Application not found.");
+    if (!can(currentUser, "app.verify") && !(currentUser?.role === "msme_borrower" && can(currentUser, "app.submit"))) {
+      requireCap("app.verify", "removing a co-maker or trusted contact"); return null;
+    }
+    if (!contactEditable(a)) throw new Error("References can no longer change on this application.");
+    if (!contacts.some(c => c.applicationRef === appRef && c.role === role)) throw new Error("There is no such reference on this application.");
+    if (live()) {
+      const res = await api.del(`/applications/${encodeURIComponent(appRef)}/contacts/${role}`);
+      if (!res.ok) throw new Error(res.error);
+      scheduleReload();
+    }
+    setContacts(prev => prev.filter(c => !(c.applicationRef === appRef && c.role === role)));
+    addLog(`Removed the ${CONTACT_ROLES[role].en.toLowerCase()}`, appRef, { module:"Co-maker and trusted contact" });
+    return true;
+  });
+  // The officer's check and rating of one person. Officers only; while the file is under verification or credit investigation.
+  const recordContactCheck = (appRef, role, raw) => guard(`contact-check:${appRef}:${role}`, async () => {
+    if (!can(currentUser, "app.verify") && !can(currentUser, "app.ci")) { requireCap("app.verify", "checking a co-maker or trusted contact"); return null; }
+    const a = appsRef.current.find(x => x.ref === appRef);
+    if (!a) throw new Error("Application not found.");
+    if (!["Under Verification", "Under CI"].includes(a.status)) throw new Error("References are checked while the application is under verification or credit investigation.");
+    if (!contactEditable(a)) throw new Error("References can no longer change on this application.");
+    const person = contacts.find(c => c.applicationRef === appRef && c.role === role);
+    if (!person) throw new Error("There is no such reference on this application.");
+    const checked = checkContactCheck(raw, person, todayISO());
+    if (!checked.ok) throw new Error(checked.error);
+    let saved = { ...checked.value, checkedBy: currentUser?.name || "System", checkedAt: new Date().toISOString() };
+    if (live()) {
+      const res = await api.call("PUT", `/applications/${encodeURIComponent(appRef)}/contacts/${role}/check`, raw);
+      if (!res.ok) throw new Error(res.error);
+      saved = res.data.data; scheduleReload();
+    }
+    setContacts(prev => prev.map(c => c.applicationRef === appRef && c.role === role ? { ...c, check: saved } : c));
+    addLog(saved.effect ? `Rated the ${CONTACT_ROLES[role].en.toLowerCase()}: ${CONTACT_EFFECTS[saved.effect].en}` : `Saved checks on the ${CONTACT_ROLES[role].en.toLowerCase()}`, appRef, { module:"Co-maker and trusted contact" });
+    return saved;
   });
 
   // ── KUWADERNO AI (N1, migration 015) ──────────────────────────────────────
@@ -7912,6 +8205,7 @@ function useAppStore(currentUser) {
     postCollectionRun, collectionSheet,             // loanEligibility is listed above
     borrowers, ensureBorrower, borrowerProfile, findBorrower,
     identityDecisions, decideIdentity,                              // R11
+    contacts, contactsOf, contactEditable, saveContact, removeContact, recordContactCheck,   // R9
     scheduleState, applyToSchedule,
     // Edits #3, #4
     investigations, investigationFor, updateInvestigation, advanceStage, ciMetrics, flushCI,
@@ -12366,6 +12660,8 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
   const fileHistory = isBorrower ? null : <ApplicationHistory app={app} store={store} testId="file-history"
     onOpenLoan={store.nav ? ref => (anyDirty ? setStatus({ tone:"err", text:"Save this form or close it first, then open the earlier loan." })
       : store.nav("accounts", { refs:[ref], label:`${ref} · earlier loan of ${app.name}` })) : undefined} />;
+  // R9: who is named as a co-maker or trusted contact. The applicant edits their own before review; the officer until the investigation is submitted.
+  const fileContacts = <ContactsPanel app={app} store={store} audience={isBorrower ? "borrower" : "staff"} testId="file-contacts" />;
   const statusRow = (
       <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:8, margin:"-2px 0 16px" }}>
         <span style={{ fontSize:fz(14), color:G.textBody, ...F.body }}>{app.name}</span>
@@ -12466,6 +12762,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
         <div style={{ height:14 }} />
         <FileLockPanel app={app} store={store} />
         {fileHistory}
+        {fileContacts}
         <section aria-label="Program forms" style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "20px 22px 22px", minWidth:0 }}>
           {tabsAndForm}
         </section>
@@ -12480,6 +12777,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
       <div style={{ height:14 }} />
       <FileLockPanel app={app} store={store} />
       {fileHistory}
+      {fileContacts}
       {tabsAndForm}
       {footerBar}
       {confirmDlg}
@@ -13839,6 +14137,7 @@ function ApplicationsPage({ store = {} }) {
                     CI: {a.ciDecision.recommendation}{a.ciDecision.total != null ? ` (score ${a.ciDecision.total} of 10)` : ""} · {a.ciDecision.by}
                   </span>
                   <CreditBadgeFor app={a} store={store} />
+                  <ContactFlagFor app={a} store={store} testId="queue-contact-flag" />
                 </span>
                 <ApxBtn kind="primary" onClick={()=>setSelected(a)} style={isMobile ? { width:"100%" } : undefined}>Review and decide</ApxBtn>
               </div>
@@ -13963,6 +14262,7 @@ function ApplicationsPage({ store = {} }) {
           )}
           <ChangesSinceLast app={selected} apps={apps} />
           <ApplicationHistory app={selected} store={store} />
+          <ContactSummary app={selected} store={store} testId="decision-references" />
           <AssistedRecord app={selected} store={store} />
           {/* REQ · H1, H5: what this file still needs is visible before any action. */}
           <div style={{ marginTop:14 }}><RequirementsPanel app={selected} audience={user.role} /></div>
@@ -14327,6 +14627,322 @@ function CreditBadgeFor({ app, store = {} }) {
   const b = creditBadge(creditHistory(historyInput(found.counted.map(c => c.loan)), todayISO()));
   if (!b) return null;
   return <span data-testid="credit-badge" style={{ display:"inline-block", marginTop:4 }}><BorrowerPill tone={b.tone} label={b.text} /></span>;
+}
+
+// ─── R9 · A CO-MAKER AND A TRUSTED CONTACT ──────────────────────────────────────────────────────────────────────
+// Named on the application (by the applicant before review, or by the Coop Officer), checked by the officer in Credit
+// Investigation. A reference only: nothing here asks the person to pay, because the City has not decided that (D-G).
+// The rating is a flag beside the score; it does not change the weighted score.
+const BLANK_PERSON = { name:"", relationship:"", phone:"", barangay:"", address:"", occupation:"", monthlyIncome:"", consent:false, consentHow:"signed_paper", consentOn:"" };
+const ctPhone = (p) => String(p || "").replace(/^(\d{4})(\d{3})(\d{4})$/, "$1 $2 $3");
+const ctWord = (obj, key, lang) => (obj[key] ? (lang === "fil" ? obj[key].fil : obj[key].en) : String(key || ""));
+
+/** A labelled form field with the hint under it. */
+function CtField({ id, label, hint, children, wide = false }) {
+  return (
+    <div style={{ minWidth:0, gridColumn: wide ? "1 / -1" : undefined }}>
+      <label htmlFor={id} style={{ fontSize:fz(12.5), color:G.textBody, display:"block", marginBottom:4, ...F.medium }}>{label}</label>
+      {children}
+      {hint && <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:3, lineHeight:1.45, ...F.body }}>{hint}</div>}
+    </div>
+  );
+}
+
+/** The flag shown beside the score and on the decision screen: "References: Strengthens". Nothing when no one is named. */
+function ContactFlag({ contacts, testId = "contact-flag" }) {
+  const f = contactFlag(contacts);
+  if (!f) return null;
+  return <span data-testid={testId} title={f.text} style={{ display:"inline-block" }}><BorrowerPill tone={f.tone} label={f.effect ? `References: ${f.label}` : "References: not yet checked"} /></span>;
+}
+/** The flag for one application, read from the store. */
+function ContactFlagFor({ app, store = {}, testId }) {
+  const list = (store.contacts || []).filter(c => c.applicationRef === app?.ref);
+  return list.length ? <ContactFlag contacts={list} testId={testId} /> : null;
+}
+
+/** A short block for the decision screen and the CI report: who is named, how far the checks have got, and the worst rating. Staff only. */
+function ContactSummary({ app, store = {}, testId = "contact-summary" }) {
+  const list = (store.contacts || []).filter(c => c.applicationRef === app?.ref);
+  if (!list.length || store.user?.role === "msme_borrower") return null;
+  const f = contactFlag(list), p = referencesProgress(list);
+  return (
+    <div data-testid={testId} style={{ margin:"12px 0", padding:"12px 14px", borderRadius:R.md, border:`1px solid ${G.border}` }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+        <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.medium }}>Co-maker and trusted contact</span>
+        <ContactFlag contacts={list} testId={`${testId}-flag`} />
+        <span style={{ marginLeft:"auto", fontSize:fz(12.5), color:G.textBody, ...F.body }}>{p.en}</span>
+      </div>
+      <div style={{ fontSize:fz(12.5), color:G.textBody, marginTop:4, lineHeight:1.55, ...F.body }}>{f.text}.</div>
+      <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:2, ...F.body }}>{CONTACT_NOTE.en} This flag does not change the weighted score.</div>
+    </div>
+  );
+}
+
+/**
+ * Who is named on this application, and the form to add, change or remove them. The applicant sees and edits their own
+ * until the file is under credit investigation; the Coop Officer until the investigation is submitted. Nobody else edits.
+ */
+function ContactsPanel({ app, store = {}, audience = "staff", flat = false, testId = "contacts" }) {
+  const { isMobile } = useResponsive();
+  const [blang] = useBorrowerLang();
+  const mine = audience === "borrower", lang = mine ? blang : "en";
+  const T = (en, fil) => L(lang, en, fil);
+  const { contacts = [], saveContact, removeContact, contactEditable, lastError, clearError, isBusy = () => false } = store;
+  const [open, setOpen] = useState(null);                 // the kind being added or changed
+  const [form, setForm] = useState(BLANK_PERSON);
+  const [drop, setDrop] = useState(null);                 // the kind being removed, asking first
+  if (!app || !app.ref) return null;
+  const list = contacts.filter(c => c.applicationRef === app.ref);
+  const editable = typeof contactEditable === "function" && contactEditable(app);
+  if (!list.length && !editable) return null;
+  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+  const myError = lastError && String(lastError.key || "").startsWith(`contact:${app.ref}:`) ? lastError.message : "";
+  const box = flat ? {} : { background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "18px 20px" };
+  const start = (role) => {
+    const c = list.find(x => x.role === role);
+    if (clearError) clearError();
+    const how = mine ? "declared_by_borrower" : "signed_paper";
+    setForm(c ? { name:c.name, relationship:c.relationship, phone:c.phone, barangay:c.barangay || "", address:c.address || "", occupation:c.occupation || "",
+                  monthlyIncome: c.monthlyIncome == null ? "" : String(c.monthlyIncome), consent: mine || c.consentHow !== "declared_by_borrower",
+                  consentHow: mine ? how : (c.consentHow === "declared_by_borrower" ? how : c.consentHow), consentOn: c.consentOn || todayISO() }
+               : { ...BLANK_PERSON, consentHow: how, consentOn: todayISO() });
+    setOpen(role);
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    const saved = await saveContact(app.ref, { role: open, ...form });
+    if (saved) setOpen(null);
+  };
+  const busy = open ? isBusy(`contact:${app.ref}:${open}`) : false;
+  const input = css.input({ marginBottom:0 });
+  return (
+    <section data-testid={testId} aria-label={T("Co-maker and trusted contact", "Kasamang magpapatunay at taong mapagkakatiwalaan")} style={{ minWidth:0, margin:"12px 0", ...box }}>
+      <h3 style={{ margin:"0 0 6px", fontSize:fz(isMobile ? 16 : 17), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>
+        {T("Co-maker and trusted contact", "Kasamang magpapatunay at taong mapagkakatiwalaan")}
+      </h3>
+      <p data-testid={`${testId}-note`} style={{ margin:"0 0 12px", fontSize:fz(13), lineHeight:1.55, color:G.textBody, ...F.body }}>{L(lang, CONTACT_NOTE.en, CONTACT_NOTE.fil)}</p>
+      {["comaker", "trusted_contact"].map(role => {
+        const c = list.find(x => x.role === role);
+        const title = ctWord(CONTACT_ROLES, role, lang);
+        const unconfirmed = c && c.consentHow === "declared_by_borrower" && !(c.check && c.check.consentConfirmed === true);
+        return (
+          <div key={role} data-testid={`${testId}-${role}`} style={{ padding:"12px 0", borderTop:`1px solid ${G.border}` }}>
+            <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+              <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.medium }}>{title}</span>
+              {!mine && c && <ContactFlag contacts={[c]} testId={`${testId}-${role}-flag`} />}
+              <span style={{ marginLeft:"auto", display:"flex", gap:8 }}>
+                {editable && open !== role && <button type="button" className="btn-ghost" data-testid={`${testId}-${role}-${c ? "edit" : "add"}`} onClick={() => start(role)} style={{ fontSize:fz(12), padding:"4px 12px", minHeight:36 }}>{c ? T("Change", "Baguhin") : T("Add", "Magdagdag")}</button>}
+                {editable && c && open !== role && <button type="button" className="btn-ghost" data-testid={`${testId}-${role}-remove`} onClick={() => setDrop(role)} style={{ fontSize:fz(12), padding:"4px 12px", minHeight:36 }}>{T("Remove", "Alisin")}</button>}
+              </span>
+            </div>
+            {!c && open !== role && <div style={{ fontSize:fz(13), color:G.textMuted, marginTop:4, ...F.body }}>
+              {role === "comaker" ? T("No co-maker named. Optional.", "Walang nakalistang co-maker. Opsyonal.") : T("No trusted contact named. Optional.", "Walang nakalistang taong mapagkakatiwalaan. Opsyonal.")}
+            </div>}
+            {c && (
+              <div style={{ marginTop:4, fontSize:fz(13), color:G.textBody, lineHeight:1.55, ...F.body }}>
+                <div><b style={{ color:G.textStrong, ...F.medium }}>{c.name}</b> · {c.relationship} · <span style={{ ...F.figure }}>{ctPhone(c.phone)}</span>{c.barangay ? ` · ${c.barangay}` : ""}</div>
+                {(c.address || c.occupation || c.monthlyIncome != null) && <div style={{ color:G.textMuted }}>{[c.address, c.occupation, c.monthlyIncome != null ? `${T("income", "kita")} ${formatPeso(c.monthlyIncome)}` : ""].filter(Boolean).join(" · ")}</div>}
+                <div style={{ color:G.textMuted }} data-testid={`${testId}-${role}-consent`}>
+                  {T("Agreed to be named", "Pumayag na mapangalanan")}: {ctWord(CONTACT_CONSENT, c.consentHow, lang)}, {c.consentOn}{c.consentBy && !mine ? ` · ${c.consentBy}` : ""}
+                </div>
+                {!mine && unconfirmed && <div style={{ color: THEME.dark ? "#F0A82B" : "#8A5A00", marginTop:2 }}>The applicant says this person agreed. Confirm it with the person when you check them.</div>}
+                {mine && <div style={{ color:G.textMuted, marginTop:2 }}>{T("A Coop Officer may call this person to confirm.", "Maaaring tawagan ng Coop Officer ang taong ito para kumpirmahin.")}</div>}
+              </div>
+            )}
+            {open === role && (
+              <form onSubmit={submit} noValidate data-testid={`${testId}-form`} style={{ marginTop:10 }}>
+                <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12 }}>
+                  <CtField id={`ct-name-${role}`} label={T("Full name", "Buong pangalan")}><input id={`ct-name-${role}`} value={form.name} onChange={e => set("name", e.target.value)} maxLength={120} autoComplete="off" style={input} /></CtField>
+                  <CtField id={`ct-rel-${role}`} label={T("Relationship to the applicant", "Kaugnayan sa aplikante")} hint={T("For example neighbour, former employer, friend.", "Halimbawa: kapitbahay, dating amo, kaibigan.")}><input id={`ct-rel-${role}`} value={form.relationship} onChange={e => set("relationship", e.target.value)} maxLength={60} autoComplete="off" style={input} /></CtField>
+                  <CtField id={`ct-phone-${role}`} label={T("Mobile number", "Numero ng cellphone")}><input id={`ct-phone-${role}`} type="tel" inputMode="tel" value={form.phone} onChange={e => set("phone", e.target.value)} placeholder="0917 123 4567" autoComplete="off" style={input} /></CtField>
+                  <CtField id={`ct-brgy-${role}`} label={T("Barangay", "Barangay")}><input id={`ct-brgy-${role}`} value={form.barangay} onChange={e => set("barangay", e.target.value)} maxLength={80} autoComplete="off" style={input} /></CtField>
+                  <CtField id={`ct-addr-${role}`} label={T("Address (optional)", "Tirahan (opsyonal)")} wide><input id={`ct-addr-${role}`} value={form.address} onChange={e => set("address", e.target.value)} maxLength={200} autoComplete="off" style={input} /></CtField>
+                  <CtField id={`ct-job-${role}`} label={T("Work (optional)", "Trabaho (opsyonal)")}><input id={`ct-job-${role}`} value={form.occupation} onChange={e => set("occupation", e.target.value)} maxLength={80} autoComplete="off" style={input} /></CtField>
+                  {role === "comaker" && <CtField id={`ct-inc-${role}`} label={T("Monthly income (optional)", "Buwanang kita (opsyonal)")}><input id={`ct-inc-${role}`} inputMode="decimal" value={form.monthlyIncome} onChange={e => set("monthlyIncome", e.target.value)} placeholder="0" autoComplete="off" style={input} /></CtField>}
+                </div>
+                <div style={{ marginTop:12, padding:"12px 14px", borderRadius:R.md, background:G.pageBg || "transparent", border:`1px solid ${G.border}` }}>
+                  <label style={{ display:"flex", gap:10, alignItems:"flex-start", fontSize:fz(13), color:G.textStrong, lineHeight:1.5, cursor:"pointer", ...F.body }}>
+                    <input type="checkbox" data-testid={`${testId}-consent`} checked={form.consent} onChange={e => set("consent", e.target.checked)} style={{ marginTop:3, width:18, height:18 }} />
+                    <span>{mine ? T("This person agreed to be named, and to be called by the Coop Officer.", "Pumayag ang taong ito na mapangalanan at tawagan ng Coop Officer.")
+                                 : T("This person agreed to be named, and to be called by the Coop Officer.", "Pumayag ang taong ito na mapangalanan at tawagan ng Coop Officer.")}</span>
+                  </label>
+                  {!mine && (
+                    <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginTop:10 }}>
+                      <CtField id={`ct-how-${role}`} label="How did they agree?">
+                        <select id={`ct-how-${role}`} value={form.consentHow} onChange={e => set("consentHow", e.target.value)} style={input}>
+                          <option value="signed_paper">{CONTACT_CONSENT.signed_paper.en}</option>
+                          <option value="in_person">{CONTACT_CONSENT.in_person.en}</option>
+                        </select>
+                      </CtField>
+                      <CtField id={`ct-on-${role}`} label="Date they agreed"><input id={`ct-on-${role}`} type="date" max={todayISO()} value={form.consentOn} onChange={e => set("consentOn", e.target.value)} style={input} /></CtField>
+                    </div>
+                  )}
+                </div>
+                {myError && <div role="alert" data-testid={`${testId}-error`} style={{ marginTop:10, fontSize:fz(13), color:G.textDanger, lineHeight:1.5, ...F.medium }}>{myError}</div>}
+                <div style={{ display:"flex", gap:8, marginTop:12, flexWrap:"wrap" }}>
+                  <button type="submit" className="btn-primary" disabled={busy} data-testid={`${testId}-save`} style={{ fontSize:fz(13), padding:"8px 18px", minHeight:40 }}>{busy ? T("Saving…", "Sine-save…") : T("Save", "I-save")}</button>
+                  <button type="button" className="btn-ghost" onClick={() => { setOpen(null); if (clearError) clearError(); }} style={{ fontSize:fz(13), padding:"8px 14px", minHeight:40 }}>{T("Cancel", "Kanselahin")}</button>
+                </div>
+              </form>
+            )}
+          </div>
+        );
+      })}
+      {!open && myError && <div role="alert" style={{ marginTop:4, fontSize:fz(13), color:G.textDanger, ...F.medium }}>{myError}</div>}
+      {drop && (
+        <ConfirmDialog title={T(`Remove the ${ctWord(CONTACT_ROLES, drop, "en").toLowerCase()}?`, `Alisin ang ${ctWord(CONTACT_ROLES, drop, "fil").toLowerCase()}?`)}
+          message={mine ? T("Their details will be deleted from this application.", "Buburahin ang detalye nila sa aplikasyong ito.") : "Their details and any check of them will be deleted from this application."}
+          confirmLabel={T("Remove", "Alisin")} onCancel={() => setDrop(null)}
+          onConfirm={async () => { const role = drop; setDrop(null); await removeContact(app.ref, role); }} />
+      )}
+    </section>
+  );
+}
+
+const BLANK_CHECK = { attempts:[], knowsBorrower:null, willing:null, capacitySeen:null, conflict:"", standing:"", consentConfirmed:null, effect:"", effectNote:"" };
+const triOf = v => (v === true ? "yes" : v === false ? "no" : "");
+const triTo = v => (v === "yes" ? true : v === "no" ? false : null);
+
+/** One person's check in Credit Investigation: the tries, the questions, what the system found by itself, and the officer's rating. */
+function ContactCheckCard({ contact, app, store = {}, testId = "contact-check" }) {
+  const { isMobile } = useResponsive();
+  const { apps = [], repayments = [], contacts = [], recordContactCheck, lastError, clearError, isBusy = () => false, user = {} } = store;
+  const [d, setD] = useState(() => ({ ...BLANK_CHECK, ...(contact.check ? { ...contact.check, conflict: contact.check.conflict || "", standing: contact.check.standing || "", effect: contact.check.effect || "", effectNote: contact.check.effectNote || "", attempts: (contact.check.attempts || []).map(a => ({ ...a })) } : {}) }));
+  const [saved, setSaved] = useState(false);
+  const today = todayISO();
+  const role = contact.role, comaker = role === "comaker";
+  const canCheck = typeof recordContactCheck === "function" && (can(user, "app.verify") || can(user, "app.ci")) && ["Under Verification", "Under CI"].includes(app.status) && store.contactEditable?.(app);
+  const flags = useMemo(() => contactIndependence(contact, app), [contact, app]);
+  const ob = useMemo(() => contactObligations(contact, { ownRef: app.ref, apps, loans: historyInput(repayments), contacts, today }), [contact, app.ref, apps, repayments, contacts, today]);
+  const draft = { ...d, effect: undefined };
+  const sug = suggestEffect(contact, draft, flags, ob);
+  const left = contactMissing(contact, d);
+  const set = (k, v) => { setSaved(false); setD(p => ({ ...p, [k]: v })); };
+  const setTry = (i, k, v) => { setSaved(false); setD(p => ({ ...p, attempts: p.attempts.map((a, j) => j === i ? { ...a, [k]: v } : a) })); };
+  const myError = lastError && lastError.key === `contact-check:${app.ref}:${role}` ? lastError.message : "";
+  const busy = isBusy(`contact-check:${app.ref}:${role}`);
+  const input = css.input({ marginBottom:0, minHeight:40 });
+  const effectNeedsNote = d.effect && d.effect !== sug.suggested;
+  const save = async () => {
+    setSaved(false);
+    const r = await recordContactCheck(app.ref, role, { ...d, suggested: sug.suggested, effect: d.effect || null });
+    if (r) setSaved(true);
+  };
+  const tri = (key, label, hint) => (
+    <CtField id={`${testId}-${role}-${key}`} label={label} hint={hint}>
+      <select id={`${testId}-${role}-${key}`} data-testid={`${testId}-${role}-${key}`} disabled={!canCheck} value={triOf(d[key])} onChange={e => set(key, triTo(e.target.value))} style={input}>
+        <option value="">Not asked yet</option><option value="yes">Yes</option><option value="no">No</option>
+      </select>
+    </CtField>
+  );
+  return (
+    <div data-testid={`${testId}-${role}`} style={{ padding:"14px 0", borderTop:`1px solid ${G.border}` }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+        <span style={{ fontSize:fz(14), color:G.textStrong, ...F.medium }}>{CONTACT_ROLES[role].en}: {contact.name}</span>
+        <span style={{ fontSize:fz(12.5), color:G.textMuted, ...F.body }}>{contact.relationship} · {ctPhone(contact.phone)}</span>
+        {contact.check && contact.check.effect && <span style={{ marginLeft:"auto" }}><BorrowerPill tone={CONTACT_EFFECTS[contact.check.effect].tone} label={CONTACT_EFFECTS[contact.check.effect].en} /></span>}
+      </div>
+      {contact.check && contact.check.checkedBy && <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:2, ...F.body }}>Last saved by {contact.check.checkedBy}, {String(contact.check.checkedAt || "").slice(0, 10)}</div>}
+
+      {(flags.length > 0 || ob.loans.length > 0 || ob.maybe.length > 0 || ob.vouchingFor.length > 0) && (
+        <PplNote tone={flags.length ? PPL_TONE.red : PPL_TONE.amber} style={{ marginTop:10 }} testId={`${testId}-${role}-auto`}>
+          <div style={{ fontSize:fz(13), color:G.textStrong, ...F.medium }}>What the system found on its own</div>
+          <ul style={{ margin:"4px 0 0", paddingLeft:18, fontSize:fz(12.5), lineHeight:1.6, color:G.textBody, ...F.body }}>
+            {flags.map(f => <li key={f.key}>{f.text}</li>)}
+            {ob.loans.length > 0 && <li>Has {chPlural(ob.loans.length, "loan", "loans")} of their own in the program ({ob.loans.join(", ")}){ob.overdueNow ? `; ${ob.overdueNow} overdue now` : ob.record.label === "repeated" ? "; repeated lateness" : ob.record.label === "good" ? "; paid on time" : ""}.</li>}
+            {ob.maybe.length > 0 && <li>May have a loan under another name: {ob.maybe.join(", ")}. Not counted until an officer says it is the same person.</li>}
+            {ob.vouchingFor.length > 0 && <li>Already named as co-maker on {chPlural(ob.vouchingFor.length, "open loan", "open loans")} ({ob.vouchingFor.join(", ")}).</li>}
+          </ul>
+        </PplNote>
+      )}
+
+      <div style={{ fontSize:fz(12.5), color:G.textStrong, margin:"12px 0 6px", ...F.medium }}>Tries to reach the person ({d.attempts.length} of {CONTACT_MAX_ATTEMPTS})</div>
+      {d.attempts.map((a, i) => (
+        <div key={i} data-testid={`${testId}-${role}-try`} style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:10, alignItems:"end" }}>
+          <CtField id={`${testId}-${role}-on-${i}`} label="Date"><input id={`${testId}-${role}-on-${i}`} type="date" max={today} disabled={!canCheck} value={a.on || ""} onChange={e => setTry(i, "on", e.target.value)} style={input} /></CtField>
+          <CtField id={`${testId}-${role}-how-${i}`} label="How">
+            <select id={`${testId}-${role}-how-${i}`} disabled={!canCheck} value={a.how || "call"} onChange={e => setTry(i, "how", e.target.value)} style={input}>
+              {Object.entries(CONTACT_HOW).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </CtField>
+          <CtField id={`${testId}-${role}-re-${i}`} label="Reached?">
+            <select id={`${testId}-${role}-re-${i}`} disabled={!canCheck} value={a.reached ? "yes" : "no"} onChange={e => setTry(i, "reached", e.target.value === "yes")} style={input}><option value="no">Not reached</option><option value="yes">Reached</option></select>
+          </CtField>
+          <CtField id={`${testId}-${role}-nt-${i}`} label="Note" wide><input id={`${testId}-${role}-nt-${i}`} disabled={!canCheck} value={a.note || ""} maxLength={200} onChange={e => setTry(i, "note", e.target.value)} style={input} /></CtField>
+        </div>
+      ))}
+      {canCheck && d.attempts.length < CONTACT_MAX_ATTEMPTS && !d.attempts.some(a => a.reached) && (
+        <button type="button" className="btn-ghost" data-testid={`${testId}-${role}-addtry`} onClick={() => set("attempts", [...d.attempts, { on: today, how: "call", reached: false, note: "" }])} style={{ fontSize:fz(12), padding:"4px 12px", minHeight:36 }}>Log a try</button>
+      )}
+
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12, marginTop:12, alignItems:"start" }}>
+        {tri("knowsBorrower", "Does the person know the borrower and the loan?")}
+        {tri("willing", "Is the person willing to vouch?")}
+        {comaker && tri("capacitySeen", "Was proof of the co-maker's income seen?")}
+        {contact.consentHow === "declared_by_borrower" && tri("consentConfirmed", "Did the person confirm they agreed to be named?")}
+        <CtField id={`${testId}-${role}-conflict`} label={'Any relation to program staff declared? (write "none" if not)'}><input id={`${testId}-${role}-conflict`} data-testid={`${testId}-${role}-conflict`} disabled={!canCheck} maxLength={200} value={d.conflict} onChange={e => set("conflict", e.target.value)} style={input} /></CtField>
+        <CtField id={`${testId}-${role}-standing`} label="Standing in the barangay (optional)"><input id={`${testId}-${role}-standing`} disabled={!canCheck} maxLength={200} value={d.standing} onChange={e => set("standing", e.target.value)} style={input} /></CtField>
+      </div>
+
+      <div data-testid={`${testId}-${role}-suggest`} style={{ marginTop:14, padding:"12px 14px", borderRadius:R.md, border:`1px solid ${G.border}` }}>
+        {(sug.reasons.length > 0 || left.length === 0) ? (<>
+          <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+            <span style={{ fontSize:fz(13), color:G.textStrong, ...F.medium }}>The rules suggest</span>
+            <BorrowerPill tone={CONTACT_EFFECTS[sug.suggested].tone} label={CONTACT_EFFECTS[sug.suggested].en} />
+          </div>
+          <ul style={{ margin:"6px 0 0", paddingLeft:18, fontSize:fz(12.5), lineHeight:1.6, color:G.textBody, ...F.body }}>
+            {sug.reasons.length ? sug.reasons.map((r, i) => <li key={i}>{r.text}</li>) : <li>Nothing notable.</li>}
+          </ul>
+        </>) : <div style={{ fontSize:fz(13), color:G.textStrong, ...F.medium }}>Finish the checks to see what the rules suggest</div>}
+        {left.length > 0 && (
+          <div data-testid={`${testId}-${role}-left`} style={{ marginTop:6, fontSize:fz(12.5), color:G.textMuted, ...F.body }}>
+            Still to do before you can rate this person:
+            <ul style={{ margin:"2px 0 0", paddingLeft:18, lineHeight:1.55 }}>{left.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          </div>
+        )}
+        <div style={{ display:"grid", gridTemplateColumns:"1fr", gap:12, marginTop:10 }}>
+          <CtField id={`${testId}-${role}-effect`} label="Your rating of the effect">
+            <select id={`${testId}-${role}-effect`} data-testid={`${testId}-${role}-effect`} disabled={!canCheck || left.length > 0} value={d.effect} onChange={e => set("effect", e.target.value)} style={input}>
+              <option value="">Not rated yet</option>
+              {Object.entries(CONTACT_EFFECTS).map(([k, v]) => <option key={k} value={k}>{v.en}</option>)}
+            </select>
+          </CtField>
+          <CtField id={`${testId}-${role}-note`} label={effectNeedsNote ? "Why a different rating from the suggestion? (required)" : "Note (optional)"}>
+            <input id={`${testId}-${role}-note`} data-testid={`${testId}-${role}-note`} disabled={!canCheck} maxLength={300} value={d.effectNote} onChange={e => set("effectNote", e.target.value)} style={input} />
+          </CtField>
+        </div>
+        {d.effect && <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:6, ...F.body }}>{CONTACT_EFFECTS[d.effect].en}: {CONTACT_EFFECTS[d.effect].means}</div>}
+      </div>
+
+      {myError && <div role="alert" data-testid={`${testId}-${role}-error`} style={{ marginTop:10, fontSize:fz(13), color:G.textDanger, lineHeight:1.5, ...F.medium }}>{myError}</div>}
+      {canCheck && (
+        <div style={{ display:"flex", gap:10, alignItems:"center", marginTop:12, flexWrap:"wrap" }}>
+          <button type="button" className="btn-primary" disabled={busy} data-testid={`${testId}-${role}-save`} onClick={save} style={{ fontSize:fz(13), padding:"8px 18px", minHeight:40 }}>{busy ? "Saving…" : "Save this check"}</button>
+          {saved && <span role="status" style={{ fontSize:fz(12.5), color:G.textSuccess, ...F.medium }}>Saved.</span>}
+        </div>
+      )}
+      {!canCheck && <div style={{ marginTop:8, fontSize:fz(12.5), color:G.textMuted, ...F.body }}>{["Under Verification", "Under CI"].includes(app.status) ? "Only the Coop Officer checks a co-maker or trusted contact, and not after the investigation is submitted." : "References are checked while the application is under verification or credit investigation."}</div>}
+    </div>
+  );
+}
+
+/** The Credit Investigation section: every person named on this application, each with their check. */
+function ContactChecks({ app, store = {}, testId = "contact-checks" }) {
+  const { isMobile } = useResponsive();
+  const list = (store.contacts || []).filter(c => c.applicationRef === app?.ref);
+  const progress = referencesProgress(list);
+  return (
+    <section data-testid={testId} aria-label="Co-maker and trusted contact" style={{ margin:"16px 0", background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? 16 : "18px 20px", minWidth:0 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+        <h3 style={{ margin:0, flex:"1 1 auto", fontSize:fz(isMobile ? 16 : 17), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>Co-maker and trusted contact</h3>
+        {list.length > 0 && <span data-testid={`${testId}-progress`} style={{ fontSize:fz(12.5), color:G.textBody, ...F.medium }}>{progress.en}</span>}
+        <ContactFlag contacts={list} testId={`${testId}-flag`} />
+      </div>
+      <p style={{ margin:"6px 0 4px", fontSize:fz(13), lineHeight:1.55, color:G.textBody, ...F.body }}>{CONTACT_NOTE.en} The rating below is shown beside the score. It does not change the weighted score; you decide what it means for this application.</p>
+      {!list.length && <div style={{ fontSize:fz(13), color:G.textMuted, padding:"8px 0", ...F.body }}>No co-maker or trusted contact was named on this application.</div>}
+      {list.map(c => <ContactCheckCard key={`${c.id}:${c.phone}:${c.name}`} contact={c} app={app} store={store} />)}
+    </section>
+  );
 }
 
 function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = false, initialMethod = null, prefill = null, prefillFrom = "", startFrom = [] }) {
@@ -15158,7 +15774,7 @@ const CI_CRITERIA = [
   { key:"financial", label:"Financial Capacity", weight:0.40,
     help:"Income regularity, existing obligations, business cash flow" },
   { key:"character", label:"Character",          weight:0.35,
-    help:"Community standing, cooperative membership, prior repayment record" },
+    help:"Community standing, cooperative membership, prior repayment record, and what the references say (co-maker, trusted contact)" },
   { key:"viability", label:"Business Viability", weight:0.25,
     help:"Operating history, location traffic, supplier relations, seasonality" },
 ];
@@ -15761,6 +16377,9 @@ function CIPage({ store = {} }) {
               )}
             </div>
           )}
+
+          {/* R9: the co-maker and trusted contact are checked here; the rating is a flag beside the score, not part of it. */}
+          <ContactChecks app={app} store={store} />
 
           <CixTitle isMobile={isMobile}>Weighted Eligibility Assessment</CixTitle>
           <div style={{ fontSize:fz(13), color:G.textMuted, margin:"4px 0 14px", ...F.body }}>
@@ -16866,6 +17485,7 @@ function CIReportsPage({ store = {} }) {
                   </div>
                 );
               })()}
+              <ContactSummary app={{ ref: rec.applicationRef }} store={store} testId="ci-report-references" />
             </div>
 
             <div>

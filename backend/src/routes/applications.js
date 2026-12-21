@@ -23,6 +23,7 @@ const crypto = require("crypto");
 const { BUCKET, handleUpload, extensionFor } = require("../lib/upload");
 const { resolveBarangay } = require("./barangays");
 const identity = require("../lib/identity");
+const contactsLib = require("../lib/contacts");
 
 const router = express.Router();
 router.use(authenticate);
@@ -82,6 +83,99 @@ router.post("/:ref/identity", requireCap("app.verify", "app.ci", "app.approve"),
   await audit.record(req, { module: "Applications", action: checked.decision === "same" ? `Confirmed the same person as ${checked.other}` : `Confirmed a different person from ${checked.other}`,
                             record: req.params.ref, updatedValue: checked.decision });
   res.status(201).json({ data });
+}));
+
+// ─── R9 · a co-maker and a trusted contact (migration 028) ──────────────────────────────────────────────────────
+// A reference only: nothing here records a promise to pay (spec D-G). The database decides who may write and
+// when (save_application_contact / remove_application_contact / record_contact_check); these routes check the
+// shape with the same rules the browser uses (lib/contacts.js) and map the answers.
+const contactOut = (r) => ({
+  id: Number(r.id), ref: r.application_ref, role: r.role, name: r.full_name, relationship: r.relationship, phone: r.phone,
+  barangay: r.barangay || "", address: r.address || "", occupation: r.occupation || "",
+  monthlyIncome: r.monthly_income == null ? null : Number(r.monthly_income),
+  consentOn: String(r.consent_on || "").slice(0, 10), consentHow: r.consent_how, consentBy: r.consent_recorded_by, addedAt: r.created_at,
+});
+const checkOut = (r) => ({
+  contactId: Number(r.contact_id), attempts: Array.isArray(r.attempts) ? r.attempts : [], knowsBorrower: r.knows_borrower, willing: r.willing,
+  capacitySeen: r.capacity_seen, conflict: r.conflict, standing: r.standing || "", consentConfirmed: r.consent_confirmed,
+  effect: r.effect, effectNote: r.effect_note || "", suggested: r.suggested_effect, checkedBy: r.checked_by, checkedAt: r.checked_at,
+});
+const contactStatus = (error) => (error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 409);
+
+/**
+ * GET /api/applications/contacts: every co-maker and trusted contact the caller may read, with the officer's check.
+ * A borrower gets their own people and no checks (the policies on both tables decide; the second table is staff-only).
+ */
+router.get("/contacts", asyncRoute(async (req, res) => {
+  const { data: rows } = await req.db.from("application_contacts").select("*").order("id");
+  let checks = [];
+  if (req.user.role !== "msme_borrower" && (rows || []).length) {
+    const r = await req.db.from("contact_checks").select("*");
+    checks = r.data || [];
+  }
+  res.json({ data: { contacts: (rows || []).map(contactOut), checks: checks.map(checkOut) } });
+}));
+
+/**
+ * POST /api/applications/:ref/contacts: { role, name, relationship, phone, barangay, address, occupation, monthlyIncome, consent: true, consentHow, consentOn }.
+ * Adds the person, or replaces them when that kind is already on the application. The borrower may do this on their own file
+ * before review; a Coop Officer may until the credit investigation is submitted.
+ */
+router.post("/:ref/contacts", requireCap("app.verify", "app.submit"), asyncRoute(async (req, res) => {
+  const checked = contactsLib.checkContact(req.body, phToday());
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const v = checked.value;
+  const { data, error } = await req.db.rpc("save_application_contact", {
+    p_ref: req.params.ref, p_role: v.role,
+    p_data: { full_name: v.name, relationship: v.relationship, phone: v.phone, barangay: v.barangay, address: v.address, occupation: v.occupation,
+              monthly_income: v.monthlyIncome, consent_given: true, consent_on: v.consentOn, consent_how: v.consentHow },
+  });
+  if (error) {
+    await audit.refused(req, { module: "Co-maker and trusted contact", action: `Adding the ${v.role === "comaker" ? "co-maker" : "trusted contact"} was refused`, record: req.params.ref, updatedValue: error.message });
+    return res.status(contactStatus(error)).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Co-maker and trusted contact", action: `Saved the ${v.role === "comaker" ? "co-maker" : "trusted contact"}`, record: req.params.ref });
+  res.status(201).json({ data: contactOut(data) });
+}));
+
+/** DELETE /api/applications/:ref/contacts/:role */
+router.delete("/:ref/contacts/:role", requireCap("app.verify", "app.submit"), asyncRoute(async (req, res) => {
+  const { role } = req.params;
+  if (!contactsLib.CONTACT_ROLES[role]) return res.status(422).json({ error: "Choose co-maker or trusted contact." });
+  const { error } = await req.db.rpc("remove_application_contact", { p_ref: req.params.ref, p_role: role });
+  if (error) {
+    await audit.refused(req, { module: "Co-maker and trusted contact", action: `Removing the ${role === "comaker" ? "co-maker" : "trusted contact"} was refused`, record: req.params.ref, updatedValue: error.message });
+    return res.status(contactStatus(error)).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Co-maker and trusted contact", action: `Removed the ${role === "comaker" ? "co-maker" : "trusted contact"}`, record: req.params.ref });
+  res.json({ data: { ref: req.params.ref, role } });
+}));
+
+/**
+ * PUT /api/applications/:ref/contacts/:role/check: the officer's check and rating of one person.
+ * Body: { attempts: [{ on, how, reached, note }], knowsBorrower, willing, capacitySeen, conflict, standing, consentConfirmed, effect, effectNote, suggested }.
+ * The browser sends the effect the rules suggested; a different rating needs a note (checked here and in the database).
+ */
+router.put("/:ref/contacts/:role/check", requireCap("app.verify", "app.ci"), asyncRoute(async (req, res) => {
+  const { ref, role } = req.params;
+  if (!contactsLib.CONTACT_ROLES[role]) return res.status(422).json({ error: "Choose co-maker or trusted contact." });
+  const { data: row } = await req.db.from("application_contacts").select("*").eq("application_ref", ref).eq("role", role).maybeSingle();
+  if (!row) return res.status(404).json({ error: "There is no such reference on this application." });
+  const contact = contactOut(row);
+  const checked = contactsLib.checkContactCheck(req.body, contact, phToday());
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const v = checked.value;
+  const { data, error } = await req.db.rpc("record_contact_check", {
+    p_ref: ref, p_role: role,
+    p_check: { attempts: v.attempts, knows_borrower: v.knowsBorrower, willing: v.willing, capacity_seen: v.capacitySeen, conflict: v.conflict,
+               standing: v.standing, consent_confirmed: v.consentConfirmed, effect: v.effect, effect_note: v.effectNote, suggested_effect: v.suggested },
+  });
+  if (error) {
+    await audit.refused(req, { module: "Co-maker and trusted contact", action: `Checking the ${role === "comaker" ? "co-maker" : "trusted contact"} was refused`, record: ref, updatedValue: error.message });
+    return res.status(contactStatus(error)).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Co-maker and trusted contact", action: v.effect ? `Rated the ${role === "comaker" ? "co-maker" : "trusted contact"}: ${v.effect}` : `Saved checks on the ${role === "comaker" ? "co-maker" : "trusted contact"}`, record: ref });
+  res.json({ data: checkOut(data) });
 }));
 
 /** GET /api/applications/:ref */

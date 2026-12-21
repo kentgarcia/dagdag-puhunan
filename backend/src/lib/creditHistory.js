@@ -187,4 +187,4 @@ function chooseBorrower(app, others, decisions) {
 }
 // </credit-history>
 
-module.exports = { CREDIT_LABELS, LOAN_OUTCOMES, CH_REPEATED_SHARE, CH_LONG_LATE_DAYS, instalmentRecord, loanRecord, creditHistory, hasCleanEarlierLoan, personMatch, chIdentity, chAnswer, earlierLoansFor, chooseBorrower };
+module.exports = { CREDIT_LABELS, LOAN_OUTCOMES, CH_REPEATED_SHARE, CH_LONG_LATE_DAYS, instalmentRecord, loanRecord, creditHistory, hasCleanEarlierLoan, personMatch, chIdentity, chAnswer, earlierLoansFor, chooseBorrower, chDigits, chText, chDay };
