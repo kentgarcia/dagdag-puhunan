@@ -9,7 +9,7 @@ import { NavIcon } from "./shell/NavIcon.jsx";
 import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
-import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
+import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions } from "./shell/kausapUi.js";
 
 // ─── A1 · DISPLAY SETTINGS (26 Nov) ─────────────────────────────────────────
@@ -13273,6 +13273,107 @@ function DshAlerts({ title, items, isMobile }) {
 
 // "Needs attention" as one card: a column per thing, each with its round icon, a big count, and where it
 // opens. On a phone the columns become a list. When nothing is pending it says so, in one calm line.
+// ─── KPI REGISTRY (R3-A2) ─────────────────────────────────────────────────────
+// Every headline figure is worked out here, once, together with the rule for the list it opens, so a number and the
+// list behind it cannot drift apart. A page asks for a figure by id (kpisOf(store).overdue) and never counts one itself;
+// backend/tests/kpiRegistry.test.js lists these ids and fails if a page defines its own copy.
+// <kpi-registry>
+const KPI_RULES = {
+  applications:        { label:"Applications",          owner:"applications", rule:"Every application on file, all time.",
+                         rows: x => x.apps, open: () => ["applications", { label:"All applications" }] },
+  pendingVerification: { label:"Pending verification",  owner:"applications", rule:"Applications that are Pending or Under Verification.",
+                         rows: x => x.apps.filter(a => a.status === "Pending" || a.status === "Under Verification"),
+                         open: () => ["applications", { statuses:["Pending", "Under Verification"], label:"Pending verification" }] },
+  underCI:             { label:"Under credit investigation", owner:"applications", rule:"Applications whose status is Under CI.",
+                         rows: x => x.apps.filter(a => a.status === "Under CI"),
+                         open: () => ["applications", { statuses:["Under CI"], label:"Under credit investigation" }] },
+  awaitingDecision:    { label:"Awaiting your decision", owner:"applications", rule:"Under CI with the credit investigation finished and its recommendation recorded.",
+                         rows: x => x.apps.filter(a => a.status === "Under CI" && a.ciDecision),
+                         open: () => ["applications", { statuses:["Under CI"], ciDecision:true, label:"Waiting for a decision" }] },
+  readyForRelease:     { label:"Ready for release",     owner:"applications", rule:"Approved, funds not yet released.",
+                         rows: x => x.apps.filter(a => a.status === "Approved"),
+                         open: () => ["applications", { statuses:["Approved"], label:"Approved, not yet released" }] },
+  activeLoans:         { label:"Active loans",          owner:"accounts", rule:"Loan accounts still being paid: a balance above zero and not Closed. Overdue ones are included.",
+                         rows: x => x.repayments.filter(r => r.status !== "Closed" && (Number(r.balance) || 0) > 0),
+                         open: rows => ["accounts", { refs: rows.map(r => r.ref), label:"Active loans" }] },
+  overdue:             { label:"Overdue accounts",      owner:"accounts", rule:"Loan accounts with an instalment unpaid after its due date (status Overdue). The amount is their unpaid balance.",
+                         rows: x => x.repayments.filter(r => r.status === "Overdue"), amount: r => Number(r.balance) || 0,
+                         open: () => ["accounts", { status:"Overdue", label:"Overdue accounts" }] },
+  dueToday:            { label:"Due today",             owner:"accounts", rule:"Open loan accounts whose instalment falls due today (Philippine date).",
+                         rows: x => x.repayments.filter(r => r.dueDate === x.today && r.status !== "Closed"),
+                         open: (rows, x) => ["accounts", { from:x.today, to:x.today, label:"Due today" }] },
+  due7:                { label:"Due in 7 days",         owner:"accounts", rule:"Active loan accounts whose instalment falls due from tomorrow to seven days ahead (Philippine dates).",
+                         rows: x => x.repayments.filter(r => r.status === "Active" && r.dueDate && r.dueDate >= x.tomorrow && r.dueDate <= x.in7),
+                         open: (rows, x) => ["accounts", { status:"Active", from:x.tomorrow, to:x.in7, label:"Due in the next 7 days" }] },
+  disbursed:           { label:"Total disbursed",       owner:"accounts", rule:"The amount lent on every released loan.",
+                         rows: x => x.repayments, amount: r => Number(r.loaned) || 0, open: () => ["accounts", { label:"All released loans" }] },
+  collected:           { label:"Total collected",       owner:"reports", rule:"Everything received on every loan so far.",
+                         rows: x => x.repayments, amount: r => Number(r.paid) || 0,
+                         open: () => ["reports", { tab:"analytics", view:"trend", label:"Collections by month" }] },
+  outstanding:         { label:"Outstanding",           owner:"accounts", rule:"What is still to be paid on loans that are not Closed.",
+                         rows: x => x.repayments.filter(r => r.status !== "Closed" && (Number(r.balance) || 0) > 0), amount: r => Number(r.balance) || 0,
+                         open: rows => ["accounts", { refs: rows.map(r => r.ref), label:"Loans with a balance" }] },
+  repaymentRate:       { label:"Repayment rate",        owner:"monitoring", rule:"Paid ÷ due, counting only what had fallen due by today (the formal report's rule). Empty when nothing has fallen due.",
+                         value: x => (x.rate == null ? null : Math.round(x.rate * 10) / 10),
+                         open: () => ["monitoring", { section:"repayment", label:"Repayment rate by month" }] },
+};
+// x: { apps, repayments, today, tomorrow, in7, rate }. Each figure: { id, label, owner, rule, n, amount, rows, open: [page, args] };
+// a rule's open(rows, x) builds the list the figure opens from the same rows that were counted.
+const kpiRun = (id, x) => {
+  const d = KPI_RULES[id];
+  if (d.value) return { id, label:d.label, owner:d.owner, rule:d.rule, n:d.value(x), amount:null, rows:[], open:d.open([], x) };
+  const rows = d.rows(x);
+  return { id, label:d.label, owner:d.owner, rule:d.rule, n:rows.length, amount: d.amount ? rows.reduce((t, r) => t + d.amount(r), 0) : null, rows, open:d.open(rows, x) };
+};
+const kpiAll = x => Object.fromEntries(Object.keys(KPI_RULES).map(id => [id, kpiRun(id, x)]));
+// The journey strip: where every application and loan stands, by the stage table (STATUS_STAGE). Stages 0-3 are applications
+// still being worked; Release, Active and Closed are loans, which open in Loans.
+const kpiJourney = (x, N) => N.STAGES.map((stage, i) => {
+  const statuses = N.statusesAt(stage), rows = x.apps.filter(a => N.STATUS_STAGE[a.status] === i);
+  const open = i <= 3 ? ["applications", { statuses, label:`${stage} stage` }] : ["accounts", { refs: rows.map(a => a.ref), label:`${stage} stage` }];
+  return { stage, statuses, n: rows.length, open };
+});
+// </kpi-registry>
+const kpisOf = (store = {}) => {
+  const rep = reportInputs(store), snap = REPORTING.snapshot(rep.loans, rep.today);
+  return kpiAll({ apps: store.apps || [], repayments: store.repayments || [], today: todayISO(),
+    tomorrow: phDateOf(new Date(Date.now() + 86400000)), in7: phDateOf(new Date(Date.now() + 7 * 86400000)), rate: snap.repaymentRate });
+};
+const journeyOf = (store = {}) => kpiJourney({ apps: store.apps || [] }, { STAGES, STATUS_STAGE, statusesAt });
+
+const kpiGo = (store, k) => () => store.nav?.(k.open[0], k.open[1]);
+
+// R3 5.2: Home starts with the journey: every stage with how many applications or loans are in it, each opening that stage's list.
+// The stages, their order and which status belongs to which come from the stage table (navMap.js), the same one "How the program works" uses.
+function JourneyStrip({ store, isMobile }) {
+  const steps = journeyOf(store);
+  return (
+    <section aria-label="Where applications and loans stand" data-testid="journey-strip"
+      style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, marginBottom: isMobile ? 12 : 16, overflow:"hidden" }}>
+      <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between", gap:10, flexWrap:"wrap", padding: isMobile ? "14px 16px 8px" : "16px 22px 8px" }}>
+        <h3 style={{ margin:0, ...TYPE.sectionTitle(isMobile), color:G.textStrong }}>Where everything stands</h3>
+        <button type="button" data-testid="journey-how" onClick={() => store.nav?.("how_it_works")}
+          style={{ background:"none", border:"none", cursor:"pointer", padding:0, minHeight:32, color:dshAccent(), fontSize:fz(13), ...F.medium }}>How the program works ›</button>
+      </div>
+      <ol style={{ listStyle:"none", margin:0, padding:0, display:"grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr)" :   // the 2nd and 3rd stages have the longest names
+           `repeat(${steps.length}, minmax(0, 1fr))`, borderTop:`1px solid ${G.border}` }}>
+        {steps.map((s, i) => (
+          <li key={s.stage} style={{ minWidth:0, borderLeft: i % (isMobile ? 4 : steps.length) ? `1px solid ${G.border}` : "none", borderTop: isMobile && i >= 4 ? `1px solid ${G.border}` : "none", borderBottom: isMobile && i === 3 ? `1px solid ${G.border}` : "none" }}>
+            <button type="button" data-testid={`journey-${s.stage}`} disabled={!s.n} {...(s.n ? dshHover : {})}
+              onClick={() => store.nav?.(s.open[0], s.open[1])} aria-label={`${stageLabel(s.stage)}: ${s.n}${s.n ? ". Open the list" : ""}`}
+              style={{ width:"100%", display:"flex", flexDirection:"column", alignItems:"flex-start", gap:2, textAlign:"left", border:"none", background:"transparent", color:G.textStrong,
+                       cursor: s.n ? "pointer" : "default", padding: isMobile ? "10px 8px" : "14px 16px", minHeight: isMobile ? 64 : 84, ...F.body }}>
+              <span style={{ fontSize:fz(isMobile ? 24 : 30), lineHeight:1.1, fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", fontFamily:"'Inter', sans-serif", color: s.n ? G.textStrong : G.textMuted }}>{s.n}</span>
+              <span style={{ fontSize:fz(isMobile ? 11 : 12), color:G.textMuted, overflowWrap:"anywhere", ...F.medium }}>{isMobile ? "" : `${i + 1} · `}{stageLabel(s.stage)}</span>
+              {!isMobile && <span style={{ fontSize:fz(11.5), color:G.textMuted, lineHeight:1.3 }}>{s.statuses.join(", ")}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function DshAttention({ title, items, isMobile }) {
   const shown = items.filter(i => i.count !== 0);
   return (
@@ -13362,7 +13463,7 @@ function DshStatusPanel({ store = {}, onOpen, isMobile }) {
   const b = REPORTING.statusBreakdown(reportInputs(store).apps);
   const max = Math.max(1, ...b.rows.map(r => r.count));
   const over = b.rows.find(r => r.status === "Overdue");
-  const overdueOwed = (store.repayments || []).filter(r => r.status === "Overdue").reduce((t, r) => t + (Number(r.balance) || 0), 0);
+  const overdueOwed = kpisOf(store).overdue.amount;   // R3-A2: the one rule for this figure
   const top = b.rows[0];
   return (
     <DshCard title="Application status" testId="status-breakdown" isMobile={isMobile}
@@ -13474,32 +13575,15 @@ function LguDashboard({ store = {} }) {
   const { isMobile } = useResponsive();
   const apps = store.apps || [];
   const repayments = store.repayments || [];
-  const overdue     = apps.filter(a=>a.status==="Overdue");
-  const pendingVerif= apps.filter(a=>a.status==="Under Verification"||a.status==="Pending");
-  const underCI     = apps.filter(a=>a.status==="Under CI");
-  // R2: "active" means what the formal report means: a loan account still being paid, overdue ones included.
-  const active      = repayments.filter(r => r.status !== "Closed" && (Number(r.balance) || 0) > 0);
-  const totalDisbursed = repayments.reduce((s,r)=>s+r.loaned,0);
-  const totalPaid      = repayments.reduce((s,r)=>s+r.paid,0);
-  const totalBalance   = repayments.reduce((s,r)=>s+r.balance,0);
-  const overdueBalance = repayments.filter(r=>r.status==="Overdue").reduce((s,r)=>s+r.balance,0);
+  // R3-A2: every headline figure comes from the registry (kpisOf), once; this page counts none of them itself.
+  const K = kpisOf(store);
+  const totalDisbursed = K.disbursed.amount, totalPaid = K.collected.amount, totalBalance = K.outstanding.amount, overdueBalance = K.overdue.amount;
   // REP-11: from the shared reporting layer (same rule as Program Monitoring and Reports).
   const rep = reportInputs(store);
-  const snapNow = REPORTING.snapshot(rep.loans, rep.today);
-  const repayRate   = snapNow.repaymentRate == null ? 100 : Math.round(snapNow.repaymentRate * 10) / 10;   // IMP-10; one decimal, as in Reports and Monitoring
-  const today       = todayISO();
-  const dueToday    = repayments.filter(r=>r.dueDate===today&&r.status!=="Closed");
+  const repayRate   = K.repaymentRate.n == null ? 100 : K.repaymentRate.n;   // IMP-10; one decimal, as in Reports and Monitoring
   const accent = dshAccent();
   const gap = isMobile ? 12 : 16;
   const [plansOpen, setPlansOpen] = useState(false);   // 1.2: the Kuwaderno plans waiting for a decision
-
-  // A1 · H3 User control: every alert opens the records it counts, already filtered.
-  const in7ISO = phDateOf(new Date(Date.now() + 7 * 86400000));
-  const tomorrowISO = phDateOf(new Date(Date.now() + 86400000));
-  // C2 (28 Nov): "Due in 7 Days" is counted by calendar date (Manila), tomorrow to 7 days
-  // ahead, exactly as the list it opens filters. The old count compared Date objects: a due
-  // date read as midnight UTC (8:00 a.m. here) dropped the 7th day before 8 a.m. (8 vs 11).
-  const upcomingDue = repayments.filter(r=>r.status==="Active"&&r.dueDate&&r.dueDate>=tomorrowISO&&r.dueDate<=in7ISO);
 
   return (
     <div style={{ padding: isMobile?16:28 }}>
@@ -13514,24 +13598,22 @@ function LguDashboard({ store = {} }) {
         </Modal>
       )}
 
-      {/* ── PRIORITY ALERTS (shown first) ─────────────────────────────────── */}
-      <DshAttention title="Priority Alerts" isMobile={isMobile} items={!(overdue.length>0||pendingVerif.length>0||dueToday.length>0||upcomingDue.length>0) ? [] : [
-        { icon:"alert",        tone:DSH_TONE.red,    label:"Overdue Accounts",      count:overdue.length,      sub:`${formatPeso(overdueBalance)} total unpaid balance`, go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
-        { icon:"clock",        tone:DSH_TONE.amber,  label:"Due Today",             count:dueToday.length,     sub:"payments due for collection", go:()=>store.nav?.("accounts", { from:today, to:today, label:"Due today" }) },
-        { icon:"calendar",     tone:DSH_TONE.amber,  label:"Due in 7 Days",         count:upcomingDue.length,  sub:"upcoming collections", go:()=>store.nav?.("accounts", { status:"Active", from:tomorrowISO, to:in7ISO, label:"Due in the next 7 days" }) },
-        { icon:"shield",       tone:DSH_TONE.purple, label:"Pending Verification",  count:pendingVerif.length, sub:"awaiting checklist review", go:()=>store.nav?.("applications", { statuses:["Pending","Under Verification"], label:"Pending verification" }) },
-        { icon:"search",       tone:DSH_TONE.blue,   label:"Under Credit Investigation", count:underCI.length, sub:"pending CI assessment", go:()=>store.nav?.("applications", { statuses:["Under CI"], label:"Under credit investigation" }) },
+      {/* R3: the journey first. What is waiting in each stage is here; the alerts below are the money that is late or coming due. */}
+      <JourneyStrip store={store} isMobile={isMobile} />
+
+      {/* ── PRIORITY ALERTS ───────────────────────────────────────────────── */}
+      <DshAttention title="Priority Alerts" isMobile={isMobile} items={[
+        { icon:"alert",    tone:DSH_TONE.red,   label:"Overdue Accounts", count:K.overdue.n,  sub:`${formatPeso(K.overdue.amount)} total unpaid balance`, go:kpiGo(store, K.overdue) },
+        { icon:"clock",    tone:DSH_TONE.amber, label:"Due Today",        count:K.dueToday.n, sub:"payments due for collection", go:kpiGo(store, K.dueToday) },
+        { icon:"calendar", tone:DSH_TONE.amber, label:"Due in 7 Days",    count:K.due7.n,     sub:"upcoming collections", go:kpiGo(store, K.due7) },
       ]} />
 
-      {/* ── KPI TILES ──────────────────────────────────────────────────────── */}
+      {/* ── KPI TILES: money only (what is waiting is in the strip and the alerts) ─────────────────── */}
       <div style={{ display:"grid", gridTemplateColumns: isMobile?"1fr":"repeat(3, minmax(0, 1fr))", gap: isMobile ? 8 : 12, marginBottom:6 }}>
         {[
-          { icon:"doc",    tone:DSH_TONE.blue,   label:"Applications",   value:apps.length,                     sub:"all time", go:()=>store.nav?.("applications") },
-          { icon:"check",  tone:DSH_TONE.green,  label:"Active loans",   value:active.length,                   sub: overdue.length ? `${overdue.length} of them overdue` : "being repaid", go:()=>store.nav?.("accounts", { refs: active.map(r => r.ref), label:"Active loans (still being paid)" }) },
-          { icon:"alert",  tone:DSH_TONE.red,    label:"Overdue accounts", value:overdue.length,                sub:"follow up", go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
-          { icon:"money",  tone:DSH_TONE.purple, label:"Total disbursed", value:formatPeso(totalDisbursed), sub:"released", go:()=>store.nav?.("accounts", { label:"All released loans" }) },
-          { icon:"trend",  tone:DSH_TONE.green,  label:"Total collected", value:formatPeso(totalPaid),  sub:"received", go:()=>store.nav?.("reports", { tab:"analytics", view:"trend", label:"Collections by month" }) },
-          { icon:"clock",  tone:dshRate(repayRate), label:"Repayment rate", value:repayRate+"%",                sub:"of amount due", go:()=>store.nav?.("monitoring", { section:"repayment", label:"Repayment rate by month" }) },
+          { icon:"money",  tone:DSH_TONE.purple, label:K.disbursed.label,     value:formatPeso(totalDisbursed), sub:"released", go:kpiGo(store, K.disbursed) },
+          { icon:"trend",  tone:DSH_TONE.green,  label:K.collected.label,     value:formatPeso(totalPaid),      sub:`${totalDisbursed > 0 ? Math.round(totalPaid / totalDisbursed * 100) : 0}% of the amount disbursed`, go:kpiGo(store, K.collected) },
+          { icon:"clock",  tone:dshRate(repayRate), label:K.repaymentRate.label, value:repayRate+"%",           sub:"of amount due", go:kpiGo(store, K.repaymentRate) },
         ].map(k=>(
           // A1: each tile opens the records behind its number.
           <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} caption={k.sub} onOpen={k.go}
@@ -13553,15 +13635,11 @@ function LguDashboard({ store = {} }) {
           const workEditIds = new Set((store.editRequests || []).filter(r => r.status === "Pending").map(r => r.appId));
           const work = [
             // Each row opens only what it counts: the same rule is the count and the filter (the page shows a banner with "Show all").
-            { label:"Awaiting your decision", n: apps.filter(a => a.status === "Under CI" && a.ciDecision).length, sub:"credit investigation complete", page:"applications",
-              args:{ statuses:["Under CI"], ciDecision:true, label:"Waiting for a decision" } },
-            { label:"Ready for release", n: apps.filter(a => a.status === "Approved").length, sub:"approved, funds not yet released", page:"applications",
-              args:{ statuses:["Approved"], label:"Approved, not yet released" } },
+            { label:"Awaiting your decision", n: K.awaitingDecision.n, sub:"credit investigation complete", page:K.awaitingDecision.open[0], args:K.awaitingDecision.open[1] },
+            { label:"Ready for release", n: K.readyForRelease.n, sub:"approved, funds not yet released", page:K.readyForRelease.open[0], args:K.readyForRelease.open[1] },
             { label:"Kuwaderno plans waiting", n: repayments.reduce((t, r) => t + openPlanCountOf(store, r), 0), sub:"repayment plans to accept or decline", act:() => setPlansOpen(true) },
             { label:"Edit requests", n: apps.filter(a => workEditIds.has(a.id)).length, sub:"locked files waiting for your decision", page:"applications",
               args:{ editRequests:true, label:"Edit requests" } },
-            { label:"Overdue accounts", n: repayments.filter(r => r.status === "Overdue").length, sub:`${formatPeso(overdueBalance)} unpaid`, page:"accounts",
-              args:{ status:"Overdue", label:"Overdue accounts" } },
           ];
           return (
         <DshBand title="Your work today" isMobile={isMobile}>
@@ -13609,10 +13687,9 @@ function LguDashboard({ store = {} }) {
           })()}
           <div style={{ display:"flex",flexDirection:"column",gap:14 }}>
             {[
-              { label:"Total Disbursed", value:totalDisbursed, color:DSH_TONE.blue, pct:100, go:()=>store.nav?.("accounts", { label:"All released loans" }) },
-              { label:"Amount Collected",value:totalPaid,      color:accent, pct:totalDisbursed>0?Math.round(totalPaid/totalDisbursed*100):0, go:()=>store.nav?.("reports", { tab:"analytics", view:"trend", label:"Collections by month" }) },
-              { label:"Outstanding",     value:totalBalance,   color:DSH_TONE.amber, pct:totalDisbursed>0?Math.round(totalBalance/totalDisbursed*100):0, go:()=>store.nav?.("accounts", { refs: repayments.filter(r => r.balance > 0).map(r => r.ref), label:"Loans with a balance" }) },
-              { label:"Overdue Balance", value:overdueBalance, color:DSH_TONE.red, pct:totalDisbursed>0?Math.round(overdueBalance/totalDisbursed*100):0, go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
+              // The tiles above already show what was disbursed and collected and the repayment rate; these two are shares of it.
+              { label:"Outstanding",     value:totalBalance,   color:DSH_TONE.amber, pct:totalDisbursed>0?Math.round(totalBalance/totalDisbursed*100):0, go:kpiGo(store, K.outstanding) },
+              { label:"Overdue Balance", value:overdueBalance, color:DSH_TONE.red, pct:totalDisbursed>0?Math.round(overdueBalance/totalDisbursed*100):0, go:kpiGo(store, K.overdue) },
             ].map(row=>(
               <button type="button" key={row.label} onClick={row.go} aria-label={`${row.label}: ${formatPeso(row.value)}. Open the loans`}
                 style={{ all:"unset", boxSizing:"border-box", cursor:"pointer", display:"block", width:"100%", minHeight:40 }}>
@@ -13626,10 +13703,7 @@ function LguDashboard({ store = {} }) {
               </button>
             ))}
           </div>
-          <div style={{ marginTop:16,padding:"12px 14px",background:dshTint(dshRate(repayRate), "12", "1F"),borderRadius:R.sm,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10 }}>
-            <span title="Amount collected ÷ amount that had fallen due by today" style={{ fontSize:fz(13),color:G.textBody,...F.medium }}>Repayment rate · paid of what fell due</span>
-            <span style={{ fontSize:fz(22),fontWeight:800,letterSpacing:"-0.02em",fontFamily:"'Inter', sans-serif",color:dshInk(dshRate(repayRate)),fontVariantNumeric:"tabular-nums" }}>{repayRate}%</span>
-          </div>
+          <p style={{ margin:"12px 0 0", fontSize:fz(12), color:G.textMuted, lineHeight:1.5 }}>Each is shown as a share of the amount disbursed.</p>
         </DshCard>
       </div>
 
@@ -13644,55 +13718,25 @@ function LguDashboard({ store = {} }) {
 function CoopDashboard({ store = {} }) {
   const { isMobile } = useResponsive();
   const user = store.user || {};
-  const apps = store.apps || [];
   const repayments = store.repayments || [];
-  const overdue    = repayments.filter(r=>r.status==="Overdue");
-  const today      = todayISO();
-  const dueToday   = repayments.filter(r=>r.dueDate===today&&r.status!=="Closed");
-  const pendingV   = apps.filter(a=>a.status==="Under Verification"||a.status==="Pending");
-  const totalBalance = repayments.reduce((s,r)=>s+r.balance,0);
-  const in7ISO = phDateOf(new Date(Date.now() + 7 * 86400000));
-  const tomorrowISO = phDateOf(new Date(Date.now() + 86400000));
-  // C2 (28 Nov): "Due in 7 Days" is counted by calendar date (Manila), tomorrow to 7 days
-  // ahead, exactly as the list it opens filters. The old count compared Date objects: a due
-  // date read as midnight UTC (8:00 a.m. here) dropped the 7th day before 8 a.m. (8 vs 11).
-  const upcoming = repayments.filter(r=>r.status==="Active"&&r.dueDate&&r.dueDate>=tomorrowISO&&r.dueDate<=in7ISO);
-
+  // R3-A2: the figures come from the registry; this page counts none of them itself.
+  const K = kpisOf(store);
+  const totalBalance = K.outstanding.amount;
   const trackerRows = repayments.filter(r => r.status !== "Closed")
     .sort((a, b) => (a.status === "Overdue" ? 0 : 1) - (b.status === "Overdue" ? 0 : 1) || String(a.dueDate || "").localeCompare(String(b.dueDate || "")));
   return (
     <div style={{ padding: isMobile?16:28 }}>
       <PageHero title="Cooperative Officer" subtitle={`${user.cooperative||"San Pedro Central Coop"} · ${user.name}`} />
 
-      {/* Priority alerts. C2 (28 Nov): each row opens the records it counts, with the
-          same destinations as the LGU Admin's dashboard. */}
-      <DshAttention title="Needs Attention" isMobile={isMobile} items={!(overdue.length>0||dueToday.length>0||upcoming.length>0||pendingV.length>0) ? [] : [
-        { icon:"alert", tone:DSH_TONE.red, label:"Overdue Accounts", count:overdue.length,
-          sub:`${formatPeso(overdue.reduce((s,r)=>s+r.balance,0))} unpaid`,
-          go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
-        { icon:"clock", tone:DSH_TONE.amber, label:"Due Today", count:dueToday.length,
-          go:()=>store.nav?.("accounts", { from:today, to:today, label:"Due today" }) },
-        { icon:"calendar", tone:DSH_TONE.amber, label:"Due in 7 Days", count:upcoming.length,
-          go:()=>store.nav?.("accounts", { status:"Active", from:tomorrowISO, to:in7ISO, label:"Due in the next 7 days" }) },
-        { icon:"shield", tone:DSH_TONE.purple, label:"Pending Verification", count:pendingV.length,
-          go:()=>store.nav?.("applications", { statuses:["Pending","Under Verification"], label:"Pending verification" }) },
-      ]} />
+      {/* R3: the journey first: what is waiting in each stage (papers to check, investigations, loans being paid). */}
+      <JourneyStrip store={store} isMobile={isMobile} />
 
-      {/* KPIs */}
-      <div style={{ display:"grid",gridTemplateColumns: isMobile?"1fr":"repeat(auto-fit, minmax(180px, 1fr))",gap: isMobile ? 8 : 12,marginBottom: isMobile ? 12 : 16 }}>
-        {[
-          // P3 (27 Nov): each figure opens the records behind it, as on the LGU Admin's dashboard.
-          { icon:"doc",    label:"Total Apps",   value:apps.length,              tone:DSH_TONE.blue,   go:()=>store.nav?.("applications") },
-          { icon:"shield", label:"For Verif.",  value:pendingV.length,          tone:DSH_TONE.purple, go:()=>store.nav?.("verification") },
-          { icon:"search", label:"Under CI",    value:apps.filter(a=>a.status==="Under CI").length, tone:DSH_TONE.blue, go:()=>store.nav?.("ci") },
-          { icon:"alert",  label:"Overdue",     value:overdue.length,           tone:DSH_TONE.red,    go:()=>store.nav?.("accounts", { status:"Overdue", label:"Overdue accounts" }) },
-          { icon:"money",  label:"Outstanding", value:formatPeso(totalBalance), tone:DSH_TONE.amber,  go:()=>store.nav?.("accounts", { label:"All released loans" }) },
-        ].map((k, i)=>(
-          <DshTile key={k.label} isMobile={isMobile} icon={k.icon} tone={k.tone} label={k.label} value={k.value} onOpen={k.go}
-            testId={`coop-tile-${k.label.replace(/\W+/g, "").toLowerCase()}`} ariaLabel={`${k.label}: ${k.value}. Open the list`}
-            stack={!isMobile} style={dshFiveSpan(i, isMobile) && isMobile ? dshFiveSpan(i, isMobile) : undefined} />
-        ))}
-      </div>
+      {/* Late and coming-due money. C2 (28 Nov): each row opens the records it counts, with the same destinations as the LGU Admin's dashboard. */}
+      <DshAttention title="Needs Attention" isMobile={isMobile} items={[
+        { icon:"alert", tone:DSH_TONE.red, label:"Overdue Accounts", count:K.overdue.n, sub:`${formatPeso(K.overdue.amount)} unpaid`, go:kpiGo(store, K.overdue) },
+        { icon:"clock", tone:DSH_TONE.amber, label:"Due Today", count:K.dueToday.n, go:kpiGo(store, K.dueToday) },
+        { icon:"calendar", tone:DSH_TONE.amber, label:"Due in 7 Days", count:K.due7.n, sub:"upcoming collections", go:kpiGo(store, K.due7) },
+      ]} />
 
       {/* P1 · Bantay-Bayad: the visits to make first, with reasons. */}
       <RiskWatchCard store={store} />
@@ -14057,7 +14101,7 @@ function ApplicationsPage({ store = {} }) {
   const isMsme = user.role === "msme_borrower";
   const accent = apxAccent();
   // IMP-01: the approving officer's queue — investigated files waiting for a decision.
-  const awaiting = can(user, "app.approve") ? apps.filter(a => a.status === "Under CI" && a.ciDecision) : [];
+  const awaiting = can(user, "app.approve") ? kpisOf(store).awaitingDecision.rows : [];   // R3-A2: the registry's rule, the same as Home
   const matchSearchOf = a => !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.ref.toLowerCase().includes(search.toLowerCase());
   const matchRoleOf   = a => isMsme ? ownsApplication(user, a) : true;   // B-01
   // "Your work today" links: files with a request to edit them waiting, and files whose CI report is in (same rules as the counts there).
@@ -19291,11 +19335,11 @@ function CollectionsPage({ store = {} }) {
         <BorrowerStatTile isMobile={isMobile} icon="money" tone={CLX_TONE.green} label="Due Today"
           value={formatPeso(todayRows.reduce((t,r)=>t+r.due,0))} caption={`${todayRows.length} instalment${todayRows.length===1?"":"s"}`} />
         <BorrowerStatTile isMobile={isMobile} icon="calendar" tone={CLX_TONE.blue} label="Outstanding"
-          value={formatPeso(open.reduce((t,r)=>t+r.balance,0))} caption={`${open.length} open account${open.length===1?"":"s"}`} />
+          value={formatPeso(kpisOf(store).outstanding.amount)} caption={`${open.length} open account${open.length===1?"":"s"}`} />
         <BorrowerStatTile isMobile={isMobile} icon="alert" tone={CLX_TONE.amber} label="Delayed Accounts"
-          value={payments.filter(r=>r.status==="Overdue").length} caption={lateRows.length ? `${formatPeso(lateAmount)} due now` : "None are late"} />
+          value={kpisOf(store).overdue.n} caption={lateRows.length ? `${formatPeso(lateAmount)} due now` : "None are late"} />
         <BorrowerStatTile isMobile={isMobile} icon="check" tone={CLX_TONE.green} label="Active Borrowers"
-          value={payments.filter(r=>r.status==="Active").length} />
+          value={kpisOf(store).activeLoans.rows.filter(r=>r.status==="Active").length} />
       </div>
 
       {lateRows.length > 0 && fStatus !== "Overdue" && (
@@ -21472,7 +21516,7 @@ function StatusBreakdownPanel({ store = {}, onOpen }) {
   const max = Math.max(1, ...b.rows.map(r => r.count));
   const over = b.rows.find(r => r.status === "Overdue");
   // the unpaid balance of the overdue loans, the same figure the dashboards show (not the amounts first applied for)
-  const overdueOwed = (store.repayments || []).filter(r => r.status === "Overdue").reduce((t, r) => t + (Number(r.balance) || 0), 0);
+  const overdueOwed = kpisOf(store).overdue.amount;   // R3-A2: the one rule for this figure
   const top = b.rows[0];
   // it counts applications by status (Pending and Rejected included), so it is named for that
   return (
@@ -21834,7 +21878,7 @@ function OvsStatusPanel({ store = {}, onOpen }) {
   const b = REPORTING.statusBreakdown(reportInputs(store).apps);
   const max = Math.max(1, ...b.rows.map(r => r.count));
   const over = b.rows.find(r => r.status === "Overdue");
-  const overdueOwed = (store.repayments || []).filter(r => r.status === "Overdue").reduce((t, r) => t + (Number(r.balance) || 0), 0);
+  const overdueOwed = kpisOf(store).overdue.amount;   // R3-A2: the one rule for this figure
   const top = b.rows[0];
   const cols = isMobile ? "minmax(0,1fr) 34px 88px" : "150px minmax(60px,1fr) 44px 100px 56px";
   return (
@@ -22065,14 +22109,14 @@ function MonitoringPage({ store = {} }) {
     if (store.navFilter?.page === "monitoring" && store.navFilter.section === "repayment")
       setTimeout(() => { try { document.getElementById("monitoring-repayment")?.scrollIntoView({ block:"start", behavior:"smooth" }); } catch {} }, 50);
   }, [store.navFilter?.at]);
+  // R3-A2: the same figures, from the same registry, as Home. The old renewals tile counted closed loans (R3-A3).
+  const K = kpisOf(store);
   const tiles = [
-    ["calendar", OVS_TONE.blue,   "Total Applications",    apps.length],
-    ["money",    OVS_TONE.green,  "Active Loans",          repayments.filter(r => r.status !== "Closed" && (Number(r.balance) || 0) > 0).length],
-    ["alert",    OVS_TONE.amber,  "Overdue Accounts",      apps.filter(a => a.status === "Overdue").length],
-    ["clock",    OVS_TONE.purple, "Pending Verification",  apps.filter(a => ["Pending","Under Verification"].includes(a.status)).length],
-    ["clock",    OVS_TONE.blue,   "Active Investigations", apps.filter(a => a.status === "Under CI").length],
-    // R3: the old renewals tile counted closed loans, and the system has no renewal concept. It returns as
-    // "Eligible to re-apply" only when the City sets the rule (D-K).
+    ["calendar", OVS_TONE.blue,   K.applications.label,        K.applications.n],
+    ["money",    OVS_TONE.green,  K.activeLoans.label,         K.activeLoans.n],
+    ["alert",    OVS_TONE.amber,  K.overdue.label,             K.overdue.n],
+    ["clock",    OVS_TONE.purple, K.pendingVerification.label, K.pendingVerification.n],
+    ["clock",    OVS_TONE.blue,   "Active Investigations",     K.underCI.n],
   ];
   const gap = isMobile ? 12 : 16;
   return (
@@ -26785,8 +26829,9 @@ const REPORT_TOUR = [
   { t:[{ heading:/^How these figures are calculated/, tight:true }], title:"How the figures are worked out", body:"Each figure's definition, so a number can always be checked." },
 ];
 const OVERVIEW_TOUR = [
-  { t:[{ heading:/^Priority Alerts/, tight:true }], title:"What needs attention", body:"Each row is work waiting: applications to check, files to decide, loans overdue. Select a row to open that list." },
-  { t:[{ button:/Applications ›/ }], title:"The headline figures", body:"Applications, active loans, overdue accounts and money collected. Each figure opens the records it counts." },
+  { t:[{ heading:/^Where everything stands/, tight:true }], title:"Where everything stands", body:"Every stage of a loan's journey, from encoding to closed, with how many applications or loans are in it. Select a stage to open that list." },
+  { t:[{ heading:/^Priority Alerts/, tight:true }], title:"What needs attention", body:"Loans that are overdue, or due today or within a week. Select a row to open that list." },
+  { t:[{ button:/Total disbursed/ }], title:"The headline figures", body:"What was lent, what has been collected and the repayment rate. Each figure opens the records it counts." },
   { t:[{ heading:/^Your work today/, tight:true }], title:"Your work today", body:"What is waiting for you now, in one place." },
   { t:[{ heading:/^Application status/, tight:true }], title:"Applications by status", body:"How many applications are at each status, and their total amount. Select a status to see them." },
   { t:[{ heading:/^Collection Summary/, tight:true }], title:"Collections", body:"What was released and collected. Open “How is the …% computed?” to see the numbers behind the collection rate." },
@@ -26814,7 +26859,8 @@ const PAGE_TOURS = {
   },
   coop_officer: {
     dashboard: [
-      { t:[{ heading:/^Needs attention/i, tight:true }], title:"What needs attention", body:"Overdue loans, payments due within a week, and applications waiting for verification. Select one to open it." },
+      { t:[{ heading:/^Where everything stands/, tight:true }], title:"Where everything stands", body:"Every stage of the journey with how many applications or loans are in it, so you can see papers to check and investigations at a glance. Select a stage to open that list." },
+      { t:[{ heading:/^Needs attention/i, tight:true }], title:"What needs attention", body:"Overdue loans and payments due today or within a week. Select one to open it." },
       { t:[{ heading:/^Bantay-Bayad/, tight:true }], title:"Who to visit first", body:"Bantay-Bayad ranks open loans by signs of trouble in their payment history, with the reasons. It ranks visits; it never decides a loan." },
       ASK_KAUSAP,
     ],
@@ -27114,7 +27160,6 @@ function HowItWorksPage({ store = {} }) {
   const borrower = role === "msme_borrower";
   const [blang] = useBorrowerLang();
   const T = (en, fil) => (borrower ? L(blang, en, fil) : en);
-  const STAGE_NAME = { CI: "Credit investigation", Approval: "Approval", Encoding: "Encoding" };
   const holders = cap => [...new Set(Object.keys(ROLE_CAPABILITIES).filter(r => ROLE_CAPABILITIES[r].includes(cap)).map(roleLabel))];
   const whoText = (st, g) => g.cap ? [...(st === "Encoding" ? ["The borrower"] : []), ...holders(g.cap)].join(", ") : g.automatic;
   const whereLinks = (g) => {
@@ -27145,7 +27190,7 @@ function HowItWorksPage({ store = {} }) {
           {STAGES.map((st, i) => { const g = STAGE_GUIDE[st]; return (
             <li key={st} data-testid={`how-stage-${st}`} style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding:"14px 16px", display:"grid", gap:6 }}>
               <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>Stage {i + 1} of {STAGES.length}</div>
-              <div style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{STAGE_NAME[st] || st}</div>
+              <div style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{stageLabel(st)}</div>
               <div style={{ fontSize:fz(13), color:G.textBody, lineHeight:1.5 }}>{g.does}</div>
               <dl style={{ margin:0, display:"grid", gap:4, fontSize:fz(12.5), color:G.textBody }}>
                 <div><dt style={{ display:"inline", ...F.medium, color:G.textStrong }}>Who: </dt><dd style={{ display:"inline", margin:0 }}>{whoText(st, g)}</dd></div>
@@ -27162,7 +27207,7 @@ function HowItWorksPage({ store = {} }) {
             <thead><tr>{["Stage", "What happens", "Who acts", "Where", "The system checks", "Status"].map(h => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
             <tbody>{STAGES.map((st, i) => { const g = STAGE_GUIDE[st]; return (
               <tr key={st} data-testid={`how-stage-${st}`}>
-                <th scope="row" style={{ ...td, textAlign:"left", color:G.textStrong, ...F.bold, whiteSpace:"nowrap" }}><span style={{ color:G.textMuted, ...F.medium }}>{i + 1}. </span>{STAGE_NAME[st] || st}</th>
+                <th scope="row" style={{ ...td, textAlign:"left", color:G.textStrong, ...F.bold, whiteSpace:"nowrap" }}><span style={{ color:G.textMuted, ...F.medium }}>{i + 1}. </span>{stageLabel(st)}</th>
                 <td style={td}>{g.does}</td><td style={td}>{whoText(st, g)}</td><td style={td}>{whereLinks(g)}</td><td style={td}>{g.checks}</td>
                 <td style={{ ...td, whiteSpace:"nowrap" }}>{statusesAt(st).join(" or ")}</td>
               </tr>); })}</tbody>

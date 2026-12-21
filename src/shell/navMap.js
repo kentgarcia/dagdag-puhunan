@@ -21,6 +21,9 @@
 /** The stages of one loan, in order. */
 export const STAGES = ["Encoding", "Verification", "CI", "Approval", "Release", "Active", "Closed"];
 
+/** The name a stage is shown under where there is room for it ("CI" is the short form used in tight places). */
+export const stageLabel = (stage) => ({ CI: "Credit investigation" }[stage] || stage);
+
 /** The same stages in a borrower's words ("CI" meant nothing to them). */
 export const BORROWER_STAGES = {
   en: ["Received", "Checking papers", "Credit check", "Decision", "Release", "Paying", "Paid in full"],
