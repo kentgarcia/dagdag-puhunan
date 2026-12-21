@@ -71,7 +71,7 @@ const BY_ROLE = {
 export const AREA_OF_PAGE = {
   accounts: "collections", collections: "collections", overdue: "collections", map: "collections", borrowers: "collections", ocr: "collections",
   applications: "decisions", verification: "decisions", ci: "decisions", ci_reports: "decisions",
-  reports: "reports", monitoring: "reports", councilor_dashboard: "reports",
+  reports: "reports", monitoring: "reports", analytics: "reports", councilor_dashboard: "reports",
 };
 
 // What the page itself offers first (R2 4.2.2): on Loans, who to visit and who pays.

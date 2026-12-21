@@ -1117,7 +1117,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
       out.lines = items.map((x) => `${x.title}: ${x.text}`);
       out.ordered = true;
       out.actions.push({ label: T("Open the insights", "Buksan ang mga insight"), nav: ["reports", { tab: "insights", label: "Insights" }] });
-      out.basis = [T("From the same insight rules as Reports › Insights, with the sample-size guard: a change on very few loans is not called a trend.", "Mula sa parehong insight rules ng Reports › Insights, na may bantay sa laki ng sample: ang pagbabago sa napakakaunting loan ay hindi tinatawag na trend."), `As of ${longDate(today)}.`];
+      out.basis = [T("From the same insight rules as Insights › Overview, with the sample-size guard: a change on very few loans is not called a trend.", "Mula sa parehong insight rules ng Insights › Overview, na may bantay sa laki ng sample: ang pagbabago sa napakakaunting loan ay hindi tinatawag na trend."), `As of ${longDate(today)}.`];
       if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
       break;
     }

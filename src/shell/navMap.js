@@ -12,7 +12,7 @@
 //   Applications  the pipeline: applications, then the papers check, credit investigation and its reports
 //   Loans         all loans, what is due to collect, the overdue cases, the ledger digitizer
 //   Borrowers     the list and the map
-//   Insights      program monitoring and reports
+//   Insights      the overview (what needs attention, how the programme stands), analytics, and the reports
 //   Admin         user management and the activity log
 //
 // Step 1 of the spec (5.3): the pages themselves are unchanged. They sit behind a tab strip until each family is
@@ -25,6 +25,19 @@ export const STAGES = ["Encoding", "Verification", "CI", "Approval", "Release", 
 
 /** The name a stage is shown under where there is room for it ("CI" is the short form used in tight places). */
 export const stageLabel = (stage) => ({ CI: "Credit investigation" }[stage] || stage);
+
+/** The stages under their full names, for the staff stage tracker ("Credit investigation", not "CI"). */
+export const trackerLabels = () => STAGES.map(stageLabel);
+
+/**
+ * The words after "Step n of 7: <stage>" in a stage tracker, or "". A late loan says so; on the staff tracker a Pending file says what it
+ * is waiting for (the stage is Encoding, which alone reads as if the form were still being typed).
+ */
+export function trackerNote(status, { lang = "en", staff = false } = {}) {
+  if (status === "Overdue") return lang === "fil" ? " (lampas na sa takdang araw)" : " (overdue)";
+  if (staff && status === "Pending") return " (encoded, waiting for the papers check)";
+  return "";
+}
 
 /** The same stages in a borrower's words ("CI" meant nothing to them). */
 export const BORROWER_STAGES = {
@@ -53,7 +66,7 @@ const HOME = item("dashboard", "Home", "dashboard");
 const APPS = (tabs, retired = []) => item("applications", "Applications", "applications", [["applications", "Applications"], ...tabs], retired);
 const LOANS = (...tabs) => item("accounts", "Loans", "accounts", [["accounts", "All accounts"], ...tabs]);
 const PEOPLE = item("borrowers", "Borrowers", "users", [["borrowers", "Borrowers"], ["map", "Borrower Map"]]);
-const INSIGHTS = item("monitoring", "Insights", "monitoring", [["monitoring", "Program Monitoring"], ["reports", "Reports"]]);
+const INSIGHTS = item("monitoring", "Insights", "monitoring", [["monitoring", "Overview"], ["analytics", "Analytics"], ["reports", "Reports"]]);
 const ADMIN = item("settings", "Admin", "settings", [["settings", "User Management"], ["logs", "Activity Logs"]]);
 
 export const NAV_ITEMS = {
@@ -105,11 +118,20 @@ export const PAGE_ALIASES = {
   ci: { to: "applications", filter: { statuses: ["Under CI"], investigation: true, label: "Waiting for the credit investigation" } },
 };
 
+/**
+ * The tabs the Reports page used to hold that are pages of their own now (Insights › Analytics, and the Insights tab that became the start of
+ * the Overview). A link that still says "reports" with one of these tabs lands there, so Kausap's buttons, the dashboard's links and saved
+ * links keep working without being rewritten.
+ */
+export const REPORT_TAB_PAGES = { analytics: "analytics", insights: "monitoring" };
+
 /** Where a navigation request really goes: { page, filter }. A filter the link carries wins over the alias's own. */
 export function resolvePage(page, filter = null) {
   const a = PAGE_ALIASES[page];
-  if (!a) return { page, filter };
-  return { page: a.to, filter: { ...a.filter, ...(filter || {}) } };
+  if (a) return { page: a.to, filter: { ...a.filter, ...(filter || {}) } };
+  const moved = page === "reports" && filter ? REPORT_TAB_PAGES[filter.tab] : null;
+  if (moved) return { page: moved, filter };
+  return { page, filter };
 }
 
 /** The item that holds a page for a role, and the tab that is the page: { item, tab } or null. */

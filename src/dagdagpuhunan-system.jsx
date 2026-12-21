@@ -9,7 +9,7 @@ import { NavIcon } from "./shell/NavIcon.jsx";
 import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
-import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole, resolvePage } from "./shell/navMap.js";
+import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole, resolvePage, trackerLabels, trackerNote } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
 import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights, papersChip, papersInProgress, PAPERS_PROGRESS_OPTS } from "./shell/papers.js";
 import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote, investigationChip, investigationAtStage } from "./shell/investigation.js";
@@ -3879,7 +3879,7 @@ const KAUSAP = (() => {
         out.lines = items.map((x) => `${x.title}: ${x.text}`);
         out.ordered = true;
         out.actions.push({ label: T("Open the insights", "Buksan ang mga insight"), nav: ["reports", { tab: "insights", label: "Insights" }] });
-        out.basis = [T("From the same insight rules as Reports › Insights, with the sample-size guard: a change on very few loans is not called a trend.", "Mula sa parehong insight rules ng Reports › Insights, na may bantay sa laki ng sample: ang pagbabago sa napakakaunting loan ay hindi tinatawag na trend."), `As of ${longDate(today)}.`];
+        out.basis = [T("From the same insight rules as Insights › Overview, with the sample-size guard: a change on very few loans is not called a trend.", "Mula sa parehong insight rules ng Insights › Overview, na may bantay sa laki ng sample: ang pagbabago sa napakakaunting loan ay hindi tinatawag na trend."), `As of ${longDate(today)}.`];
         if (ctx.now) out.basis.push(`Records read at ${ctx.now}.`);
         break;
       }
@@ -8966,7 +8966,9 @@ const stageProgress = (status, n = STAGES.length) => {
   const cur = Math.min(STATUS_STAGE[status] ?? 0, n - 1);
   return { step: cur + 1, of: n, pct: Math.round(cur / Math.max(1, n - 1) * 100) };
 };
-function StageTracker({ status, labels = STAGES, lang = "en" }) {
+const TRACKER_LABELS = trackerLabels();
+function StageTracker({ status, labels = TRACKER_LABELS, lang = "en" }) {
+  const staff = labels === TRACKER_LABELS;   // the staff window: its tracker names the stages in full and says what a Pending file waits for
   const cur = STATUS_STAGE[status] ?? 0;
   const rejected = status === "Rejected";
   const prog = stageProgress(status, labels.length);
@@ -8975,7 +8977,7 @@ function StageTracker({ status, labels = STAGES, lang = "en" }) {
     {prog && (
       <div style={{ paddingTop:14 }}>
         <div style={{ display:"flex", justifyContent:"space-between", gap:10, fontSize:fz(12.5), color:G.textBody, marginBottom:6, ...F.medium }}>
-          <span>{lang === "fil" ? `Hakbang ${prog.step} sa ${prog.of}` : `Step ${prog.step} of ${prog.of}`}: {labels[prog.step - 1]}{status === "Overdue" ? (lang === "fil" ? " (lampas na sa takdang araw)" : " (overdue)") : ""}</span>
+          <span>{lang === "fil" ? `Hakbang ${prog.step} sa ${prog.of}` : `Step ${prog.step} of ${prog.of}`}: {labels[prog.step - 1]}{trackerNote(status, { lang, staff })}</span>
           <span style={{ color:G.textSuccess, ...F.figure }}>{prog.pct}% {lang === "fil" ? "tapos na" : "complete"}</span>
         </div>
         <div role="progressbar" aria-label="Application progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct}
@@ -9007,7 +9009,7 @@ function StageTracker({ status, labels = STAGES, lang = "en" }) {
               </div>
               <span style={{ fontSize:fz(12), color: active ? G.primary : G.textBody, whiteSpace:"nowrap" }}>{s}</span>
             </div>
-            {i < STAGES.length - 1 && (
+            {i < labels.length - 1 && (
               <div style={{ width:26, height:2, background: done ? "#16A34A" : "rgba(22,163,74,0.05)", margin:"0 2px", marginBottom:18 }} />
             )}
           </div>
@@ -22348,7 +22350,10 @@ function MonitoringPage({ store = {} }) {
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
       <OvsStyles />
-      <OvsHeading isMobile={isMobile} title="Program Monitoring" subtitle="Programme performance across barangays and cooperatives" />
+      <OvsHeading isMobile={isMobile} title="Overview" subtitle="What needs attention, and how the programme stands across barangays and cooperatives" />
+      {/* R3 5.2: what used to be the Insights tab of Reports starts the Overview: the checks that need someone, then the standing figures. */}
+      <div style={{ marginBottom:gap }}><ReportsInsightsTab store={store} /></div>
+      <h2 style={{ margin:`0 0 ${isMobile ? 10 : 12}px`, fontSize:fz(isMobile ? 17 : 19), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>How the programme stands</h2>
       <div data-testid="monitoring-kpis" style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0,1fr))" : "repeat(auto-fit, minmax(190px, 1fr))", gap, marginBottom:gap }}>
         {tiles.map(([icon, tone, label, value]) => <BorrowerStatTile key={label} icon={icon} tone={tone} label={label} value={value} isMobile={isMobile} />)}
       </div>
@@ -22465,8 +22470,8 @@ const renderCell = (row, col, ctx) => {
   return v;
 };
 
-// D3 · the record tables (unchanged filters, sorting and CSV), now the Records tab.
-// Its old summary tiles and charts moved to the Analytics tab, rebuilt (D2).
+// D3 · the record tables (unchanged filters, sorting and CSV), the Data tables tab of Reports.
+// Its old summary tiles and charts moved to Insights › Analytics, rebuilt (D2).
 function ReportsRecordsTab({ store = {} }) {
   const { isMobile } = useResponsive();
   const { apps = [], repayments = [], investigations = [], categories = [] } = store;
@@ -23103,7 +23108,7 @@ thead { display: table-header-group; } tr { page-break-inside: avoid; }
 <h2>Summary</h2><table class="s"><tbody>${sum}</tbody></table>
 ${tables}${notes}
 <div class="sigs">${sig}</div>
-<div class="foot">Generated ${e(meta.generatedAt)} by ${e(meta.by || "")} from the Dagdag Puhunan system records. Figures follow the definitions under Reports › Analytics › How these figures are calculated.${meta.estimated ? " Demo data: some sample loans' release dates and schedules are rebuilt from their payments." : ""}</div>
+<div class="foot">Generated ${e(meta.generatedAt)} by ${e(meta.by || "")} from the Dagdag Puhunan system records. Figures follow the definitions under Insights › Analytics › How these figures are calculated.${meta.estimated ? " Demo data: some sample loans' release dates and schedules are rebuilt from their payments." : ""}</div>
 </body></html>`;
 };
 // Excel (CSV, opens in Excel): a byte-order mark keeps ₱ and ñ readable.
@@ -23905,16 +23910,31 @@ function ReportsInsightsTab({ store = {} }) {
   );
 }
 
-function ReportsPage({ store = {} }) {
+// The tabs Reports still has (Analytics and Insights are pages of their own: REPORT_TAB_PAGES in src/shell/navMap.js).
+const REPORT_PAGE_TABS = ["generate", "records"];
+// R3 5.2: Insights › Analytics. The trends and comparisons that were the Analytics tab of Reports; a link that still says reports + analytics lands here.
+function AnalyticsPage({ store = {} }) {
   const { isMobile } = useResponsive();
-  const nf = store.navFilter?.page === "reports" ? store.navFilter : null;
-  const [tab, setTab] = useState(nf?.tab || "analytics");
-  useEffect(() => { if (nf?.tab) setTab(nf.tab); }, [nf?.at]);
-  const tabs = [["analytics","Analytics","Understand: trends, comparisons and the records behind them"],["insights","Insights","Act: what needs attention, why, and the records behind it"],["generate","Generate a report","Document: seven formal reports to print or download"],["records","Records","Check or export the raw records"]];
+  const nf = store.navFilter?.page === "analytics" ? store.navFilter : null;
   return (
     <div style={{ padding: isMobile ? 16 : 28 }}>
       <OvsStyles />
-      <OvsHeading isMobile={isMobile} title="Reports" subtitle="Understand the programme, produce its official reports, and check the records behind them" />
+      <OvsHeading isMobile={isMobile} title="Analytics" subtitle="Understand the programme: trends, comparisons and the records behind them" />
+      <ReportsAnalyticsTab store={store} focusIn={nf?.tab === "analytics" ? nf : null} />
+    </div>
+  );
+}
+
+function ReportsPage({ store = {} }) {
+  const { isMobile } = useResponsive();
+  const nf = store.navFilter?.page === "reports" ? store.navFilter : null;
+  const [tab, setTab] = useState(REPORT_PAGE_TABS.includes(nf?.tab) ? nf.tab : "generate");
+  useEffect(() => { if (REPORT_PAGE_TABS.includes(nf?.tab)) setTab(nf.tab); }, [nf?.at]);
+  const tabs = [["generate","Generate a report","Document: seven formal reports to print or download"],["records","Data tables","Check or export the raw records"]];
+  return (
+    <div style={{ padding: isMobile ? 16 : 28 }}>
+      <OvsStyles />
+      <OvsHeading isMobile={isMobile} title="Reports" subtitle="Produce the official reports, and check or export the records behind the figures" />
       <div role="tablist" aria-label="Reports" style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom: isMobile ? 12 : 16 }}>
         {tabs.map(([k, label, sub]) => (
           <OvsChip key={k} role="tab" id={`rtab-${k}`} aria-selected={tab === k} aria-controls={`rpanel-${k}`} onClick={() => setTab(k)}
@@ -23922,8 +23942,6 @@ function ReportsPage({ store = {} }) {
         ))}
       </div>
       <div role="tabpanel" id={`rpanel-${tab}`} aria-labelledby={`rtab-${tab}`}>
-        {tab === "analytics" && <ReportsAnalyticsTab store={store} focusIn={nf?.tab === "analytics" ? nf : null} />}
-        {tab === "insights" && <ReportsInsightsTab store={store} />}
         {tab === "generate" && <ReportsGenerateTab store={store} ask={nf?.tab === "generate" ? nf : null} />}
         {tab === "records" && <ReportsRecordsTab store={store} />}
       </div>
@@ -25960,8 +25978,9 @@ const PAGE_HELP = {
   accounts: { staff:"Every released loan with its payments, balance and payment status." },
   overdue: { staff:"Every late loan as a case. The day's work comes first: broken promises, follow-ups that are due, promises that fall due today. Each shows its stage, how many days late, how much is past due, what the case is waiting for and what was done last. Follow up logs a call, a visit, a message or a promise to pay; Record payment and Penalty work as in To collect." },
   map: { staff:"Where borrowers are. Filter by status, barangay or loan type; staff can confirm a pin." },
-  monitoring: { staff:"Programme analytics: status distribution, repayment rate by business type and coverage by barangay." },
-  reports: { staff:"Read and filter reports; export only when you need to send one. Insights shows what needs attention for a period: each check gives the figures behind it, the comparison, why it matters, a suggested step and a link to the records, plus overdue aging and next month's scheduled instalments (with an estimate, labelled as one)." },
+  monitoring: { staff:"The Overview. It starts with what needs attention for a period: each check gives the figures behind it, the comparison, why it matters, a suggested step and a link to the records, plus overdue aging and next month's scheduled instalments (with an estimate, labelled as one). Below it, how the programme stands: status distribution, repayment rate by business type and coverage by barangay." },
+  analytics: { staff:"The figures for any period you choose, month by month and by barangay and business type, with Compare periods to set two periods side by side. Each figure opens the records behind it." },
+  reports: { staff:"The seven formal reports for a period, to read, print or download, and the Data tables: the records behind the figures, to filter, check one by one or export." },
   logs: { staff:"Who did what, and when. Filter by role, person, module or date." },
   settings: { staff:"Accounts, approvals and, for the System Administrator, borrower online access and the sign-in page messages." },
   ocr: { staff:"Photograph a repayment ledger page to read it. Paper application forms are uploaded from Applications › Encode for a Borrower." },
@@ -27049,10 +27068,11 @@ function GuidedWalkthrough({ store = {}, user, page, onNav, onSwitchRole, onClos
 const ASK_KAUSAP = { t:[{ css:'[data-testid="kausap-top"]' }, { css:'[data-testid="kausap-open"]' }], title:"Ask Kausap",
   body:"Ask in English or Filipino, for example “Ilan ang overdue?”. Kausap answers from the records you are allowed to see and can open the list for you." };
 const REPORT_TOUR = [
-  { t:[{ button:/^Analytics$/ }], title:"Analytics", body:"The figures for any period you choose, with “Compare periods” to set two periods side by side." },
-  { t:[{ button:/^Insights$/ }], title:"Insights", body:"What changed and what needs attention, in plain words, with the charts behind it." },
   { t:[{ button:/^Generate a report$/ }], title:"Generate a report", body:"The formal report for a period, ready to print or download." },
-  { t:[{ button:/^Records$/ }], title:"Records", body:"The records behind the figures, to check one by one or download." },
+  { t:[{ button:/^Data tables$/ }], title:"Data tables", body:"The records behind the figures, to check one by one or download." },
+];
+const ANALYTICS_TOUR = [
+  { t:[{ css:'[data-testid="compare-periods"]' }], title:"Compare periods", body:"Set two periods side by side: the same figures for each, and what changed." },
   { t:[{ heading:/^How these figures are calculated/, tight:true }], title:"How the figures are worked out", body:"Each figure's definition, so a number can always be checked." },
 ];
 const OVERVIEW_TOUR = [
@@ -27077,6 +27097,7 @@ const PAGE_TOURS = {
   city_councilor: {
     dashboard: OVERVIEW_TOUR,
     monitoring: [
+      { t:[{ css:'[data-testid="insights-rail"]' }], title:"What needs attention", body:"Checks run on the records for the period you choose. Each gives the figures, why it matters and a suggested step, and opens the records it counts." },
       { t:[{ heading:/^Application status/, tight:true }], title:"Applications by status", body:"How many applications are at each status. Select a status to see them." },
       { t:[{ heading:/^Repayment rate/, tight:true }], title:"Repayment rate", body:"How much of what had fallen due has been paid, month by month." },
       { t:[{ heading:/^Barangay coverage/, tight:true }], title:"Barangay coverage", body:"Where the loans are, barangay by barangay." },
@@ -27143,6 +27164,7 @@ const MAP_TOUR = [
   { t:[{ heading:/^Profile a borrower's location/, tight:true }], title:"Set a borrower's pin", body:"Find an address or click the map to place a borrower's pin, then save it." },
 ];
 const MONITORING_TOUR = [
+  { t:[{ css:'[data-testid="insights-rail"]' }], title:"What needs attention", body:"Checks run on the records for the period you choose. Each gives the figures, why it matters and a suggested step, and opens the records it counts." },
   { t:[{ heading:/^Application status/, tight:true }], title:"Applications by status", body:"How many applications are at each status. Select a status to see them." },
   { t:[{ heading:/^Repayment rate/, tight:true }], title:"Repayment rate", body:"How much of what had fallen due has been paid, month by month." },
   { t:[{ heading:/^Barangay coverage/, tight:true }], title:"Barangay coverage", body:"Where the loans are, barangay by barangay." },
@@ -27177,10 +27199,10 @@ const TOUR_END = [
   { t:[{ css:'[data-testid="help-open"]' }], title:"Help, any time", body:"Tour this page, take this tour again, or read how the page you are on works." },
 ];
 Object.assign(PAGE_TOURS.lgu_admin, { applications: APPLICATIONS_TOUR, ci_reports: CI_REPORTS_TOUR, accounts: LOANS_TOUR, collections: LOANS_TOUR, overdue: OVERDUE_TOUR,
-  map: MAP_TOUR, monitoring: MONITORING_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
+  map: MAP_TOUR, monitoring: MONITORING_TOUR, analytics: ANALYTICS_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
 Object.assign(PAGE_TOURS.coop_officer, { applications: APPLICATIONS_TOUR, overdue: OVERDUE_TOUR, ocr: LEDGER_TOUR, ci_reports: CI_REPORTS_TOUR, borrowers: BORROWERS_TOUR, map: MAP_TOUR });
 Object.assign(PAGE_TOURS.city_councilor, { councilor_dashboard: FUND_TOUR, applications: APPLICATIONS_TOUR, ci_reports: CI_REPORTS_TOUR, borrowers: BORROWERS_TOUR,
-  accounts: ACCOUNTS_READ_TOUR, map: MAP_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
+  accounts: ACCOUNTS_READ_TOUR, map: MAP_TOUR, analytics: ANALYTICS_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
 PAGE_TOURS.super_admin = { settings: USERS_TOUR, logs: LOGS_TOUR };
 // rowOf for a page tour: the first record on the page
 const pageTourSteps = (role, page) => (PAGE_TOURS[role]?.[page] || []).map(st => ({ ...st,
@@ -28558,6 +28580,7 @@ function AppShell() {
       case "councilor_dashboard": return <CouncilorDashboard store={S} />;
       case "how_it_works":        return <HowItWorksPage     store={S} />;
       case "monitoring":          return <MonitoringPage     store={S} />;
+      case "analytics":           return <AnalyticsPage      store={S} />;
       case "reports":             return <ReportsPage        store={S} />;
       case "logs":                return <ActivityLogsPage   store={S} />;
       case "settings":            return <SettingsPage       store={S} />;

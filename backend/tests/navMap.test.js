@@ -19,8 +19,8 @@ const OLD = {
   msme_borrower: ["dashboard", "my_loan", "apply", "my_docs"],
   super_admin: ["settings", "logs"],
 };
-// Pages built since R3 began: new, not old ones moved (Loans › Overdue cases, R8). A role gains exactly these and no other.
-const NEW = { lgu_admin: ["overdue"], coop_officer: ["overdue"] };
+// Pages built since R3 began: new, not old ones moved (Loans › Overdue cases, R8; Insights › Analytics, which was a tab of Reports). A role gains exactly these and no other.
+const NEW = { lgu_admin: ["overdue", "analytics"], coop_officer: ["overdue"], city_councilor: ["analytics"] };
 const STAFF = ["lgu_admin", "coop_officer", "city_councilor"];
 const items = (nav, role) => nav[role].flatMap((g) => g.items);
 
@@ -153,4 +153,19 @@ test("R3 the tour offer is a first-run prompt on Home, not a banner on every pag
   // shown only on a Home page, and leaving Home counts as "Later" for the session
   assert.match(JSX, /\(page === "dashboard" \|\| page === "councilor_dashboard"\) &&\s+<RoleTourOffer/);
   assert.match(JSX, /sessionStorage\.setItem\("dp_rtour_later", "1"\)[\s\S]{0,40}\} \}, \[page, user\]\)/);
+});
+
+test("R3 the staff stage tracker names the stages in full and says what a Pending file is waiting for", async () => {
+  const { STAGES, trackerLabels, trackerNote } = await load("navMap.js");
+  assert.deepEqual(trackerLabels(), ["Encoding", "Verification", "Credit investigation", "Approval", "Release", "Active", "Closed"], "'CI' is spelled out");
+  assert.equal(trackerLabels().length, STAGES.length);
+  assert.equal(trackerNote("Overdue", { staff: true }), " (overdue)");
+  assert.equal(trackerNote("Overdue", { lang: "fil" }), " (lampas na sa takdang araw)");
+  assert.equal(trackerNote("Pending", { staff: true }), " (encoded, waiting for the papers check)");
+  assert.equal(trackerNote("Pending", { staff: false }), "", "a borrower's tracker says 'Received', which needs no note");
+  for (const st of ["Under Verification", "Under CI", "Approved", "Released", "Active", "Closed", "Rejected"]) assert.equal(trackerNote(st, { staff: true }), "", st);
+  const body = JSX.slice(JSX.indexOf("function StageTracker("), JSX.indexOf("function StageTracker(") + 1600);
+  assert.match(body, /labels = TRACKER_LABELS/);
+  assert.match(body, /\{labels\[prog\.step - 1\]\}\{trackerNote\(status, \{ lang, staff \}\)\}/);
+  assert.match(body, /const staff = labels === TRACKER_LABELS;/);
 });
