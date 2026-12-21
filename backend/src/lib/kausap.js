@@ -651,7 +651,10 @@ function answerCore(message, ctx, picked = null, opts = {}) {
   }
   const out = { intent, lang, confidence: followed ? 1 : c.confidence, slots, text: "", lines: [], actions: [], tables: [], ranked: c.ranked, followed, fixed: fx.fixed };
   // U11: a small table: { caption, cols, rows } (the panel renders it with a caption and column headers)
-  const table = (caption, cols, rows) => { if (rows.length) out.tables.push({ caption, cols, rows }); };
+  const table = (caption, cols, rows, opens) => { if (rows.length) out.tables.push(opens && opens.length === rows.length ? { caption, cols, rows, opens } : { caption, cols, rows }); };
+  // R2: a row that names one record carries what opens it, so the panel can put an "Open" beside the row.
+  const recLoan = (ref, label) => ({ ref, nav: ["accounts", { refs: [ref], label }] });
+  const recApp = (ref, label) => ({ ref, nav: ["applications", { refs: [ref], openRef: ref, label }] });
   const can = ctx.can || (() => true);
   const keep = (x) => (!slots.barangay || x.barangay === slots.barangay) && (!slots.category || x.category === slots.category);
   const loans = (ctx.loans || []).filter(keep), apps = (ctx.apps || []).filter(keep);
@@ -700,6 +703,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     case "overdue_count": {
       const s = REPORTING.snapshot(loans, today), was = REPORTING.snapshot(loans, REPORTING.monthEnd(REPORTING.addMonths(today.slice(0, 7), -1)));
       const ch = REPORTING.change(s.overdue.count, was.overdue.count);
+      out.headline = { value: String(s.overdue.count), label: T(s.overdue.count === 1 ? "loan overdue" : "loans overdue", "loan na overdue") };   // R2: the figure the answer is about
       out.text = s.overdue.count ? T(`${s.overdue.count} loan${s.overdue.count > 1 ? "s are" : " is"} overdue ${where(slots) || "across the programme"} as of ${longDate(today)}, ${peso(s.overdue.amount)} past due.`,
           `May ${s.overdue.count} loan${PO} na overdue ${at(slots) || "sa buong programa"} as of ${longDate(today)}; ${peso(s.overdue.amount)} ang past due.`)
         : T(`No loan is overdue ${where(slots) || "in the programme"} as of ${longDate(today)}.`, `Walang overdue na loan${PO} ${at(slots) || "sa programa"} as of ${longDate(today)}.`);
@@ -716,6 +720,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     case "collected": {
       const f = REPORTING.flows(loans, apps, P.from, P.to), g = REPORTING.flows(loans, apps, prev.from, prev.to);
       const ch = REPORTING.change(f.collected.amount, g.collected.amount, "peso");
+      out.headline = { value: peso(f.collected.amount), label: T(`collected, ${P.label}`, `nakolekta, ${PL}`) };
       out.text = T(`${peso(f.collected.amount)} collected ${where(slots)} in ${P.label} (${f.collected.count} payment${f.collected.count === 1 ? "" : "s"}), against ${peso(f.due)} that fell due.`,
         `${peso(f.collected.amount)} ang nakolekta ${at(slots)} sa ${PL} (${f.collected.count} bayad), kumpara sa ${peso(f.due)} na nag-due.`).replace("  ", " ");
       out.lines.push(`Collection rate: ${pct(f.collectionRate)}.`, T(`Previous period of the same length: ${ch.text}.`, `Sa naunang period na kapareho ang haba: ${CH(ch.text)}.`));
@@ -725,6 +730,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     }
     case "disbursed": {
       const f = REPORTING.flows(loans, apps, P.from, P.to), g = REPORTING.flows(loans, apps, prev.from, prev.to);
+      if (f.released.count) out.headline = { value: peso(f.released.amount), label: T(`released, ${P.label}`, `nailabas, ${PL}`) };
       out.text = (f.released.count ? T(`${f.released.count} loan${f.released.count > 1 ? "s" : ""} released ${where(slots)} in ${P.label}: ${peso(f.released.amount)}, an average of ${peso(f.released.average)}.`,
           `${f.released.count} loan ang nailabas ${at(slots)} sa ${PL}: ${peso(f.released.amount)}, average na ${peso(f.released.average)}.`)
         : T(`No loan was released ${where(slots)} in ${P.label}.`, `Walang loan na nailabas ${at(slots)} sa ${PL}.`)).replace("  ", " ");
@@ -735,6 +741,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     }
     case "repayment_rate": {
       const asOf = P.to, s = REPORTING.snapshot(loans, asOf), was = REPORTING.snapshot(loans, prev.to);
+      if (s.repaymentRate != null) out.headline = { value: pct(s.repaymentRate), label: T("repayment rate", "repayment rate") };
       out.text = T(`Repayment rate ${where(slots)} as of ${longDate(asOf)}: ${pct(s.repaymentRate)}.`, `Ang repayment rate ${at(slots)} as of ${longDate(asOf)}: ${pct(s.repaymentRate)}.`).replace("  ", " ");
       out.lines.push(T(`As of ${longDate(prev.to)}: ${pct(was.repaymentRate)} (${REPORTING.change(s.repaymentRate, was.repaymentRate, "pct").text}).`,
           `Noong ${longDate(prev.to)}: ${pct(was.repaymentRate)} (${CH(REPORTING.change(s.repaymentRate, was.repaymentRate, "pct").text)}).`),
@@ -745,6 +752,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     }
     case "collection_rate": {
       const f = REPORTING.flows(loans, apps, P.from, P.to);
+      if (f.collectionRate != null) out.headline = { value: pct(f.collectionRate), label: T(`collection rate, ${P.label}`, `collection rate, ${PL}`) };
       out.text = T(`Collection rate ${where(slots)} in ${P.label}: ${pct(f.collectionRate)} (${peso(f.collected.amount)} collected ÷ ${peso(f.due)} due).`,
         `Collection rate ${at(slots)} sa ${PL}: ${pct(f.collectionRate)} (${peso(f.collected.amount)} nakolekta ÷ ${peso(f.due)} na due).`).replace("  ", " ");
       out.lines.push(T("It can pass 100% when borrowers catch up or pay ahead; for lifetime performance ask for the repayment rate.",
@@ -800,15 +808,18 @@ function answerCore(message, ctx, picked = null, opts = {}) {
     }
     case "needs_decision": {
       const w = (ctx.apps || []).filter((a) => a.status === "Under CI");
+      out.headline = { value: String(w.length), label: T("waiting for your decision", "naghihintay ng desisyon") };
       out.text = w.length ? T(`${w.length} application${w.length > 1 ? "s are" : " is"} waiting for the approving officer's decision.`, `${w.length} application ang naghihintay ng desisyon ng approving officer.`)
         : T("No application is waiting for a decision right now.", "Walang application na naghihintay ng desisyon ngayon.");
-      if (w.length) out.lines.push(w.slice(0, 5).map((a) => `${a.ref} ${a.name} (${peso(a.amount)})`).join("; ") + (w.length > 5 ? " …" : ""));
+      if (w.length) table(T("Waiting for the decision", "Naghihintay ng desisyon"), ["Application", "Borrower", "Amount"], w.slice(0, 5).map((a) => [a.ref, a.name, peso(a.amount)]), w.slice(0, 5).map((a) => recApp(a.ref, a.name)));
+      if (w.length > 5) out.lines.push(T(`And ${w.length - 5} more; open them to see all.`, `At ${w.length - 5} pa; buksan para makita lahat.`));
       if (w.length) out.actions.push({ label: "Open them", nav: ["applications", { statuses: ["Under CI"], label: "Waiting for a decision" }] });
       if (!can("app.approve")) out.lines.push(T("Only the LGU Admin decides; you can see them, not decide.", "Ang LGU Admin lang ang nagdedesisyon; makikita mo ang mga ito pero hindi ka makakapagdesisyon."));
       break;
     }
     case "pending_verification": {
       const w = apps.filter((a) => ["Pending", "Under Verification"].includes(a.status));
+      out.headline = { value: String(w.length), label: T("waiting for document checking", "naghihintay ng document checking") };
       out.text = (w.length ? T(`${w.length} application${w.length > 1 ? "s are" : " is"} waiting for document checking ${where(slots)}.`, `${w.length} application ang naghihintay ng document checking ${at(slots)}.`)
         : T(`Nothing is waiting for verification ${where(slots)}.`, `Walang naghihintay ng verification ${at(slots)}.`)).replace("  ", " ");
       // F1: the button opens exactly what was counted; with a barangay named and none there, it offers the rest.
@@ -857,7 +868,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
       if (!ctx.risk) { out.text = T("The early-warning list is not available to your role.", "Hindi available sa role mo ang early-warning list."); break; }
       out.text = T(`Not yet overdue, highest Bantay-Bayad scores${where(slots) ? ` ${where(slots)}` : ""}:`, `Hindi pa overdue, pinakamataas na Bantay-Bayad score${at(slots) ? ` ${at(slots)}` : ""}:`);
       table(T("Not yet overdue, highest scores first", "Hindi pa overdue, pinakamataas na score muna"), ["Borrower", "Barangay", "Score", "Main reason"],
-        cur.map((l) => [l.name, l.barangay, `${l.score}/100 ${l.band}`, l.reasons[0]?.text || "no warning signs"]));
+        cur.map((l) => [l.name, l.barangay, `${l.score}/100 ${l.band}`, l.reasons[0]?.text || "no warning signs"]), cur.map((l) => recLoan(l.ref, l.name)));
       if (od) out.lines.push(T(`Plus ${od} loan${od > 1 ? "s" : ""} already overdue.`, `Dagdag pa ang ${od} loan na overdue na.`));
       out.lines.push(T("Scores rank follow-up visits only; starting weights, not yet tested on real defaults.", "Para lang sa pag-uuna ng follow-up visit ang mga score; panimulang timbang ito, hindi pa nasusubok sa totoong default."));
       out.actions.push({ label: "Open the watch list", nav: ["dashboard", { label: "Bantay-Bayad" }] });
@@ -912,7 +923,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
           const first = ahead.filter((a) => a.dueDate === ahead[0].dueDate);
           out.text = first.length === 1 ? T(`Next to pay${where2}: ${first[0].name} (${first[0].barangay}), ${peso(first[0].due)}, due ${when(first[0].dueDate)}.`, `Susunod na magbabayad${where2}: ${first[0].name} (${first[0].barangay}), ${peso(first[0].due)}, due ${when(first[0].dueDate)}.`)
             : T(`Next to pay${where2}, all due ${when(first[0].dueDate)}: ${first.map((a) => `${a.name} (${peso(a.due)})`).join(", ")}.`, `Susunod na magbabayad${where2}, lahat due ${when(first[0].dueDate)}: ${first.map((a) => `${a.name} (${peso(a.due)})`).join(", ")}.`);
-          table(T("After them", "Kasunod nila"), ["Borrower", "Barangay", "Instalment", "Due"], ahead.slice(first.length, first.length + 5).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]));
+          table(T("After them", "Kasunod nila"), ["Borrower", "Barangay", "Instalment", "Due"], ahead.slice(first.length, first.length + 5).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]), ahead.slice(first.length, first.length + 5).map((x) => recLoan(x.ref, x.name)));
           out.actions.push({ label: first.length === 1 ? `Open ${first[0].name}'s loan` : `Open these ${first.length} loans`, nav: ["accounts", { refs: first.map((a) => a.ref), label: "Next to pay" }] });
         }
         if (late.length) {
@@ -930,7 +941,7 @@ function answerCore(message, ctx, picked = null, opts = {}) {
       const inB = slots.barangay ? T(` in ${slots.barangay}`, ` sa ${slots.barangay}`) : "";
       out.text = d.length ? T(`${d.length} loan${d.length > 1 ? "s are" : " is"} due ${label}${inB}, ${peso(d.reduce((t, x) => t + x.due, 0))} in instalments.`, `${d.length} loan ang due ${labelL}${inB}; ${peso(d.reduce((t, x) => t + x.due, 0))} ang mga hulog.`)
         : T(`No instalment is due ${label}${inB}.`, `Walang hulog na due ${labelL}${inB}.`);
-      table(T(`Due ${label}, earliest first`, `Due ${labelL}, pinakamaaga muna`), ["Borrower", "Barangay", "Instalment", "Due"], d.slice(0, 10).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]));
+      table(T(`Due ${label}, earliest first`, `Due ${labelL}, pinakamaaga muna`), ["Borrower", "Barangay", "Instalment", "Due"], d.slice(0, 10).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]), d.slice(0, 10).map((x) => recLoan(x.ref, x.name)));
       if (d.length > 10) out.lines.push(T(`And ${d.length - 10} more; open them to see all.`, `At ${d.length - 10} pa; buksan para makita lahat.`));
       if (d.length) out.actions.push({ label: "Open these loans", nav: ["accounts", { from, to: until, label: `Due ${label}` }] });
       break;
@@ -1197,6 +1208,24 @@ function rephrasePrompt(text) {
     { role: "user", content: text },
   ];
 }
+/**
+ * R2: the few facts the start screen shows, counted by the same code as the answers they open
+ * (each carries the question that opens it). Only what this role may act on is listed.
+ */
+function todayFacts(ctx) {
+  const can = ctx.can || (() => true), today = ctx.today, apps = ctx.apps || [], out = [];
+  const s = REPORTING.snapshot(ctx.loans || [], today);
+  out.push({ key: "overdue", n: s.overdue.count, text: `${s.overdue.count} overdue`, ask: "How many loans are overdue?" });
+  if (can("app.approve")) { const n = apps.filter((a) => a.status === "Under CI").length; out.push({ key: "decision", n, text: `${n} waiting for your decision`, ask: "What needs my decision?" }); }
+  if (can("app.verify")) { const n = apps.filter((a) => ["Pending", "Under Verification"].includes(a.status)).length; out.push({ key: "verify", n, text: `${n} to check`, ask: "Pending verification" }); }
+  if (can("payment.record")) {
+    const to = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+    const n = (ctx.accounts || []).filter((a) => a.status !== "Closed" && a.balance > 0 && a.dueDate && a.dueDate >= today && a.dueDate <= to).length;
+    out.push({ key: "due", n, text: `${n} due this week`, ask: "Who is due this week?" });
+  }
+  if (!can("app.approve") && !can("payment.record")) out.push({ key: "rate", n: s.repaymentRate, text: `${pct(s.repaymentRate)} repaid`, ask: "What is our repayment rate?" });
+  return out.slice(0, 3);
+}
 /** A rewrite is used only if it keeps every number of the original and adds none. */
 function guardRephrase(original, rewritten) {
   const nums = (s) => (String(s).match(/₱?\d[\d,]*(\.\d+)?%?/g) || []).map((x) => x.replace(/[₱,]/g, "")).sort();
@@ -1206,4 +1235,4 @@ function guardRephrase(original, rewritten) {
   return a.length === b.length && a.every((x, i) => x === b[i]) ? rewritten.trim() : original;
 }
 
-module.exports = { TRAINING, INTENTS, INTENT_HELP, INTENT_HELP_FIL, guardCheck, GUARD_LOG, screenOut, detectLang, replyLang, FOLLOWUPS_EN, FOLLOWUPS_FIL, train, classify, slotsOf, fixWords, searchHelp, eventSummary, answer, intentPrompt, parseIntent, rephrasePrompt, guardRephrase, root, features, getModel, warmModel, trainSteps, MODEL_CHOICE, HELP_QA, BANK, setHelpMinCover };
+module.exports = { TRAINING, INTENTS, INTENT_HELP, INTENT_HELP_FIL, guardCheck, GUARD_LOG, screenOut, detectLang, replyLang, FOLLOWUPS_EN, FOLLOWUPS_FIL, train, classify, slotsOf, fixWords, searchHelp, eventSummary, answer, todayFacts, intentPrompt, parseIntent, rephrasePrompt, guardRephrase, root, features, getModel, warmModel, trainSteps, MODEL_CHOICE, HELP_QA, BANK, setHelpMinCover };

@@ -10,6 +10,7 @@ import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
+import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions } from "./shell/kausapUi.js";
 
 // ─── A1 · DISPLAY SETTINGS (26 Nov) ─────────────────────────────────────────
 // Every text size on screen is "its size × the person's text size" (--dp-text on
@@ -3406,7 +3407,10 @@ const KAUSAP = (() => {
     }
     const out = { intent, lang, confidence: followed ? 1 : c.confidence, slots, text: "", lines: [], actions: [], tables: [], ranked: c.ranked, followed, fixed: fx.fixed };
     // U11: a small table: { caption, cols, rows } (the panel renders it with a caption and column headers)
-    const table = (caption, cols, rows) => { if (rows.length) out.tables.push({ caption, cols, rows }); };
+    const table = (caption, cols, rows, opens) => { if (rows.length) out.tables.push(opens && opens.length === rows.length ? { caption, cols, rows, opens } : { caption, cols, rows }); };
+    // R2: a row that names one record carries what opens it, so the panel can put an "Open" beside the row.
+    const recLoan = (ref, label) => ({ ref, nav: ["accounts", { refs: [ref], label }] });
+    const recApp = (ref, label) => ({ ref, nav: ["applications", { refs: [ref], openRef: ref, label }] });
     const can = ctx.can || (() => true);
     const keep = (x) => (!slots.barangay || x.barangay === slots.barangay) && (!slots.category || x.category === slots.category);
     const loans = (ctx.loans || []).filter(keep), apps = (ctx.apps || []).filter(keep);
@@ -3455,6 +3459,7 @@ const KAUSAP = (() => {
       case "overdue_count": {
         const s = REPORTING.snapshot(loans, today), was = REPORTING.snapshot(loans, REPORTING.monthEnd(REPORTING.addMonths(today.slice(0, 7), -1)));
         const ch = REPORTING.change(s.overdue.count, was.overdue.count);
+        out.headline = { value: String(s.overdue.count), label: T(s.overdue.count === 1 ? "loan overdue" : "loans overdue", "loan na overdue") };   // R2: the figure the answer is about
         out.text = s.overdue.count ? T(`${s.overdue.count} loan${s.overdue.count > 1 ? "s are" : " is"} overdue ${where(slots) || "across the programme"} as of ${longDate(today)}, ${peso(s.overdue.amount)} past due.`,
             `May ${s.overdue.count} loan${PO} na overdue ${at(slots) || "sa buong programa"} as of ${longDate(today)}; ${peso(s.overdue.amount)} ang past due.`)
           : T(`No loan is overdue ${where(slots) || "in the programme"} as of ${longDate(today)}.`, `Walang overdue na loan${PO} ${at(slots) || "sa programa"} as of ${longDate(today)}.`);
@@ -3471,6 +3476,7 @@ const KAUSAP = (() => {
       case "collected": {
         const f = REPORTING.flows(loans, apps, P.from, P.to), g = REPORTING.flows(loans, apps, prev.from, prev.to);
         const ch = REPORTING.change(f.collected.amount, g.collected.amount, "peso");
+        out.headline = { value: peso(f.collected.amount), label: T(`collected, ${P.label}`, `nakolekta, ${PL}`) };
         out.text = T(`${peso(f.collected.amount)} collected ${where(slots)} in ${P.label} (${f.collected.count} payment${f.collected.count === 1 ? "" : "s"}), against ${peso(f.due)} that fell due.`,
           `${peso(f.collected.amount)} ang nakolekta ${at(slots)} sa ${PL} (${f.collected.count} bayad), kumpara sa ${peso(f.due)} na nag-due.`).replace("  ", " ");
         out.lines.push(`Collection rate: ${pct(f.collectionRate)}.`, T(`Previous period of the same length: ${ch.text}.`, `Sa naunang period na kapareho ang haba: ${CH(ch.text)}.`));
@@ -3480,6 +3486,7 @@ const KAUSAP = (() => {
       }
       case "disbursed": {
         const f = REPORTING.flows(loans, apps, P.from, P.to), g = REPORTING.flows(loans, apps, prev.from, prev.to);
+        if (f.released.count) out.headline = { value: peso(f.released.amount), label: T(`released, ${P.label}`, `nailabas, ${PL}`) };
         out.text = (f.released.count ? T(`${f.released.count} loan${f.released.count > 1 ? "s" : ""} released ${where(slots)} in ${P.label}: ${peso(f.released.amount)}, an average of ${peso(f.released.average)}.`,
             `${f.released.count} loan ang nailabas ${at(slots)} sa ${PL}: ${peso(f.released.amount)}, average na ${peso(f.released.average)}.`)
           : T(`No loan was released ${where(slots)} in ${P.label}.`, `Walang loan na nailabas ${at(slots)} sa ${PL}.`)).replace("  ", " ");
@@ -3490,6 +3497,7 @@ const KAUSAP = (() => {
       }
       case "repayment_rate": {
         const asOf = P.to, s = REPORTING.snapshot(loans, asOf), was = REPORTING.snapshot(loans, prev.to);
+        if (s.repaymentRate != null) out.headline = { value: pct(s.repaymentRate), label: T("repayment rate", "repayment rate") };
         out.text = T(`Repayment rate ${where(slots)} as of ${longDate(asOf)}: ${pct(s.repaymentRate)}.`, `Ang repayment rate ${at(slots)} as of ${longDate(asOf)}: ${pct(s.repaymentRate)}.`).replace("  ", " ");
         out.lines.push(T(`As of ${longDate(prev.to)}: ${pct(was.repaymentRate)} (${REPORTING.change(s.repaymentRate, was.repaymentRate, "pct").text}).`,
             `Noong ${longDate(prev.to)}: ${pct(was.repaymentRate)} (${CH(REPORTING.change(s.repaymentRate, was.repaymentRate, "pct").text)}).`),
@@ -3500,6 +3508,7 @@ const KAUSAP = (() => {
       }
       case "collection_rate": {
         const f = REPORTING.flows(loans, apps, P.from, P.to);
+        if (f.collectionRate != null) out.headline = { value: pct(f.collectionRate), label: T(`collection rate, ${P.label}`, `collection rate, ${PL}`) };
         out.text = T(`Collection rate ${where(slots)} in ${P.label}: ${pct(f.collectionRate)} (${peso(f.collected.amount)} collected ÷ ${peso(f.due)} due).`,
           `Collection rate ${at(slots)} sa ${PL}: ${pct(f.collectionRate)} (${peso(f.collected.amount)} nakolekta ÷ ${peso(f.due)} na due).`).replace("  ", " ");
         out.lines.push(T("It can pass 100% when borrowers catch up or pay ahead; for lifetime performance ask for the repayment rate.",
@@ -3555,15 +3564,18 @@ const KAUSAP = (() => {
       }
       case "needs_decision": {
         const w = (ctx.apps || []).filter((a) => a.status === "Under CI");
+        out.headline = { value: String(w.length), label: T("waiting for your decision", "naghihintay ng desisyon") };
         out.text = w.length ? T(`${w.length} application${w.length > 1 ? "s are" : " is"} waiting for the approving officer's decision.`, `${w.length} application ang naghihintay ng desisyon ng approving officer.`)
           : T("No application is waiting for a decision right now.", "Walang application na naghihintay ng desisyon ngayon.");
-        if (w.length) out.lines.push(w.slice(0, 5).map((a) => `${a.ref} ${a.name} (${peso(a.amount)})`).join("; ") + (w.length > 5 ? " …" : ""));
+        if (w.length) table(T("Waiting for the decision", "Naghihintay ng desisyon"), ["Application", "Borrower", "Amount"], w.slice(0, 5).map((a) => [a.ref, a.name, peso(a.amount)]), w.slice(0, 5).map((a) => recApp(a.ref, a.name)));
+        if (w.length > 5) out.lines.push(T(`And ${w.length - 5} more; open them to see all.`, `At ${w.length - 5} pa; buksan para makita lahat.`));
         if (w.length) out.actions.push({ label: "Open them", nav: ["applications", { statuses: ["Under CI"], label: "Waiting for a decision" }] });
         if (!can("app.approve")) out.lines.push(T("Only the LGU Admin decides; you can see them, not decide.", "Ang LGU Admin lang ang nagdedesisyon; makikita mo ang mga ito pero hindi ka makakapagdesisyon."));
         break;
       }
       case "pending_verification": {
         const w = apps.filter((a) => ["Pending", "Under Verification"].includes(a.status));
+        out.headline = { value: String(w.length), label: T("waiting for document checking", "naghihintay ng document checking") };
         out.text = (w.length ? T(`${w.length} application${w.length > 1 ? "s are" : " is"} waiting for document checking ${where(slots)}.`, `${w.length} application ang naghihintay ng document checking ${at(slots)}.`)
           : T(`Nothing is waiting for verification ${where(slots)}.`, `Walang naghihintay ng verification ${at(slots)}.`)).replace("  ", " ");
         // F1: the button opens exactly what was counted; with a barangay named and none there, it offers the rest.
@@ -3612,7 +3624,7 @@ const KAUSAP = (() => {
         if (!ctx.risk) { out.text = T("The early-warning list is not available to your role.", "Hindi available sa role mo ang early-warning list."); break; }
         out.text = T(`Not yet overdue, highest Bantay-Bayad scores${where(slots) ? ` ${where(slots)}` : ""}:`, `Hindi pa overdue, pinakamataas na Bantay-Bayad score${at(slots) ? ` ${at(slots)}` : ""}:`);
         table(T("Not yet overdue, highest scores first", "Hindi pa overdue, pinakamataas na score muna"), ["Borrower", "Barangay", "Score", "Main reason"],
-          cur.map((l) => [l.name, l.barangay, `${l.score}/100 ${l.band}`, l.reasons[0]?.text || "no warning signs"]));
+          cur.map((l) => [l.name, l.barangay, `${l.score}/100 ${l.band}`, l.reasons[0]?.text || "no warning signs"]), cur.map((l) => recLoan(l.ref, l.name)));
         if (od) out.lines.push(T(`Plus ${od} loan${od > 1 ? "s" : ""} already overdue.`, `Dagdag pa ang ${od} loan na overdue na.`));
         out.lines.push(T("Scores rank follow-up visits only; starting weights, not yet tested on real defaults.", "Para lang sa pag-uuna ng follow-up visit ang mga score; panimulang timbang ito, hindi pa nasusubok sa totoong default."));
         out.actions.push({ label: "Open the watch list", nav: ["dashboard", { label: "Bantay-Bayad" }] });
@@ -3667,7 +3679,7 @@ const KAUSAP = (() => {
             const first = ahead.filter((a) => a.dueDate === ahead[0].dueDate);
             out.text = first.length === 1 ? T(`Next to pay${where2}: ${first[0].name} (${first[0].barangay}), ${peso(first[0].due)}, due ${when(first[0].dueDate)}.`, `Susunod na magbabayad${where2}: ${first[0].name} (${first[0].barangay}), ${peso(first[0].due)}, due ${when(first[0].dueDate)}.`)
               : T(`Next to pay${where2}, all due ${when(first[0].dueDate)}: ${first.map((a) => `${a.name} (${peso(a.due)})`).join(", ")}.`, `Susunod na magbabayad${where2}, lahat due ${when(first[0].dueDate)}: ${first.map((a) => `${a.name} (${peso(a.due)})`).join(", ")}.`);
-            table(T("After them", "Kasunod nila"), ["Borrower", "Barangay", "Instalment", "Due"], ahead.slice(first.length, first.length + 5).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]));
+            table(T("After them", "Kasunod nila"), ["Borrower", "Barangay", "Instalment", "Due"], ahead.slice(first.length, first.length + 5).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]), ahead.slice(first.length, first.length + 5).map((x) => recLoan(x.ref, x.name)));
             out.actions.push({ label: first.length === 1 ? `Open ${first[0].name}'s loan` : `Open these ${first.length} loans`, nav: ["accounts", { refs: first.map((a) => a.ref), label: "Next to pay" }] });
           }
           if (late.length) {
@@ -3685,7 +3697,7 @@ const KAUSAP = (() => {
         const inB = slots.barangay ? T(` in ${slots.barangay}`, ` sa ${slots.barangay}`) : "";
         out.text = d.length ? T(`${d.length} loan${d.length > 1 ? "s are" : " is"} due ${label}${inB}, ${peso(d.reduce((t, x) => t + x.due, 0))} in instalments.`, `${d.length} loan ang due ${labelL}${inB}; ${peso(d.reduce((t, x) => t + x.due, 0))} ang mga hulog.`)
           : T(`No instalment is due ${label}${inB}.`, `Walang hulog na due ${labelL}${inB}.`);
-        table(T(`Due ${label}, earliest first`, `Due ${labelL}, pinakamaaga muna`), ["Borrower", "Barangay", "Instalment", "Due"], d.slice(0, 10).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]));
+        table(T(`Due ${label}, earliest first`, `Due ${labelL}, pinakamaaga muna`), ["Borrower", "Barangay", "Instalment", "Due"], d.slice(0, 10).map((x) => [x.name, x.barangay, peso(x.due), longDate(x.dueDate)]), d.slice(0, 10).map((x) => recLoan(x.ref, x.name)));
         if (d.length > 10) out.lines.push(T(`And ${d.length - 10} more; open them to see all.`, `At ${d.length - 10} pa; buksan para makita lahat.`));
         if (d.length) out.actions.push({ label: "Open these loans", nav: ["accounts", { from, to: until, label: `Due ${label}` }] });
         break;
@@ -3952,6 +3964,24 @@ const KAUSAP = (() => {
       { role: "user", content: text },
     ];
   }
+  /**
+   * R2: the few facts the start screen shows, counted by the same code as the answers they open
+   * (each carries the question that opens it). Only what this role may act on is listed.
+   */
+  function todayFacts(ctx) {
+    const can = ctx.can || (() => true), today = ctx.today, apps = ctx.apps || [], out = [];
+    const s = REPORTING.snapshot(ctx.loans || [], today);
+    out.push({ key: "overdue", n: s.overdue.count, text: `${s.overdue.count} overdue`, ask: "How many loans are overdue?" });
+    if (can("app.approve")) { const n = apps.filter((a) => a.status === "Under CI").length; out.push({ key: "decision", n, text: `${n} waiting for your decision`, ask: "What needs my decision?" }); }
+    if (can("app.verify")) { const n = apps.filter((a) => ["Pending", "Under Verification"].includes(a.status)).length; out.push({ key: "verify", n, text: `${n} to check`, ask: "Pending verification" }); }
+    if (can("payment.record")) {
+      const to = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+      const n = (ctx.accounts || []).filter((a) => a.status !== "Closed" && a.balance > 0 && a.dueDate && a.dueDate >= today && a.dueDate <= to).length;
+      out.push({ key: "due", n, text: `${n} due this week`, ask: "Who is due this week?" });
+    }
+    if (!can("app.approve") && !can("payment.record")) out.push({ key: "rate", n: s.repaymentRate, text: `${pct(s.repaymentRate)} repaid`, ask: "What is our repayment rate?" });
+    return out.slice(0, 3);
+  }
   /** A rewrite is used only if it keeps every number of the original and adds none. */
   function guardRephrase(original, rewritten) {
     const nums = (s) => (String(s).match(/₱?\d[\d,]*(\.\d+)?%?/g) || []).map((x) => x.replace(/[₱,]/g, "")).sort();
@@ -3961,7 +3991,7 @@ const KAUSAP = (() => {
     return a.length === b.length && a.every((x, i) => x === b[i]) ? rewritten.trim() : original;
   }
 
-  return { TRAINING, INTENTS, INTENT_HELP, INTENT_HELP_FIL, guardCheck, GUARD_LOG, screenOut, detectLang, replyLang, FOLLOWUPS_EN, FOLLOWUPS_FIL, train, classify, slotsOf, fixWords, searchHelp, eventSummary, answer, intentPrompt, parseIntent, rephrasePrompt, guardRephrase, root, features, getModel, warmModel, trainSteps, MODEL_CHOICE, HELP_QA, BANK, setHelpMinCover };
+  return { TRAINING, INTENTS, INTENT_HELP, INTENT_HELP_FIL, guardCheck, GUARD_LOG, screenOut, detectLang, replyLang, FOLLOWUPS_EN, FOLLOWUPS_FIL, train, classify, slotsOf, fixWords, searchHelp, eventSummary, answer, todayFacts, intentPrompt, parseIntent, rephrasePrompt, guardRephrase, root, features, getModel, warmModel, trainSteps, MODEL_CHOICE, HELP_QA, BANK, setHelpMinCover };
 })();
 
 // ─── CI REPORT DOCUMENT (item 6.1) ───────────────────────────────────────────
@@ -6919,16 +6949,25 @@ function useAppStore(currentUser) {
     if (record && r?.intent && !r.clarify) kausapEvent(r.intent === "guard" ? r.log : r.intent === "unsure" ? "unsure" : r.intent, r.intent === "unsure" ? "unsure" : r.intent === "frustration" ? "not_helpful" : "answered", r.engine || "built-in");
     return r;
   };
-  const kausapAnswer = async (message, { useLocal = true, prev = null, drop = [], pick = null, add = null, prevBasis = null, langPref = "auto", prevLang = null } = {}) => {
-    if (!(can(currentUser, "view.program") || can(currentUser, "payment.record"))) return { intent:"unsure", text:"Kausap is for LGU and cooperative staff.", lines:[], actions:[] };
+  // The records Kausap counts from, as one object: used for answers and for the start screen's "Today" facts, so the two agree.
+  const kausapContext = (risk = null) => {
     const rep = reportInputs({ apps, repayments, categories });
-    const risk = can(currentUser, "view.program") ? await riskWatch() : null;
-    const ctx = { loans: rep.loans, apps: rep.apps, today: rep.today, risk,
+    return { loans: rep.loans, apps: rep.apps, today: rep.today, risk,
       accounts: repayments.map(r => ({ ref: r.ref, name: r.name, barangay: (apps.find(a => a.ref === r.ref) || {}).barangay || r.barangay || "", status: r.status, balance: Number(r.balance) || 0, due: Number(r.due) || 0, dueDate: r.dueDate })),
       barangays: Object.keys(BARANGAY_COORDS), categories: [...new Set(rep.apps.map(a => a.category).filter(Boolean))],
       editRequests: can(currentUser, "app.approve") ? editRequests.filter(r => r.status === "Pending").length : 0,
       docs: kausapDocs(currentUser?.role), now: `${phStamp()} PHT`,
       can: cap => can(currentUser, cap) };
+  };
+  // R2: the few live facts on Kausap's start screen (what is overdue, what waits for this person).
+  const kausapToday = () => {
+    if (!(can(currentUser, "view.program") || can(currentUser, "payment.record"))) return [];
+    try { return KAUSAP.todayFacts(kausapContext()); } catch { return []; }
+  };
+  const kausapAnswer = async (message, { useLocal = true, prev = null, drop = [], pick = null, add = null, prevBasis = null, langPref = "auto", prevLang = null } = {}) => {
+    if (!(can(currentUser, "view.program") || can(currentUser, "payment.record"))) return { intent:"unsure", text:"Kausap is for LGU and cooperative staff.", lines:[], actions:[] };
+    const risk = can(currentUser, "view.program") ? await riskWatch() : null;
+    const ctx = kausapContext(risk);
     const opts = { prev, drop, add, prevBasis, langPref, prevLang };   // L1: reply in the person's language
     // "Not it?" — the person picked how the question should be read.
     if (pick) return { ...KAUSAP.answer(message, ctx, { intent: pick, confidence: 1, by: "person" }, opts), engine: "built-in", model: "" };
@@ -8205,7 +8244,7 @@ function useAppStore(currentUser) {
     caseBrief, markFindingChecked, caseNotes,                         // N2 Katuwang
     collectionRoute,                                                  // P2 Lakad-Singil
     riskWatch,                                                        // P1 Bantay-Bayad
-    kausapAsk, kausapRate, kausapStats, kausapLocalStatus,            // Kausap (K9, U6)
+    kausapAsk, kausapToday, kausapRate, kausapStats, kausapLocalStatus,            // Kausap (K9, U6)
     removeWalkthroughSample,                                          // G1 walkthrough
     toggleUser, resetUserPin, changeMyPin, addUser, decidePendingUser, saveAppForm, stampRoutingApproval,
     isBusy, lastError, clearError,
@@ -9670,6 +9709,7 @@ function TopNav({ user, search, onSearch, store, notifications, notifOpen, onTog
       )}
       {/* The borrower's language choice, kept here so it is on every page (it used to sit in each page's heading). */}
       {user?.role === "msme_borrower" && <HeaderLang compact={isMobile} />}
+      {user?.role !== "msme_borrower" && <KausapTopButton user={user} isMobile={isMobile} />}
       {help && <HelpMenu user={user} page={help.page} isMobile={isMobile} onPageTour={help.onPageTour} onWalkthrough={help.onWalkthrough} onRoleTour={help.onRoleTour} onHow={help.onHow} />}
       <NotifBell notifications={notifications} onToggle={onToggleNotif} open={notifOpen} onMarkAllRead={onMarkAllRead} onMarkRead={onMarkRead} onNavigate={onNavigate} role={user?.role} />
       {!isMobile && (user.cooperative || user.business) && (
@@ -26350,11 +26390,6 @@ const kausapDocs = (role) => {
   docs.push({ id:"edit-window", title:"Changing a locked application file", text:`Once an application is approved, its forms, notes and papers are locked. To change them, the officer sends an edit request; ${who("app.approve")} approves or denies it. An approved request opens the file to that officer alone for ${EDIT_WINDOW_HOURS} hours, and every change is written onto the request.${has("applications") ? ` Where: open the application in Applications; its file has a “File lock and edit requests” section with “Send edit request”. ${ROLE_CAPABILITIES[role]?.includes("app.approve") ? "Requests waiting for you are listed at the top of Applications, under “Edit requests awaiting your decision”." : "Your own requests are listed at the top of Applications, under “Your edit requests”."} The list shows only when there is a request.` : ""}` });
   return docs;
 };
-const KAUSAP_CHIPS = {
-  lgu_admin:      ["Ilan ang overdue?", "What needs my decision?", "Who should I visit first?", "What changed compared to last month?", "Make the collection report for last month"],
-  coop_officer:   ["Sino ang due ngayong linggo?", "Ilan ang overdue?", "Plan a collection round", "Who should I visit first?", "Pending verification"],
-  city_councilor: ["What is our repayment rate?", "Which barangay has the most overdue?", "How much did we release this year?", "Which business type pays best?"],
-};
 // Kausap's mark: a sampaguita (the national flower) with two leaves, drawn for
 // this system. Fixed colours: it sits on its own green disc in both themes.
 const SampaguitaIcon = ({ size = 24, title = "" }) => (
@@ -26740,7 +26775,7 @@ function GuidedWalkthrough({ store = {}, user, page, onNav, onSwitchRole, onClos
 // W3 (27 Nov) · "Tour this page": a few steps over the page in front of the
 // person, for their role. Same spotlight as the walkthrough. A step whose part is
 // not on this page for this role (a Councilor has no decision queue) is left out.
-const ASK_KAUSAP = { t:[{ css:'[data-testid="kausap-open"]' }], title:"Ask Kausap",
+const ASK_KAUSAP = { t:[{ css:'[data-testid="kausap-top"]' }, { css:'[data-testid="kausap-open"]' }], title:"Ask Kausap",
   body:"Ask in English or Filipino, for example “Ilan ang overdue?”. Kausap answers from the records you are allowed to see and can open the list for you." };
 const REPORT_TOUR = [
   { t:[{ button:/^Analytics$/ }], title:"Analytics", body:"The figures for any period you choose, with “Compare periods” to set two periods side by side." },
@@ -27190,7 +27225,7 @@ function HelpMenu({ user, page, isMobile, onPageTour, onWalkthrough, onRoleTour,
           {onWalkthrough && row("help-walk", "applications", borrower ? T("Guided tour of your pages", "Gabay sa iyong mga pahina") : "Guided walkthrough (one loan, start to finish)", act(onWalkthrough), seen(walkKey))}
           {onHow && row("help-how", "file", T("How the program works", "Paano gumagana ang programa"), act(onHow))}
           {hasPageHelp && row("help-page", "info", T("How this page works", "Paano gamitin ang pahinang ito"), act(() => window.dispatchEvent(new Event("dp-page-help"))))}
-          {kausap && row("help-kausap", "chat", "Ask Kausap a how-to question", act(() => document.querySelector('[data-testid="kausap-open"]')?.click()))}
+          {kausap && row("help-kausap", "chat", "Ask Kausap a how-to question", act(() => kausapAskOpen()))}
           {Object.keys(mem).length > 0 && <>
             <div role="separator" style={{ height:1, background:G.border, margin:"6px 8px" }} />
             <button type="button" data-testid="help-reset" className="table-row" style={{ ...item, minHeight:38, color:G.textBody, fontSize:fz(12.5), paddingLeft:12 }} onClick={() => tourMemory.reset(user?.id)}>
@@ -27301,24 +27336,61 @@ function WalkthroughOverview({ onClose, onNav }) {
 // U5: motion for the bubble and panel; all of it off under "reduce motion".
 const KAUSAP_CSS = `
 @keyframes kausap-in { from { opacity:0; transform:translateY(8px) scale(.97) } to { opacity:1; transform:none } }
+@keyframes kausap-sheet { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:none } }
 @keyframes kausap-out { to { opacity:0; transform:translateY(8px) scale(.97) } }
-@keyframes kausap-pulse { 0% { box-shadow:0 0 0 0 rgba(21,128,61,.55) } 100% { box-shadow:0 0 0 18px rgba(21,128,61,0) } }
 @keyframes kausap-dots { 0%,20% { opacity:.2 } 50% { opacity:1 } 100% { opacity:.2 } }
 .kausap-panel { animation:kausap-in 160ms ease-out }
+.kausap-panel[data-mode="sheet"] { animation-name:kausap-sheet }
+.kausap-panel[data-mode="dock"] { animation:none }
 .kausap-panel.closing { animation:kausap-out 140ms ease-in forwards }
 .kausap-bubble { transition:transform 140ms ease }
 .kausap-bubble:hover { transform:translateY(-2px) }
-.kausap-bubble.pulse { animation:kausap-pulse 1.2s ease-out 2 }
-.kausap-welcome { animation:kausap-in 200ms ease-out }
 .kausap-dots span { animation:kausap-dots 1.2s infinite }
 .kausap-dots span:nth-child(2) { animation-delay:.2s } .kausap-dots span:nth-child(3) { animation-delay:.4s }
+/* R2 4.2.4: docked, the page makes room at the right instead of being covered. */
+html.dp-kausap-docked [class^="tier-"] { padding-right:var(--kausap-dock, 520px); box-sizing:border-box }
+/* R2 A1: on a touch screen no control in the panel is smaller than 44 px. */
+@media (pointer: coarse), (max-width: 767px) {
+  .kausap-panel button, .kausap-panel select, .kausap-panel summary, .kausap-panel [role="group"] label { min-height:44px }
+  .kausap-panel button { min-width:44px }
+  .kausap-panel input[type="checkbox"] { width:20px; height:20px }
+}
 @media (prefers-reduced-motion: reduce) {
-  .kausap-panel, .kausap-panel.closing, .kausap-bubble, .kausap-bubble.pulse, .kausap-welcome, .kausap-dots span { animation:none !important; transition:none !important }
+  .kausap-panel, .kausap-panel.closing, .kausap-bubble, .kausap-dots span { animation:none !important; transition:none !important }
   .kausap-bubble:hover { transform:none }
 }
-html.dp-motion-off .kausap-panel, html.dp-motion-off .kausap-panel.closing, html.dp-motion-off .kausap-bubble, html.dp-motion-off .kausap-bubble.pulse, html.dp-motion-off .kausap-welcome, html.dp-motion-off .kausap-dots span { animation:none !important }`;
+html.dp-motion-off .kausap-panel, html.dp-motion-off .kausap-panel.closing, html.dp-motion-off .kausap-bubble, html.dp-motion-off .kausap-dots span { animation:none !important }`;
 const kausapReducedMotion = () => { try { return motionOff() || !window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return true; } };
 const kausapTime = t => { try { return new Date(t).toLocaleTimeString("en-PH", { hour:"numeric", minute:"2-digit", timeZone:"Asia/Manila" }); } catch { return ""; } };
+
+// R2: the top bar's "Ask Kausap" button and the panel sit in different parts of the page, so they talk through two window events:
+// "dp-kausap-open" (anyone → the panel: open now) and "dp-kausap-state" (the panel → the button: open / unread / back-to-answer).
+const kausapAskOpen = detail => { try { window.dispatchEvent(new CustomEvent("dp-kausap-open", { detail: detail || {} })); } catch {} };
+const kausapSay = detail => { try { window.dispatchEvent(new CustomEvent("dp-kausap-state", { detail })); } catch {} };
+
+// R2 4.2.5: the way in is a button in the top bar, next to Help. A dot says there is something new (a first visit, or an answer that arrived
+// while the panel was minimised); after "Open" on an answer the label becomes "Back to answer" so the answer is one tap away.
+function KausapTopButton({ user, isMobile }) {
+  const key = `dp_kausap_hello_${user?.id || "x"}`;
+  const [hello, setHello] = useState(() => { try { return !localStorage.getItem(key); } catch { return false; } });
+  const [st, setSt] = useState({ open:false, unread:false, back:false });
+  useEffect(() => { const on = e => setSt(s => ({ ...s, ...(e.detail || {}) })); window.addEventListener("dp-kausap-state", on); return () => window.removeEventListener("dp-kausap-state", on); }, []);
+  if (!kausapRoles().includes(user?.role)) return null;
+  const label = st.back ? "Back to answer" : "Ask Kausap";
+  const dot = (hello || st.unread) && !st.open;
+  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  return (
+    <button type="button" data-testid="kausap-top" data-tour="kausap-top" aria-haspopup="dialog" aria-expanded={st.open}
+      aria-label={`${label}${st.unread ? " (a new answer is waiting)" : hello ? " (new)" : ""}`} title={label}
+      onClick={() => { try { localStorage.setItem(key, "1"); } catch {} setHello(false); kausapAskOpen(); }}
+      style={{ position:"relative", display:"flex", alignItems:"center", gap:6, background: st.open ? `${accent}1F` : "none", border:`1px solid ${st.open ? accent : G.border}`, borderRadius:R.pill, cursor:"pointer",
+               padding: isMobile ? 0 : "6px 12px 6px 8px", minWidth:40, minHeight:40, justifyContent:"center", color:G.textSuccess, fontSize:fz(13), ...F.medium }}>
+      <SampaguitaIcon size={isMobile ? 26 : 24} />
+      {!isMobile && label}
+      {dot && <span aria-hidden="true" data-testid="kausap-unread" style={{ position:"absolute", top:-3, right:-3, width:12, height:12, borderRadius:"50%", background:"#DC2626", border:`2px solid ${G.pageBg}` }} />}
+    </button>
+  );
+}
 
 function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   // U9/U13: this sign-in's conversations are kept in this tab until sign-out or the session lock (then cleared),
@@ -27349,18 +27421,27 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const [rated, setRated] = useState(() => saved.current.rated || {});   // K9: message index → "up" | "down"
   const [copied, setCopied] = useState(null);         // K8: message index just copied
   const [unread, setUnread] = useState(false);        // U1: an answer arrived while minimised
-  const [wide, setWide] = useState(false);            // U6: expanded panel
-  const [settings, setSettings] = useState(false);    // U6: ⚙ menu
+  const [back, setBack] = useState(false);            // R2: the panel was put away by "Open"; the top button offers "Back to answer"
+  const [menu, setMenu] = useState(false);            // R2: the ⋯ menu in the header
+  const [ansMenu, setAnsMenu] = useState(null);       // R2: index of the answer whose ⋯ menu is open
+  const [tips, setTips] = useState(false);
+  const [facts, setFacts] = useState([]);             // R2: "Today" on the start screen
+  const [box, setBox] = useState(null);               // R2: the phone sheet's height and its distance above the keyboard
   // L1: reply language — Automatic follows each message; a choice here overrides it.
   const [langPref, setLangPref] = useState("auto");
   const lastLang = useRef(null);
   const [localStatus, setLocalStatus] = useState(null);
-  const [welcome, setWelcome] = useState(false);      // U4
   const [closing, setClosing] = useState(false);      // U5
   const quietClose = useRef(false), openRef = useRef(false);
   const [topInset, setTopInset] = useState(12);       // U3: below the app's top bar
   const { isMobile } = useResponsive();
-  // K1: where the bubble sits, per person, on this browser. side + distance from the bottom.
+  // R2: size ("normal" | "wide" | "dock") and the optional floating button are kept per person on this browser.
+  const MODE_KEY = `dp_kausap_mode_${user?.id || "x"}`, BUBBLE_KEY = `dp_kausap_bubble_${user?.id || "x"}`;
+  const [mode, setMode] = useState(() => { try { const v = localStorage.getItem(MODE_KEY); return ["normal", "wide", "dock"].includes(v) ? v : "normal"; } catch { return "normal"; } });
+  const [bubbleOn, setBubbleOn] = useState(() => { try { return localStorage.getItem(BUBBLE_KEY) === "1"; } catch { return false; } });
+  const saveMode = v => { setMode(v); try { localStorage.setItem(MODE_KEY, v); } catch {} };
+  const saveBubble = on => { setBubbleOn(on); try { localStorage.setItem(BUBBLE_KEY, on ? "1" : "0"); } catch {} };
+  // K1: where the (optional) bubble sits, per person, on this browser. side + distance from the bottom.
   const POS_KEY = `dp_kausap_pos_${user?.id || "x"}`;
   const [pos, setPos] = useState(() => { try { const v = JSON.parse(localStorage.getItem(POS_KEY) || "null"); if (v && (v.side === "left" || v.side === "right") && Number.isFinite(v.y)) return v; } catch {} return { side:"right", y:18 }; });
   const [live, setLive] = useState(null);             // { x, y } while dragging
@@ -27368,22 +27449,53 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const tabRef = useRef(null), tuckMoved = useRef(false);
   const drag = useRef(null), dragged = useRef(false);
   const [vh, setVh] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 800));
+  const [vw, setVw] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1200));
   const measure = () => { try { const el = document.querySelector("[data-topbar]"); const b = el ? el.getBoundingClientRect().bottom : 0; setTopInset(Math.max(12, Math.round(b) + 8)); } catch {} };
-  useEffect(() => { const f = () => { setVh(window.innerHeight); measure(); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  useEffect(() => { const f = () => { setVh(window.innerHeight); setVw(window.innerWidth); measure(); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const SIZE = 60;
+  const bubbleShow = bubbleOn && !isMobile;             // a phone has the top-bar button and the sheet, never a floating button
+  const dock = !isMobile && mode === "dock" && canDock(vw);
+  const W = panelWidth(dock ? "dock" : mode, vw, isMobile);
   const yOf = y => Math.min(Math.max(12, y), Math.max(12, vh - SIZE - topInset));
   const savePos = p => { setPos(p); try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch {} };
   const wasOpen = useRef(false);
-  // Focus goes into the panel when it opens, and back to its bubble when it is closed from the panel
+  const topBtn = () => document.querySelector('[data-testid="kausap-top"]');
+  // Focus goes into the panel when it opens, and back to the button that opened it when it is closed from the panel
   // (not when the person clicked somewhere else on the page: that is where they want to be).
   useEffect(() => {
     openRef.current = open;
-    if (open) { setUnread(false); setWelcome(false); measure(); setTimeout(() => inputRef.current?.focus(), 30);
+    if (open) { setUnread(false); setBack(false); measure(); if (!isMobile) setTimeout(() => inputRef.current?.focus(), 30);
       if (useLocal) store.kausapLocalStatus?.().then(setLocalStatus).catch(() => {}); }
-    else if (wasOpen.current && !quietClose.current) btnRef.current?.focus();
+    else if (wasOpen.current && !quietClose.current) (bubbleShow ? btnRef.current : topBtn())?.focus();
     quietClose.current = false; wasOpen.current = open;
+    setMenu(false); setAnsMenu(null);
   }, [open]);
-  useEffect(() => { const el = logRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, busy]);
+  useEffect(() => { kausapSay({ open, unread, back }); }, [open, unread, back]);
+  // The top-bar button and the Help menu open the panel through this event.
+  useEffect(() => { const on = () => setOpen(true); window.addEventListener("dp-kausap-open", on); return () => window.removeEventListener("dp-kausap-open", on); }, []);
+  // Dock: the page makes room at the right instead of being covered.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (open && dock) { root.classList.add("dp-kausap-docked"); root.style.setProperty("--kausap-dock", `${W}px`); }
+    return () => { root.classList.remove("dp-kausap-docked"); root.style.removeProperty("--kausap-dock"); };
+  }, [open, dock, W]);
+  // Phone sheet: follow the visible viewport so the input stays above the on-screen keyboard.
+  useEffect(() => {
+    if (!open || !isMobile) { setBox(null); return; }
+    const v = window.visualViewport;
+    if (!v) { setBox(null); return; }
+    const f = () => setBox(sheetBox({ innerHeight: window.innerHeight, vvHeight: v.height, vvOffsetTop: v.offsetTop, topInset }));
+    f(); v.addEventListener("resize", f); v.addEventListener("scroll", f);
+    return () => { v.removeEventListener("resize", f); v.removeEventListener("scroll", f); };
+  }, [open, isMobile, topInset]);
+  // The start screen's "Today" facts are counted again each time the panel opens on an empty chat.
+  useEffect(() => { if (open && !msgs.length) { try { setFacts(store.kausapToday?.() || []); } catch { setFacts([]); } } }, [open, msgs.length, activeId]);
+  // A new answer is read from its top (the headline); a short one is simply shown whole, at the bottom.
+  useEffect(() => {
+    const el = logRef.current; if (!el) return;
+    const last = msgs[msgs.length - 1], node = last?.who === "kausap" ? el.querySelector("[data-last-answer]") : null;
+    if (node && node.offsetHeight > el.clientHeight - 24) el.scrollTop = Math.max(0, node.offsetTop - 12); else el.scrollTop = el.scrollHeight;
+  }, [msgs.length, busy]);
   // M2: focus follows the bubble when it is tucked away or brought back.
   useEffect(() => { if (!tuckMoved.current) return; tuckMoved.current = false; setTimeout(() => (pos.tucked ? tabRef.current : btnRef.current)?.focus(), 0); }, [pos.tucked]);
   // U9: keep / clear the conversation for this tab
@@ -27396,39 +27508,33 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   // T4: train the model in the background shortly after sign-in, so the first question is not slowed (~0.5 s once)
   // P4 (speed): the model is trained in 8 ms slices between screen updates, so the page never locks after sign-in.
   useEffect(() => { const t = setTimeout(() => { try { KAUSAP.warmModel().catch(() => {}); } catch {} }, 1500); return () => clearTimeout(t); }, []);
-  // C3 (25 Nov): the welcome goes away by itself after 10 seconds or when the page changes, so it never covers a row's buttons.
-  useEffect(() => { if (!welcome) return; const t = setTimeout(() => setWelcome(false), 10000); return () => clearTimeout(t); }, [welcome]);
-  const firstPage = useRef(page);
-  useEffect(() => { if (page !== firstPage.current) setWelcome(false); }, [page]);
-  // U4: one short welcome per sign-in, only before the first question
-  useEffect(() => {
-    const k = `dp_kausap_welcome_${user?.id || "x"}`;
-    let seen = true; try { seen = !!sessionStorage.getItem(k); } catch {}
-    if (seen || msgs.length || !KAUSAP_CHIPS[user?.role]) return;
-    const t = setTimeout(() => { if (!openRef.current) { setWelcome(true); try { sessionStorage.setItem(k, "1"); } catch {} } }, 1200);
-    return () => clearTimeout(t);
-  }, []);
-  // U1: a click or tap anywhere outside the panel minimises it (the conversation is kept)
+  // U1: a click or tap anywhere outside the panel minimises it (the conversation is kept). Docked, the page beside it is being read, so it stays.
   const doClose = (quiet = false) => {
-    quietClose.current = quiet; setSettings(false); openRef.current = false;   // an answer arriving from now on is "unread"
+    quietClose.current = quiet; setMenu(false); setAnsMenu(null); openRef.current = false;   // an answer arriving from now on is "unread"
     if (kausapReducedMotion()) { setOpen(false); return; }
     setClosing(true); setTimeout(() => { setClosing(false); setOpen(false); }, 140);
   };
   useEffect(() => {
-    if (!open) return;
-    const f = e => { const p = panelRef.current; if (!p || p.contains(e.target) || wrapRef.current?.contains(e.target)) return; doClose(true); };
+    if (!open || dock) return;
+    const f = e => { const p = panelRef.current; if (!p || p.contains(e.target) || wrapRef.current?.contains(e.target) || e.target.closest?.('[data-testid="kausap-top"]')) return; doClose(true); };
     document.addEventListener("pointerdown", f, true);
     return () => document.removeEventListener("pointerdown", f, true);
-  }, [open]);
-  if (!KAUSAP_CHIPS[user?.role]) return null;
-  const tuck = on => { tuckMoved.current = true; setShowTuck(false); setWelcome(false); savePos({ ...pos, tucked: on }); };
+  }, [open, dock]);
+  if (!kausapRoles().includes(user?.role)) return null;
+  const tuck = on => { tuckMoved.current = true; setShowTuck(false); savePos({ ...pos, tucked: on }); };
+  // R2 4.2.7: opening a page from an answer keeps the conversation. Docked, the panel stays beside the page; otherwise it steps aside
+  // and the top-bar button becomes "Back to answer".
+  const go = nav => { onNav(nav[0], nav[1]); if (!dock) { setBack(true); doClose(true); } };
+  // Only pages this role may open get a button (the engine already counts only what the role may see).
+  const clean = r => ({ ...r, actions: (r.actions || []).filter(a => allowedPages.has(a.nav[0])),
+    tables: (r.tables || []).map(t => (t.opens ? { ...t, opens: t.opens.map(o => (o && allowedPages.has(o.nav[0]) ? o : null)) } : t)) });
 
   const ask = async (text, { prev = context.current, drop = [], pick = null, add = null, echo = null, again = false, local = useLocal } = {}) => {
     const t = String(text || "").trim();
     if (!t || busyRef.current) return;
     const my = ++reqId.current;
     pending.current = { t, opts: { prev, drop, pick, add, echo } };
-    setQ(""); setBusy(true); busyRef.current = true;
+    setQ(""); setBusy(true); busyRef.current = true; setAnsMenu(null);
     if (inputRef.current) inputRef.current.style.height = "";
     if (!again) setMsgs(m => [...m, { who:"me", text: echo || t, editable: !echo, at: Date.now() }]);
     let r;
@@ -27439,22 +27545,22 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
     const failed = !r;
     if (!r) r = { text: (langPref === "fil" || (langPref === "auto" && lastLang.current === "fil")) ? "May nagkaproblema habang nagbibilang. Walang binago." : "Something went wrong while counting. Nothing was changed.", lines:[], actions:[], engine:"built-in" };
     if (r.lang) lastLang.current = r.lang;
-    const actions = (r.actions || []).filter(a => allowedPages.has(a.nav[0]));
+    const c = clean(r);
     if (!failed && !["unsure", "frustration"].includes(r.intent) && !r.clarify && r.context) context.current = r.context;
-    setMsgs(m => [...m, { who:"kausap", ...r, actions, asked:{ q:t, prev, drop, pick, add }, at: Date.now(), failed, retry: failed ? { t, opts: { prev, drop, pick, add } } : null }]);
+    setMsgs(m => [...m, { who:"kausap", ...r, actions: c.actions, tables: c.tables, asked:{ q:t, prev, drop, pick, add }, at: Date.now(), failed, retry: failed ? { t, opts: { prev, drop, pick, add } } : null }]);
     setBusy(false); busyRef.current = false; pending.current = null;
     if (!openRef.current) setUnread(true);
-    // The Ask button is disabled once the box is empty; keep the cursor in the box for the next question.
-    else setTimeout(() => inputRef.current?.focus(), 0);
+    // The Ask button is disabled once the box is empty; keep the cursor in the box for the next question (not on a phone: that would raise the keyboard).
+    else if (!isMobile) setTimeout(() => inputRef.current?.focus(), 0);
   };
   // U8: stop waiting for the local AI and answer with the built-in engine
   const stop = () => { const p = pending.current; if (!p) return; reqId.current++; busyRef.current = false; setBusy(false); ask(p.t, { ...p.opts, again: true, local: false }); };
   const close = () => doClose(false);
-  const chips = KAUSAP_CHIPS[user.role];
+  const groups = kausapGroups(user.role, page);
   const copy = async (m, i) => {
-    const txt = [m.text, ...(m.lines || []).map(l => `- ${l}`),
+    const txt = [m.headline ? `${m.headline.value} ${m.headline.label}` : "", m.text, ...(m.lines || []).map(l => `- ${l}`),
       ...(m.tables || []).flatMap(t => [t.caption, t.cols.join("\t"), ...t.rows.map(r => r.join("\t"))]),
-      ...((m.basis || []).length ? ["How this was counted:", ...m.basis.map(l => `- ${l}`)] : [])].join("\n");
+      ...((m.basis || []).length ? ["How this was counted:", ...m.basis.map(l => `- ${l}`)] : [])].filter(Boolean).join("\n");
     try { await navigator.clipboard.writeText(txt); }
     catch { try { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); } catch {} }
     setCopied(i); setTimeout(() => setCopied(c => (c === i ? null : c)), 1500);
@@ -27464,10 +27570,10 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const lastIdx = msgs.lastIndexOf(last);
   const lastMe = msgs.map(m => m.who).lastIndexOf("me");
 
-  // Dragging: a press that moves more than 6px drags; a press that doesn't opens.
+  // Dragging the (optional) bubble: a press that moves more than 6px drags; a press that doesn't opens.
   const down = e => { if (e.button > 0) return; const r = e.currentTarget.getBoundingClientRect(); drag.current = { sx:e.clientX, sy:e.clientY, ox:r.left, oy:r.top, moved:false }; dragged.current = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} };
   const move = e => { const d = drag.current; if (!d) return; const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
-    if (!d.moved && Math.hypot(dx, dy) > 6) { d.moved = true; setWelcome(false); }
+    if (!d.moved && Math.hypot(dx, dy) > 6) d.moved = true;
     if (d.moved) setLive({ x: Math.min(Math.max(4, d.ox + dx), window.innerWidth - SIZE - 4), y: Math.min(Math.max(topInset, d.oy + dy), window.innerHeight - SIZE - 4) }); };
   const up = () => { const d = drag.current; drag.current = null; if (!d?.moved) { setLive(null); return; }
     dragged.current = true;
@@ -27478,8 +27584,8 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const placeNow = pos.tucked ? "tucked" : `${pos.y > vh / 2 ? "top" : "bottom"}-${pos.side}`;
   const placeTo = v => { if (v === "tucked") { savePos({ ...pos, tucked: true }); return; } const [ud, side] = v.split("-"); savePos({ side, y: ud === "top" ? vh - SIZE - topInset : 18, tucked: false }); };
   const load = c => { setActiveId(c.id); setMsgs(c.msgs || []); setRated(c.rated || {}); context.current = c.context || null; };
-  const clearChat = () => { setConvs(allConvs()); load({ id: newId() }); setShowHist(false); };            // "New chat": the current one stays in Chats
-  const endChat = () => { setConvs(convs.filter(c => c.id !== activeId)); load({ id: newId() }); setShowHist(false); doClose(false); };   // × removes it
+  const clearChat = () => { setConvs(allConvs()); load({ id: newId() }); setShowHist(false); setMenu(false); };            // "New chat": the current one stays in History
+  const endChat = () => { setConvs(convs.filter(c => c.id !== activeId)); load({ id: newId() }); setShowHist(false); doClose(false); };   // removes it
   const openConv = id => { const list = allConvs(); const c = list.find(x => x.id === id); setConvs(list); if (c) load(c); setShowHist(false); };
   const editConv = (id, change) => setConvs(allConvs().map(c => (c.id === id ? { ...c, ...change } : c)));
   const titleOf = c => c.title || (c.msgs || []).find(m => m.who === "me")?.text?.slice(0, 48) || "New chat";
@@ -27490,42 +27596,44 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
   const sigOf = r => JSON.stringify([String(r.text || "").match(/\d[\d,.]*/g) || [], r.lines || [], r.tables || [], (r.actions || []).map(a => a.nav)]);
   const refresh = async (m, i) => {
     if (busyRef.current) return;
-    setRefreshing(i); busyRef.current = true;
+    setRefreshing(i); busyRef.current = true; setAnsMenu(null);
     let r = null; try { r = await store.kausapAsk?.(m.asked.q, { useLocal: false, prev: m.asked.prev, drop: m.asked.drop, pick: m.asked.pick, add: m.asked.add, record: false, langPref: m.lang || langPref }); } catch {}
     busyRef.current = false; setRefreshing(null);
     if (!r) return;
-    const actions = (r.actions || []).filter(a => allowedPages.has(a.nav[0]));
-    if (sigOf({ ...r, actions }) === sigOf(m)) setMsgs(ms => ms.map((x, j) => (j === i ? { ...x, checkedAt: Date.now() } : x)));
-    else setMsgs(ms => [...ms, { who:"kausap", ...r, actions, asked: m.asked, at: Date.now(), refreshed: true }]);
+    const c = clean(r);
+    if (sigOf({ ...r, ...c }) === sigOf(m)) setMsgs(ms => ms.map((x, j) => (j === i ? { ...x, checkedAt: Date.now() } : x)));
+    else setMsgs(ms => [...ms, { who:"kausap", ...r, actions: c.actions, tables: c.tables, asked: m.asked, at: Date.now(), refreshed: true }]);
   };
-  // The panel opens on the bubble's side, growing down from a bubble near the top and up from one near the bottom,
-  // and never higher than the app's top bar (U3).
-  const H = wide ? Math.min(760, vh - topInset - 24) : 560;
-  const W = wide ? Math.min(640, (typeof window !== "undefined" ? window.innerWidth : 1200) - 36) : 400;
-  const upper = yOf(pos.y) > vh / 2;
-  const panelPlace = isMobile ? { left:8, right:8, bottom: safeBottom(8) }
-    : { [pos.side]: 18, ...(upper ? { top: Math.max(topInset, Math.min(vh - yOf(pos.y) - SIZE, vh - H - 12)) } : { bottom: Math.max(12, Math.min(yOf(pos.y), vh - H - topInset)) }) };
-  const chip = { border:`1px solid ${G.border}`, background:G.white, color:G.textBody, borderRadius:999, padding: isMobile ? "8px 12px" : "4px 10px", fontSize:fz(12), cursor:"pointer", whiteSpace:"nowrap" };
-  const iconBtn = { border:"none", background:"transparent", color:G.textMuted, cursor:"pointer", padding:"2px 6px", lineHeight:1, borderRadius:6 };
+  // Where the panel sits. Phone: a sheet over the bottom of the screen, as tall as the visible area (above the keyboard when it is up).
+  // Docked: a full-height column at the right edge. Otherwise a floating card; with the floating button on, it opens on the button's side,
+  // growing down from a button near the top and up from one near the bottom, and never higher than the app's top bar (U3).
+  const H = mode === "wide" ? Math.min(760, vh - topInset - 24) : 560;
+  const upper = bubbleShow && yOf(pos.y) > vh / 2;
+  const anchor = bubbleShow ? pos : { side:"right", y:18 };
+  const panelPlace = isMobile ? { left:0, right:0, bottom: box ? box.bottom : 0 }
+    : dock ? { right:0, top:0, bottom:0 }
+    : { [anchor.side]: 18, ...(upper ? { top: Math.max(topInset, Math.min(vh - yOf(pos.y) - SIZE, vh - H - 12)) } : { bottom: Math.max(12, Math.min(bubbleShow ? yOf(pos.y) : 18, vh - H - topInset)) }) };
+  const panelSize = isMobile ? { width:"auto", height: box ? box.height : `calc(100dvh - ${topInset}px)` } : dock ? { width:W, height:"auto" } : { width:W, height:H };
+  // Longhand borders only: a shorthand next to "border-bottom: none" makes React warn on every re-render.
+  const panelShape = { borderStyle:"solid", borderColor:G.border, ...(isMobile ? { borderRadius:"16px 16px 0 0", borderWidth:"1px 1px 0 1px" } : dock ? { borderRadius:0, borderWidth:"0 0 0 1px" } : { borderRadius:16, borderWidth:1 }) };
+  const chip = { border:`1px solid ${G.border}`, background:G.white, color:G.textBody, borderRadius:999, padding: isMobile ? "8px 12px" : "4px 10px", fontSize:fz(12), cursor:"pointer", whiteSpace:"nowrap", maxWidth:"100%" };
+  const hbtn = { border:"none", background:"transparent", color:G.textBody, cursor:"pointer", padding:"4px 8px", lineHeight:1.2, borderRadius:8, fontSize:fz(13), display:"inline-flex", alignItems:"center", justifyContent:"center", gap:4, flexShrink:0, ...F.medium };
+  const menuRow = { display:"flex", alignItems:"center", gap:8, width:"100%", textAlign:"left", border:"none", background:"transparent", color:G.textStrong, cursor:"pointer", padding:"7px 10px", borderRadius:8, fontSize:fz(13), minHeight:36 };
   const localLine = !useLocal ? "local AI off" : !localStatus ? "checking for a local AI…" : localStatus.available ? `local AI on (${localStatus.model})` : "local AI not running";
-  const engineStatus = (
-    <div data-testid="kausap-engine" style={{ fontSize:fz(12), color:G.textMuted }}>
-      <span aria-hidden="true" style={{ display:"inline-block", width:7, height:7, borderRadius:"50%", background:G.successFill, marginRight:5, verticalAlign:"middle" }} />
-      Ready · built-in engine · {localLine} · no data leaves this computer
-    </div>
-  );
   const dot = unread && (
     <span aria-hidden="true" data-testid="kausap-unread" style={{ position:"absolute", top:-2, [pos.side === "right" ? "right" : "left"]:-2, width:14, height:14, borderRadius:"50%", background:"#DC2626", border:"2px solid #fff", zIndex:2 }} />
   );
+  const sel = { fontSize:fz(13), padding:"5px 8px", borderRadius:6, border:`1px solid ${G.border}`, background:G.white, color:G.textBody };
+  const splitFact = t => { const m = String(t).match(/^(\S+)\s+(.*)$/); return m ? [m[1], m[2]] : [String(t), ""]; };
 
   return (
     <>
       <style>{KAUSAP_CSS}</style>
-      {!open && pos.tucked && (
+      {!open && bubbleShow && pos.tucked && (
         // M2: tucked into the edge; a tap or a drag brings the bubble back.
         <button ref={tabRef} type="button" data-testid="kausap-tab" title="Show Kausap" aria-label={`Show the Kausap bubble${unread ? " (a new answer is waiting)" : ""}`}
           onClick={() => tuck(false)} onPointerDown={e => { if (e.pointerType !== "mouse") { e.preventDefault(); tuck(false); } }}
-          style={{ position:"fixed", [pos.side]:0, bottom: safeBottom(yOf(pos.y) + 4), zIndex:60, width: isMobile ? 26 : 22, height:52, padding:0, overflow:"visible",
+          style={{ position:"fixed", [pos.side]:0, bottom: safeBottom(yOf(pos.y) + 4), zIndex:60, width:22, height:52, padding:0, overflow:"visible",
                    border:"2px solid #fff", [pos.side === "right" ? "borderRight" : "borderLeft"]:"none",
                    borderRadius: pos.side === "right" ? "12px 0 0 12px" : "0 12px 12px 0", background:"#15803D", cursor:"pointer",
                    boxShadow:"0 4px 14px rgba(0,0,0,0.25)", display:"flex", alignItems:"center", justifyContent: pos.side === "right" ? "flex-start" : "flex-end" }}>
@@ -27535,22 +27643,11 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
           {unread && <span aria-hidden="true" data-testid="kausap-unread" style={{ position:"absolute", top:-5, [pos.side === "right" ? "left" : "right"]:-5, width:12, height:12, borderRadius:"50%", background:"#DC2626", border:"2px solid #fff" }} />}
         </button>
       )}
-      {!open && !pos.tucked && welcome && !live && (
-        // U4: one short welcome, dismissible, once per sign-in
-        <div className="kausap-welcome" role="status" data-testid="kausap-welcome"
-          style={{ position:"fixed", [pos.side]: 18 + SIZE + 10, bottom: safeBottom(yOf(pos.y) + 8), zIndex:60, maxWidth:250, display:"flex", alignItems:"flex-start", gap:6,
-                   background:G.white, color:G.textStrong, border:`1px solid ${G.border}`, borderRadius:12, padding:"8px 8px 8px 12px", boxShadow:"0 6px 20px rgba(0,0,0,0.18)", fontSize:fz(13), lineHeight:1.4, ...F.body }}>
-          <button type="button" onClick={() => setOpen(true)} style={{ border:"none", background:"transparent", padding:0, textAlign:"left", color:G.textStrong, cursor:"pointer", font:"inherit" }}>
-            Kumusta! Ask me about overdue accounts, reports, or what to do today.
-          </button>
-          <button type="button" aria-label="Dismiss the welcome" onClick={() => setWelcome(false)} style={{ ...iconBtn, fontSize:fz(16) }}>×</button>
-        </div>
-      )}
-      {!open && !pos.tucked && (
+      {!open && bubbleShow && !pos.tucked && (
         <div ref={wrapRef} style={{ position:"fixed", ...bubbleStyle, zIndex:60, width:SIZE, height:SIZE }}
           onMouseEnter={() => setShowTuck(true)} onMouseLeave={() => setShowTuck(false)}
           onFocus={() => setShowTuck(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setShowTuck(false); }}>
-        <button ref={btnRef} type="button" data-testid="kausap-open" title="Kausap — drag to move" className={`kausap-bubble${welcome ? " pulse" : ""}`}
+        <button ref={btnRef} type="button" data-testid="kausap-open" title="Kausap — drag to move" className="kausap-bubble"
           aria-label={`Open Kausap, the assistant${unread ? " (a new answer is waiting)" : ""}. You can drag this button, or move it from the panel.`}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setLive(null); }}
           onClick={() => { if (dragged.current) { dragged.current = false; return; } setOpen(true); }}
@@ -27565,69 +27662,76 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
             onClick={() => tuck(true)}
             style={{ position:"absolute", zIndex:1, top:-8, [pos.side === "right" ? "left" : "right"]:-8, width:24, height:24, padding:0, borderRadius:"50%",
                      border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, fontSize:fz(16), lineHeight:"20px", fontWeight:700, cursor:"pointer",
-                     boxShadow:"0 2px 6px rgba(0,0,0,0.2)", opacity: showTuck || isMobile ? 1 : 0, transition:"opacity 120ms" }}>–</button>
+                     boxShadow:"0 2px 6px rgba(0,0,0,0.2)", opacity: showTuck ? 1 : 0, transition:"opacity 120ms" }}>–</button>
         )}
         </div>
       )}
       {open && (
-        <section ref={panelRef} role="dialog" aria-modal="false" aria-label="Kausap assistant" data-testid="kausap" data-side={pos.side}
+        <section ref={panelRef} role="dialog" aria-modal="false" aria-label="Kausap assistant" data-testid="kausap" data-side={anchor.side} data-mode={isMobile ? "sheet" : dock ? "dock" : mode}
           className={`kausap-panel${closing ? " closing" : ""}`}
-          onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); if (renaming) { setRenaming(null); return; } if (settings) { setSettings(false); return; } if (showHist) { setShowHist(false); return; } close(); } }}
-          style={{ position:"fixed", ...panelPlace, zIndex:60,
-                   width:isMobile ? "auto" : W, height:isMobile ? "78dvh" : H, maxHeight:`calc(100dvh - ${topInset + 12}px)`, display:"flex", flexDirection:"column",
-                   background:G.white, color:G.textBody, border:`1px solid ${G.border}`, borderRadius:16, boxShadow:"0 12px 40px rgba(0,0,0,0.22)", ...F.body }}>
-          <header style={{ position:"relative", display:"flex", alignItems:"center", gap:6, padding:"10px 10px 10px 14px", borderBottom:`1px solid ${G.border}`, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-            <SampaguitaIcon size={30} />
-            <div style={{ flex:1, minWidth:0 }}>
+          onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); if (renaming) { setRenaming(null); return; } if (ansMenu !== null) { setAnsMenu(null); return; } if (menu) { setMenu(false); return; } if (showHist) { setShowHist(false); return; } close(); } }}
+          style={{ position:"fixed", ...panelPlace, zIndex:60, ...panelSize, maxHeight: dock ? "none" : `calc(100dvh - ${topInset + 12}px)`, display:"flex", flexDirection:"column",
+                   background:G.white, color:G.textBody, ...panelShape, boxShadow: dock ? "-6px 0 24px rgba(0,0,0,0.12)" : "0 12px 40px rgba(0,0,0,0.22)", ...F.body }}>
+          {/* R2 4.2.1: one line: the name and whether it is ready, then four controls (New chat, History, ⋯, Minimise). Engine details live under ⋯ › About. */}
+          <header data-testid="kausap-header" style={{ position:"relative", display:"flex", alignItems:"center", gap:4, padding:"6px 6px 6px 12px", borderBottom:`1px solid ${G.border}`, flexWrap:"nowrap" }}>
+            <SampaguitaIcon size={28} />
+            <div style={{ flex:1, minWidth:0, display:"flex", alignItems:"center", gap:8, marginLeft:4 }}>
               <h2 style={{ margin:0, fontSize:fz(15), color:G.textStrong }}>Kausap</h2>
-              {/* On a phone the status line sits on its own row below the buttons, so it cannot squeeze the title into a column. */}
-              {!isMobile && engineStatus}
+              <span data-testid="kausap-status" role="status" aria-label={busy ? "Counting from the records" : "Ready"} title={busy ? "Counting from the records" : "Ready"}
+                style={{ display:"inline-flex", alignItems:"center", gap:5, fontSize:fz(12), color:G.textMuted, whiteSpace:"nowrap" }}>
+                <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", background: busy ? G.textWarn : G.successFill, flexShrink:0 }} />
+                {!isMobile && (busy ? "Counting…" : "Ready")}
+              </span>
             </div>
-            {msgs.length > 0 && !isMobile && <button type="button" onClick={clearChat} style={{ ...chip, padding:"3px 8px", fontSize:fz(12), whiteSpace:"nowrap", flexShrink:0 }}>New chat</button>}
-            <button type="button" data-testid="kausap-chats" aria-pressed={showHist} aria-label="Your chats in this sign-in" title="Chats (this sign-in)"
-              onClick={() => { setShowHist(v => !v); setSettings(false); }} style={{ ...iconBtn, fontSize:fz(15) }}>☰</button>
-            <button type="button" data-testid="kausap-settings" aria-label="Kausap settings" aria-expanded={settings} title="Settings" onClick={() => setSettings(v => !v)} style={{ ...iconBtn, fontSize:fz(16) }}>⚙</button>
-            {!isMobile && <button type="button" data-testid="kausap-expand" aria-pressed={wide} aria-label={wide ? "Make Kausap smaller" : "Make Kausap larger"} title={wide ? "Smaller" : "Larger"}
-              onClick={() => setWide(v => !v)} style={{ ...iconBtn, fontSize:fz(15) }}>{wide ? "⤡" : "⤢"}</button>}
-            {/* M1: minimise keeps the conversation; × ends it. Esc and a click outside minimise. */}
+            <button type="button" data-testid="kausap-new" onClick={clearChat} disabled={!msgs.length} aria-label="New chat" title="New chat"
+              style={{ ...hbtn, opacity: msgs.length ? 1 : 0.45, cursor: msgs.length ? "pointer" : "default" }}><span aria-hidden="true" style={{ fontSize:fz(17), fontWeight:700 }}>+</span>{!isMobile && "New chat"}</button>
+            <button type="button" data-testid="kausap-chats" aria-pressed={showHist} aria-label="History: your chats in this sign-in" title="History (chats in this sign-in)"
+              onClick={() => { setShowHist(v => !v); setMenu(false); }} style={{ ...hbtn, background: showHist ? G.pageBg : "transparent" }}><span aria-hidden="true" style={{ fontSize:fz(15) }}>☰</span>{!isMobile && "History"}</button>
+            <button type="button" data-testid="kausap-menu" aria-haspopup="true" aria-expanded={menu} aria-label="More options" title="More options"
+              onClick={() => setMenu(v => !v)} style={{ ...hbtn, fontSize:fz(20), fontWeight:700, background: menu ? G.pageBg : "transparent" }}><span aria-hidden="true">⋯</span></button>
+            {/* M1: minimise keeps the conversation. Esc and a click outside minimise too. */}
             <button type="button" data-testid="kausap-minimise" onClick={close} aria-label="Minimise Kausap (conversation kept)" title="Minimise (conversation kept)"
-              style={{ ...iconBtn, fontSize:fz(22), fontWeight:700 }}>–</button>
-            <button type="button" data-testid="kausap-end" onClick={endChat} aria-label="End chat (clears the conversation)" title="End chat (clears the conversation)"
-              style={{ ...iconBtn, fontSize:fz(20) }}>×</button>
-            {isMobile && (
-              <div style={{ flexBasis:"100%", lineHeight:1.4, display:"flex", alignItems:"center", gap:8 }}>
-                <div style={{ flex:1, minWidth:0 }}>{engineStatus}</div>
-                {msgs.length > 0 && <button type="button" onClick={clearChat} style={{ ...chip, fontSize:fz(12), whiteSpace:"nowrap", flexShrink:0 }}>New chat</button>}
-              </div>
-            )}
-            {settings && (
-              <div data-testid="kausap-settings-menu" role="group" aria-label="Kausap settings"
-                style={{ position:"absolute", right:8, top:"100%", marginTop:4, zIndex:3, width:260, background:G.white, color:G.textBody, border:`1px solid ${G.border}`,
-                         borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,0.18)", padding:12, display:"flex", flexDirection:"column", gap:10, fontSize:fz(12) }}>
-                <label style={{ display:"flex", alignItems:"flex-start", gap:6 }}>
-                  <input type="checkbox" checked={useLocal} onChange={e => { setUseLocal(e.target.checked); if (e.target.checked) store.kausapLocalStatus?.({ force: true }).then(setLocalStatus).catch(() => {}); }} />
-                  <span>Use local AI (Ollama) when it is running on this computer<br /><span style={{ color:G.textMuted }}>Now: {localLine}</span></span>
-                </label>
-                <label style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
-                  Reply language:
-                  <select data-testid="kausap-lang" value={langPref} onChange={e => setLangPref(e.target.value)}
-                    style={{ fontSize:fz(12), padding:"3px 6px", borderRadius:6, border:`1px solid ${G.border}`, background:G.white, color:G.textBody }}>
-                    <option value="auto">Automatic (same as my question)</option>
+              style={{ ...hbtn, fontSize:fz(22), fontWeight:700 }}><span aria-hidden="true">–</span></button>
+            {menu && (
+              <div data-testid="kausap-menu-box" role="group" aria-label="Kausap options"
+                style={{ position:"absolute", right:8, top:"100%", marginTop:4, zIndex:3, width:"min(300px, calc(100% - 16px))", maxHeight:"min(70dvh, 520px)", overflowY:"auto", background:G.white, color:G.textBody, border:`1px solid ${G.border}`,
+                         borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,0.18)", padding:8, display:"flex", flexDirection:"column", gap:2, fontSize:fz(13) }}>
+                <label style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, padding:"4px 10px" }}>
+                  Reply language
+                  <select data-testid="kausap-lang" value={langPref} onChange={e => setLangPref(e.target.value)} style={sel}>
+                    <option value="auto">Automatic</option>
                     <option value="fil">Filipino</option>
                     <option value="en">English</option>
                   </select>
                 </label>
-                {!isMobile && (
-                  <label style={{ display:"flex", alignItems:"center", gap:6 }}>
-                    Bubble:
-                    {/* WCAG 2.2 SC 2.5.7: a way to move the bubble without dragging. */}
-                    <select data-testid="kausap-place" value={placeNow} onChange={e => placeTo(e.target.value)}
-                      style={{ fontSize:fz(12), padding:"3px 6px", borderRadius:6, border:`1px solid ${G.border}`, background:G.white, color:G.textBody }}>
-                      {PLACES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
+                {!isMobile && <>
+                  <button type="button" data-testid="kausap-expand" aria-pressed={mode === "wide"} onClick={() => saveMode(mode === "wide" ? "normal" : "wide")} style={menuRow}>{mode === "wide" ? "Smaller panel" : "Larger panel"}</button>
+                  {canDock(vw) && <button type="button" data-testid="kausap-dock" aria-pressed={dock} onClick={() => { saveMode(dock ? "normal" : "dock"); setMenu(false); }} style={menuRow}>{dock ? "Undock: float over the page" : "Dock beside the page"}</button>}
+                  <label style={{ ...menuRow, cursor:"pointer" }}>
+                    <input type="checkbox" data-testid="kausap-bubble-opt" checked={bubbleOn} onChange={e => saveBubble(e.target.checked)} />
+                    Show a floating button
                   </label>
-                )}
-                <div style={{ color:G.textMuted }}>The conversation stays in this tab until you sign out; nothing is saved after that.</div>
+                  {bubbleOn && (
+                    <label style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, padding:"4px 10px" }}>
+                      Floating button
+                      {/* WCAG 2.2 SC 2.5.7: a way to move the button without dragging. */}
+                      <select data-testid="kausap-place" value={placeNow} onChange={e => placeTo(e.target.value)} style={sel}>
+                        {PLACES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </>}
+                <details data-testid="kausap-about" style={{ padding:"4px 10px" }}>
+                  <summary style={{ cursor:"pointer", color:G.textSuccess, fontWeight:600, padding:"4px 0" }}>About Kausap</summary>
+                  <div data-testid="kausap-engine" style={{ color:G.textMuted, fontSize:fz(12), lineHeight:1.5 }}>
+                    Built-in engine · {localLine} · no data leaves this computer. Every figure is counted from the records you can see; Kausap never guesses one. The conversation stays in this tab until you sign out; nothing is saved after that.
+                  </div>
+                  <label style={{ display:"flex", alignItems:"flex-start", gap:6, marginTop:6, fontSize:fz(12) }}>
+                    <input type="checkbox" checked={useLocal} onChange={e => { setUseLocal(e.target.checked); if (e.target.checked) store.kausapLocalStatus?.({ force: true }).then(setLocalStatus).catch(() => {}); }} />
+                    <span>Use a local AI (Ollama) when one is running on this computer</span>
+                  </label>
+                </details>
+                <button type="button" data-testid="kausap-end" onClick={endChat} aria-label="End chat (clears the conversation)" style={{ ...menuRow, color:G.textDanger }}>End chat (clears it)</button>
               </div>
             )}
           </header>
@@ -27667,10 +27771,40 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
             </div>
           )}
           {!showHist && <>
-          <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation" data-testid="kausap-log" style={{ flex:1, overflowY:"auto", padding:14, display:"flex", flexDirection:"column", gap:10 }}>
+          <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation" data-testid="kausap-log" style={{ position:"relative", flex:1, overflowY:"auto", padding:14, display:"flex", flexDirection:"column", gap:10 }}>
             {!msgs.length && (
-              <div style={{ fontSize:fz(13), color:G.textMuted, lineHeight:1.5 }}>
-                Magtanong sa Filipino, English o Taglish. Follow-ups work too: "eh sa Narra?", "last month naman?", "bakit?". Every figure is counted from the records you can see; I never guess one. The conversation is cleared when you sign out.
+              <div data-testid="kausap-start" style={{ display:"flex", flexDirection:"column", gap:14 }}>
+                <p style={{ margin:0, fontSize:fz(13), color:G.textMuted, lineHeight:1.5 }}>
+                  Ask in English, Filipino or Taglish.{" "}
+                  <button type="button" data-testid="kausap-tips" aria-expanded={tips} onClick={() => setTips(v => !v)}
+                    style={{ border:"none", background:"transparent", padding:0, color:G.textSuccess, cursor:"pointer", fontSize:fz(13), textDecoration:"underline", font:"inherit" }}>Tips</button>
+                </p>
+                {tips && (
+                  <div data-testid="kausap-tips-box" style={{ fontSize:fz(12), color:G.textBody, lineHeight:1.5, background:G.pageBg, border:`1px solid ${G.border}`, borderRadius:10, padding:"8px 10px" }}>
+                    Follow-ups work too: "eh sa Narra?", "last month naman?", "bakit?". Every figure is counted from the records you can see; I never guess one. The conversation is cleared when you sign out.
+                  </div>
+                )}
+                {facts.length > 0 && (
+                  <section aria-label="Today" data-testid="kausap-today">
+                    <h3 style={{ margin:"0 0 6px", fontSize:fz(12), letterSpacing:"0.04em", textTransform:"uppercase", color:G.textMuted }}>Today</h3>
+                    <div style={{ display:"grid", gridTemplateColumns:`repeat(${Math.min(3, facts.length)}, minmax(0, 1fr))`, gap:8 }}>
+                      {facts.map(f => { const [n, rest] = splitFact(f.text); return (
+                        <button key={f.key} type="button" data-testid="kausap-fact" onClick={() => ask(f.ask)} disabled={busy} aria-label={`${f.text}. Ask: ${f.ask}`}
+                          style={{ display:"flex", flexDirection:"column", alignItems:"flex-start", gap:2, textAlign:"left", padding:"8px 10px", borderRadius:12, border:`1px solid ${G.border}`, background:G.pageBg, color:G.textBody, cursor:"pointer", minWidth:0 }}>
+                          <span style={{ fontSize:fz(22), fontWeight:700, color:G.textStrong, lineHeight:1.1, fontVariantNumeric:"tabular-nums" }}>{n}</span>
+                          <span style={{ fontSize:fz(12), color:G.textMuted, lineHeight:1.3 }}>{rest}</span>
+                        </button>); })}
+                    </div>
+                  </section>
+                )}
+                {groups.map(g => (
+                  <section key={g.id} aria-label={g.title} data-testid="kausap-group">
+                    <h3 style={{ margin:"0 0 6px", fontSize:fz(12), letterSpacing:"0.04em", textTransform:"uppercase", color:G.textMuted }}>{g.title}{g.here && <span style={{ textTransform:"none", letterSpacing:0 }}> · for this page</span>}</h3>
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                      {g.items.map(c => <button key={c} type="button" data-testid="kausap-chip" onClick={() => ask(c)} disabled={busy} style={chip}>{c}</button>)}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
             {msgs.map((m, i) => m.who === "me" ? (
@@ -27683,26 +27817,58 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
                 </div>
               </div>
             ) : (
-              <div key={i} data-testid="kausap-answer" data-intent={m.intent} style={{ alignSelf:"flex-start", maxWidth:"92%", background:G.pageBg, border:`1px solid ${G.border}`, padding:"10px 12px", borderRadius:"14px 14px 14px 4px", fontSize:fz(13), lineHeight:1.5 }}>
+              <div key={i} data-testid="kausap-answer" data-intent={m.intent} data-last-answer={i === lastIdx ? "" : undefined}
+                style={{ alignSelf:"flex-start", width:"100%", maxWidth:"100%", boxSizing:"border-box", background:G.pageBg, border:`1px solid ${G.border}`, padding:"10px 12px", borderRadius:"14px 14px 14px 4px", fontSize:fz(13), lineHeight:1.5 }}>
                 {m.followed && <div style={{ fontSize:fz(12), color:G.textMuted, marginBottom:2 }}>Following on from your last question</div>}
                 {m.refreshed && <div style={{ fontSize:fz(12), color:G.textSuccess, fontWeight:600, marginBottom:2 }}>Refreshed with the latest records</div>}
-                <div style={{ color:G.textStrong }}>{m.text}</div>
+                {/* R2 4.2.3 (1): the figure the answer is about, large; the sentence under it says what it covers. */}
+                {m.headline && (
+                  <div data-testid="kausap-headline" style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap", marginBottom:4 }}>
+                    <span style={{ fontSize:fz(28), fontWeight:700, color:G.textStrong, lineHeight:1.1, fontVariantNumeric:"tabular-nums" }}>{m.headline.value}</span>
+                    <span style={{ fontSize:fz(13), color:G.textMuted }}>{m.headline.label}</span>
+                  </div>
+                )}
+                <div style={{ color: m.headline ? G.textBody : G.textStrong }}>{m.text}</div>
                 {m.failed && m.retry && i === lastIdx && (
                   <button type="button" data-testid="kausap-retry" onClick={() => ask(m.retry.t, { ...m.retry.opts, again: true })} style={{ ...chip, marginTop:8 }}>Try again</button>
                 )}
                 {(m.lines || []).length > 0 && (m.ordered
                   ? <ol style={{ margin:"6px 0 0", paddingLeft:20, color:G.textBody }}>{m.lines.map((l, j) => <li key={j}>{l}</li>)}</ol>
                   : <ul style={{ margin:"6px 0 0", paddingLeft:18, color:G.textBody }}>{m.lines.map((l, j) => <li key={j}>{l}</li>)}</ul>)}
+                {/* R2 4.2.3 (2): a list of records is one row each, with "Open" beside it. On a narrow panel a row is a card, so nothing is cut off. */}
                 {(m.tables || []).map((tb, k) => {
+                  const openBtn = (o, name) => o && (
+                    <button type="button" data-testid="kausap-open-record" aria-label={`Open ${name}`} onClick={() => go(o.nav)}
+                      style={{ border:`1px solid ${G.primaryBorderSoft || G.border}`, background:G.white, color:G.textSuccess, borderRadius:8, padding:"3px 10px", fontSize:fz(12), fontWeight:600, cursor:"pointer", flexShrink:0 }}>Open</button>);
+                  const ev = evidenceRows(tb);
+                  const more = ev.hidden > 0 && <div data-testid="kausap-more" style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>Showing {ev.rows.length} of {tb.rows.length}. The button below opens all of them.</div>;
+                  if (showAsCards(tb.cols, W)) return (
+                    <div key={k} data-testid="kausap-cards" style={{ marginTop:8 }}>
+                      <div style={{ fontSize:fz(12), color:G.textMuted, marginBottom:4 }}>{tb.caption}</div>
+                      <ul style={{ listStyle:"none", margin:0, padding:0, display:"flex", flexDirection:"column", gap:6 }}>
+                        {ev.rows.map((r, ri) => { const c = cardOf(tb.cols, r); return (
+                          <li key={ri} data-testid="kausap-card" style={{ background:G.white, border:`1px solid ${G.border}`, borderRadius:10, padding:"7px 10px" }}>
+                            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8 }}>
+                              <span style={{ fontWeight:600, color:G.textStrong, minWidth:0, overflowWrap:"anywhere" }}>{c.title}</span>
+                              {openBtn(ev.opens?.[ri], c.title)}
+                            </div>
+                            <dl style={{ margin:"4px 0 0", display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(88px, 1fr))", gap:"4px 10px", fontSize:fz(12) }}>
+                              {c.pairs.map(([label, v], pi) => <div key={pi} style={{ minWidth:0 }}><dt style={{ color:G.textMuted }}>{label}</dt><dd style={{ margin:0, color:G.textBody, overflowWrap:"anywhere", fontVariantNumeric:"tabular-nums" }}>{v}</dd></div>)}
+                            </dl>
+                          </li>); })}
+                      </ul>
+                      {more}
+                    </div>);
                   // U11: a small table; number-like columns are right-aligned
-                  const num = tb.cols.map((_, j) => tb.rows.every(r => /^[₱+−\-\d]/.test(String(r[j]))));
+                  const num = tb.cols.map((_, j) => ev.rows.every(r => /^[₱+−\-\d]/.test(String(r[j]))));
                   return (
                     <div key={k} style={{ overflowX:"auto", marginTop:8 }}>
                       <table data-testid="kausap-table" style={{ borderCollapse:"collapse", fontSize:fz(12), width:"100%", color:G.textBody }}>
                         <caption style={{ textAlign:"left", fontSize:fz(12), color:G.textMuted, padding:"0 0 4px", captionSide:"top" }}>{tb.caption}</caption>
-                        <thead><tr>{tb.cols.map((c, j) => <th key={j} scope="col" style={{ textAlign: num[j] ? "right" : "left", padding:"3px 6px", borderBottom:`1px solid ${G.borderStrong}`, color:G.textStrong, fontWeight:600, whiteSpace:"nowrap" }}>{c}</th>)}</tr></thead>
-                        <tbody>{tb.rows.map((r, ri) => <tr key={ri}>{r.map((v, j) => <td key={j} style={{ textAlign: num[j] ? "right" : "left", padding:"3px 6px", borderBottom:`1px solid ${G.border}`, whiteSpace: num[j] ? "nowrap" : "normal", fontVariantNumeric:"tabular-nums" }}>{v}</td>)}</tr>)}</tbody>
+                        <thead><tr>{tb.cols.map((c, j) => <th key={j} scope="col" style={{ textAlign: num[j] ? "right" : "left", padding:"3px 6px", borderBottom:`1px solid ${G.borderStrong}`, color:G.textStrong, fontWeight:600, whiteSpace:"nowrap" }}>{c}</th>)}{tb.opens && <th scope="col" style={{ borderBottom:`1px solid ${G.borderStrong}` }}><span style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Open</span></th>}</tr></thead>
+                        <tbody>{ev.rows.map((r, ri) => <tr key={ri}>{r.map((v, j) => <td key={j} style={{ textAlign: num[j] ? "right" : "left", padding:"3px 6px", borderBottom:`1px solid ${G.border}`, whiteSpace: num[j] ? "nowrap" : "normal", fontVariantNumeric:"tabular-nums" }}>{v}</td>)}{tb.opens && <td style={{ padding:"3px 6px", borderBottom:`1px solid ${G.border}`, textAlign:"right" }}>{openBtn(ev.opens[ri], r[0])}</td>}</tr>)}</tbody>
                       </table>
+                      {more}
                     </div>
                   );
                 })}
@@ -27727,39 +27893,48 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
                     {m.clarify.map(o => <button key={o.label} type="button" onClick={() => ask(m.asked.q, { prev: m.asked.prev, drop: m.asked.drop, pick: m.intent, add: o.add, echo: o.label })} style={chip}>{o.label}</button>)}
                   </div>
                 )}
-                {(m.actions || []).length > 0 && (
-                  <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:8 }}>
-                    {/* U2: the page opens and the panel gets out of its way */}
-                    {m.actions.map((a, j) => <button key={j} type="button" data-testid="kausap-action" onClick={() => { onNav(a.nav[0], a.nav[1]); doClose(true); }}
-                      style={{ border:"none", background:G.successFill, color:"#fff", borderRadius:8, padding:"6px 10px", fontSize:fz(12), fontWeight:600, cursor:"pointer" }}>{a.label} →</button>)}
-                  </div>
-                )}
                 {(m.basis || []).length > 0 && (
                   <details data-testid="kausap-basis" style={{ marginTop:8, fontSize:fz(12), color:G.textBody }}>
                     <summary style={{ cursor:"pointer", color:G.textSuccess, fontWeight:600 }}>How this was counted</summary>
                     <ul style={{ margin:"4px 0 0", paddingLeft:18 }}>{m.basis.map((l, j) => <li key={j}>{l}</li>)}</ul>
                   </details>
                 )}
-                <div style={{ display:"flex", alignItems:"center", flexWrap:"wrap", gap:6, marginTop:8, fontSize:fz(12), color:G.textMuted }}>
-                  {!m.clarify && !m.failed && m.intent !== "greet" && <button type="button" data-testid="kausap-copy" onClick={() => copy(m, i)} style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{copied === i ? "Copied" : "Copy"}</button>}
-                  {!m.clarify && !m.failed && m.asked && ((m.basis || []).length > 0 || (m.tables || []).length > 0) && (
-                    <button type="button" data-testid="kausap-refresh" onClick={() => refresh(m, i)} disabled={refreshing !== null || busy} aria-label="Refresh this answer with the latest records"
-                      style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12) }}>{refreshing === i ? "Refreshing…" : "Refresh"}</button>
+                {/* R2 4.2.3 (5): one footer row: what to open, the time, and a ⋯ menu for Copy, Refresh and rating. */}
+                <div data-testid="kausap-footer" style={{ position:"relative", display:"flex", alignItems:"center", flexWrap:"wrap", gap:6, marginTop:8, fontSize:fz(12), color:G.textMuted }}>
+                  {/* U2: the page opens; docked, the panel stays beside it, otherwise it steps aside and the top bar offers "Back to answer" */}
+                  {splitActions(m.actions).primary && <button type="button" data-testid="kausap-action" onClick={() => go(splitActions(m.actions).primary.nav)}
+                    style={{ border:"none", background:G.successFill, color:"#fff", borderRadius:8, padding:"6px 10px", fontSize:fz(12), fontWeight:600, cursor:"pointer", textAlign:"left" }}>{splitActions(m.actions).primary.label} →</button>}
+                  <span style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:4 }}>
+                    {m.at && <time>{m.checkedAt ? <span data-testid="kausap-nochange">No change since {kausapTime(m.at)} (checked {kausapTime(m.checkedAt)})</span> : kausapTime(m.at)}</time>}
+                    {((!m.clarify && !m.failed && m.intent !== "greet") || splitActions(m.actions).more.length > 0) && (
+                      <button type="button" data-testid="kausap-ans-menu" aria-haspopup="true" aria-expanded={ansMenu === i} aria-label="More for this answer: copy, refresh, rate" title="Copy, refresh, rate"
+                        onClick={() => setAnsMenu(v => (v === i ? null : i))} style={{ ...hbtn, fontSize:fz(18), fontWeight:700, padding:"0 8px", minHeight:28 }}><span aria-hidden="true">⋯</span></button>)}
+                  </span>
+                  {ansMenu === i && (
+                    <div data-testid="kausap-ans-menu-box" role="group" aria-label="This answer"
+                      style={{ position:"absolute", right:0, bottom:"100%", marginBottom:4, zIndex:3, width:220, background:G.white, color:G.textBody, border:`1px solid ${G.border}`, borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,0.18)", padding:6, display:"flex", flexDirection:"column", gap:2 }}>
+                      {splitActions(m.actions).more.map((a, j) => <button key={j} type="button" data-testid="kausap-action" onClick={() => { setAnsMenu(null); go(a.nav); }} style={menuRow}>{a.label} →</button>)}
+                      {splitActions(m.actions).more.length > 0 && <div role="separator" style={{ height:1, background:G.border, margin:"2px 6px" }} />}
+                      {!m.clarify && !m.failed && m.intent !== "greet" && <>
+                      <button type="button" data-testid="kausap-copy" onClick={() => { copy(m, i); setAnsMenu(null); }} style={menuRow}>{copied === i ? "Copied" : "Copy this answer"}</button>
+                      {m.asked && ((m.basis || []).length > 0 || (m.tables || []).length > 0) && (
+                        <button type="button" data-testid="kausap-refresh" onClick={() => refresh(m, i)} disabled={refreshing !== null || busy} aria-label="Refresh this answer with the latest records" style={menuRow}>{refreshing === i ? "Refreshing…" : "Refresh with the latest records"}</button>)}
+                      <div role="separator" style={{ height:1, background:G.border, margin:"2px 6px" }} />
+                      <div style={{ padding:"2px 10px", fontSize:fz(12), color:G.textMuted }}>{rated[i] ? "Thanks. Only the question type is recorded." : "Was this helpful?"}</div>
+                      <div style={{ display:"flex", gap:6, padding:"0 6px 4px" }}>
+                        {["up", "down"].map(d => (
+                          <button key={d} type="button" data-testid={`kausap-rate-${d}`} aria-label={d === "up" ? "Helpful" : "Not helpful"} aria-pressed={rated[i] === d}
+                            disabled={!!rated[i] && rated[i] !== d} onClick={() => rate(m, i, d === "up")}
+                            style={{ ...chip, flex:1, fontSize:fz(13), background: rated[i] === d ? G.successFill : G.white, color: rated[i] === d ? "#fff" : G.textBody }}>{d === "up" ? "👍" : "👎"}</button>
+                        ))}
+                      </div>
+                      </>}
+                    </div>
                   )}
-                  {m.at && <time>{m.checkedAt ? <span data-testid="kausap-nochange">No change since {kausapTime(m.at)} (checked {kausapTime(m.checkedAt)})</span> : kausapTime(m.at)}</time>}
-                  {!m.clarify && !m.failed && m.intent !== "greet" && <>
-                    <span style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>{rated[i] ? "Thanks. Only the question type is recorded." : "Helpful?"}
-                    {["up", "down"].map(d => (
-                      <button key={d} type="button" data-testid={`kausap-rate-${d}`} aria-label={d === "up" ? "Helpful" : "Not helpful"} aria-pressed={rated[i] === d}
-                        disabled={!!rated[i] && rated[i] !== d} onClick={() => rate(m, i, d === "up")}
-                        style={{ ...chip, padding: isMobile ? "7px 12px" : "2px 8px", fontSize:fz(12), background: rated[i] === d ? G.successFill : G.white, color: rated[i] === d ? "#fff" : G.textBody }}>{d === "up" ? "👍" : "👎"}</button>
-                    ))}
-                    </span>
-                  </>}
                 </div>
-                {(m.followups || []).length > 0 && i === lastIdx && !busy && (
+                {limitFollowups(m.followups).length > 0 && i === lastIdx && !busy && (
                   <div data-testid="kausap-followups" style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:8 }}>
-                    {m.followups.map(f => <button key={f} type="button" onClick={() => ask(f)} style={{ ...chip, borderStyle:"dashed" }}>{f}</button>)}
+                    {limitFollowups(m.followups).map(f => <button key={f} type="button" onClick={() => ask(f)} style={{ ...chip, borderStyle:"dashed" }}>{f}</button>)}
                   </div>
                 )}
               </div>
@@ -27769,23 +27944,18 @@ function KausapPanel({ store = {}, user, allowedPages, onNav, page = "" }) {
               <span className="kausap-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
             </div>}
           </div>
-          {!msgs.length && (
-            <div style={{ display:"flex", flexWrap:"wrap", gap:6, padding:"0 14px 8px", flexShrink:0 }} aria-label="Suggested questions" role="group">
-              {(isMobile ? chips.slice(0, 3) : chips).map(c => <button key={c} type="button" onClick={() => ask(c)} disabled={busy} style={chip}>{c}</button>)}
-            </div>
-          )}
           <form onSubmit={e => { e.preventDefault(); ask(q); }} style={{ display:"flex", alignItems:"flex-end", gap:8, padding:"10px 14px 6px", borderTop:`1px solid ${G.border}` }}>
             <label htmlFor="kausap-q" style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Your question (Enter to send, Shift+Enter for a new line)</label>
             {/* U8: grows to four lines; Enter sends, Shift+Enter starts a new line */}
             <textarea id="kausap-q" ref={inputRef} value={q} rows={1} maxLength={400} placeholder={isMobile ? "Type your question" : "Ilan ang overdue sa Landayan?"} autoComplete="off"
               onChange={e => { setQ(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 92)}px`; }}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); ask(q); } }}
-              style={{ flex:1, minWidth:0, padding:"9px 12px", borderRadius:10, border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, fontSize:fz(14), resize:"none", fontFamily:"inherit", lineHeight:1.4, maxHeight:92, minHeight:40, boxSizing:"border-box" }} />
+              style={{ flex:1, minWidth:0, padding:"9px 12px", borderRadius:10, border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, fontSize:fz(isMobile ? 16 : 14), resize:"none", fontFamily:"inherit", lineHeight:1.4, maxHeight:92, minHeight:44, boxSizing:"border-box" }} />
             {busy
-              ? <button type="button" data-testid="kausap-stop" onClick={stop} style={{ border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, borderRadius:10, padding:"0 12px", height:38, fontWeight:700, cursor:"pointer" }}>Stop</button>
-              : <button type="button" onClick={() => ask(q)} disabled={!q.trim()} style={{ border:"none", background:G.successFill, color:"#fff", borderRadius:10, padding:"0 14px", height:38, fontWeight:700, cursor:!q.trim() ? "default" : "pointer", opacity:!q.trim() ? 0.6 : 1 }}>Ask</button>}
+              ? <button type="button" data-testid="kausap-stop" onClick={stop} style={{ border:`1px solid ${G.borderStrong}`, background:G.white, color:G.textStrong, borderRadius:10, padding:"0 12px", height:44, fontWeight:700, cursor:"pointer" }}>Stop</button>
+              : <button type="button" onClick={() => ask(q)} disabled={!q.trim()} style={{ border:"none", background:G.successFill, color:"#fff", borderRadius:10, padding:"0 14px", height:44, fontWeight:700, cursor:!q.trim() ? "default" : "pointer", opacity:!q.trim() ? 0.6 : 1 }}>Ask</button>}
           </form>
-          <div style={{ display:"flex", justifyContent:"space-between", gap:8, fontSize:fz(12), color:G.textMuted, padding:"0 14px 10px" }}>
+          <div style={{ display:"flex", justifyContent:"space-between", gap:8, fontSize:fz(12), color:G.textMuted, padding:"0 14px calc(10px + env(safe-area-inset-bottom, 0px))" }}>
             <span>Figures come from the records. Open “How this was counted” before acting on one.</span>
             {q.length > 320 && <span aria-live="polite" data-testid="kausap-count">{q.length}/400</span>}
           </div>

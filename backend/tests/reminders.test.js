@@ -172,7 +172,8 @@ test("R8 migration 026, the API and the route agree: the same kinds, the same bu
 });
 
 // ─── the route, with a stand-in for the database ─────────────────────────────
-const open = (id, ref, dueOffset, extra = {}) => ({ id, ref, status: "Active", balance: 5000, instalment_due: 1000, due_date: addDays(new Date().toISOString().slice(0, 10), dueOffset), payment_schedules: [], ...extra });
+// The route counts from the Philippine date, so the fixture does too (the UTC date is a day behind from 16:00 to midnight UTC).
+const open = (id, ref, dueOffset, extra = {}) => ({ id, ref, status: "Active", balance: 5000, instalment_due: 1000, due_date: addDays(new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), dueOffset), payment_schedules: [], ...extra });
 
 routeTest("R8 POST /api/loans/reminders reads the open loans, finds the borrowers' accounts, and hands the events to the database function", async () => {
   const { S, srv, url } = await mountLoans();
