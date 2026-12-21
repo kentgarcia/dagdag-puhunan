@@ -3298,6 +3298,9 @@ const KAUSAP = (() => {
 // One formatted document, used both for printing and for the download. Every
 // value is escaped; nothing here is typed by the system on the officer's behalf.
 const escapeHtml = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+// R10: the same "No collateral" panel as the CI page, for the printed report.
+const noCollateralHtml = (e) => { const x = termsText.noCollateralPanel({ loanMin: LOAN_MIN, loanMax: LOAN_MAX });
+  return `<h2>3a. ${e(x.title)}</h2><ul>${x.items.map(i => `<li>${e(i)}</li>`).join("")}</ul><p class="note">${e(x.scoreNote)}</p>`; };
 const buildCIReportHTML = (rec, app, ctx = {}) => {
   const e = escapeHtml, day = v => v ? String(v).slice(0, 10) : "\u2014";
   const row = (k, v) => `<tr><th>${e(k)}</th><td>${e(v == null || v === "" ? "\u2014" : v)}</td></tr>`;
@@ -3370,6 +3373,7 @@ ${criteria}
 <tr><th colspan="3">Weighted total (out of 10)</th><th class="n">${e(rec.weightedTotal)}</th></tr>
 </table>
 <div class="result">Recommendation: <b>${e(rec.recommendation)}</b></div>
+${noCollateralHtml(e)}
 
 <h2>4. Home visit notes</h2>
 <p class="note">${e(rec.notes?.visit || "None recorded.")}</p>
@@ -5752,7 +5756,7 @@ function useAppStore(currentUser) {
     setRepaymentPlans(prev => [entry, ...prev.map(p => p.repaymentId === repayId && p.status === "Proposed" ? { ...p, status: "Superseded" } : p)]);
     addLog(`Proposed a cash-flow repayment plan (${plan.rows.length} instalments)`, r.ref, { module:"Loan Accounts",
       updatedValue: plan.rows.map(x => x.newAmount).join(", ") });
-    pushNotif("Repayment Plan Proposed", `${r.ref} — a plan that follows ${r.name}'s monthly sales is waiting for a decision. Same total, still zero interest.`, "accounts");
+    pushNotif("Repayment Plan Proposed", `${r.ref} — a plan that follows ${r.name}'s monthly sales is waiting for a decision. ${termsText.stillZero("en")}`, "accounts");
     return entry;
   });
 
@@ -5796,7 +5800,7 @@ function useAppStore(currentUser) {
     setRepaymentPlans(prev => prev.map(p => p.id === planId ? decided : p));
     addLog(`${decision === "Approved" ? "Accepted" : "Declined"} cash-flow repayment plan — ${note}`, r.ref, { module:"Loan Accounts" });
     pushNotif(decision === "Approved" ? "Repayment Plan Approved" : "Repayment Plan Not Approved",
-      decision === "Approved" ? `${r.ref} — ${r.name}'s instalments now follow the monthly sales. Same total, still zero interest.`
+      decision === "Approved" ? `${r.ref} — ${r.name}'s instalments now follow the monthly sales. ${termsText.stillZero("en")}`
                               : `${r.ref} — the proposed plan was not approved: ${why}. The schedule stays as it was.`, "accounts");
     return decided;
   });
@@ -8676,7 +8680,7 @@ function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdu
         </div>
         <div style={{ position:"relative", display:"grid", gridTemplateColumns: isMobile ? "0.8fr 1.3fr 1fr" : "0.75fr 1.45fr 1.1fr", alignItems:"start" }}>
           {[
-            { value:t.pgZero, label:t.pgInterest, sub:t.pgZeroSub, green:true },
+            { value:t.pgZero, label:t.pgInterest, sub:t.pgZeroSub, green:true, info:true },
             { value:`${formatPeso(LOAN_MIN)} – ${formatPeso(LOAN_MAX)}`, label:t.pgAmount, small:true },
             { value:`${LOAN_TERMS[0]} ${t.pgTo} ${LOAN_TERMS[LOAN_TERMS.length - 1]}`, unit:t.pgTermUnit, label:t.pgTerm, green:true, small:true },
           ].map((c, i) => (
@@ -8684,7 +8688,7 @@ function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdu
               <div style={{ fontSize:fz(isMobile ? (c.small ? 14.5 : 20) : (c.small ? 21 : 30)), lineHeight:1.2, fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color: c.green ? accent : G.textStrong, fontFamily:"'Inter', sans-serif" }}>
                 {c.value}{c.unit && <span style={{ marginLeft:5, fontSize:"0.8em" }}>{c.unit}</span>}
               </div>
-              <div style={{ marginTop:4, fontSize:fz(isMobile ? 12 : 14), color:G.textBody, ...F.body }}>{c.label}</div>
+              <div style={{ marginTop:4, fontSize:fz(isMobile ? 12 : 14), color:G.textBody, ...F.body }}>{c.label}{c.info && <WhyZeroButton testId="why-zero-tile" style={{ marginLeft:2 }} />}</div>
               {c.sub && <div style={{ fontSize:fz(isMobile ? 11.5 : 12.5), color:G.textMuted, marginTop:1 }}>{c.sub}</div>}
             </div>
           ))}
@@ -10286,12 +10290,227 @@ const POVERTY_MAX = POVERTY_ITEMS.reduce((t, it) => t + Math.max(...it.options.m
 // TODO(team): the cooperative's qualifying score, if it uses one. Left empty
 // rather than guessed; the screen says no cut-off has been set.
 const POVERTY_POLICY = { qualifyingScore: null };
-// REV-P03 · H1 + RA 11765 (disclosure): the borrower sees the late-payment rule
-// before agreeing. TODO(team): the cooperative's written rule, e.g.
-// { text:"₱__ for each week a payment is late, after a __-day grace period" }.
-// Until it is set, borrowers are told the office explains it before release,
-// and staff are told it is missing. Collections records penalties as before.
-const PENALTY_POLICY = { text: null };
+// REV-P03 · H1 + RA 11765 (disclosure): the borrower sees the late-payment rule before agreeing.
+// R10: it is now in PROGRAM_TERMS below, with the rest of the loan terms.
+// <program-terms>
+// R10 (21 Dec): the program's loan terms, in one place. Every screen, message and calculation that
+// says or uses "no interest", "no collateral" or the late-payment rule reads this object. The same
+// block sits in backend/src/lib/programTerms.js; tests keep the two copies identical.
+//
+// Owner decisions (docs/IMPROVEMENT_SPEC.md, section 2):
+//  - D-I, the late-payment rule: 2% a week on the unpaid part of each missed instalment, no grace days,
+//    no cap yet. graceDays and capPct are honoured by penaltyAmount() below, so the sentence shown
+//    to applicants and the amount computed cannot differ. Proposed for the City to confirm: a cap of
+//    20% of the instalment, and waivers by the LGU Admin only, with a reason (not applied: see R8).
+//  - D-H, the policy basis for zero interest and no collateral: the City has not yet given the
+//    ordinance or guideline number and date. basis stays null and the explainer says so. Nothing
+//    is cited that is not here, and nothing here is invented.
+const PROGRAM_TERMS = Object.freeze({
+  interestRatePct: 0,
+  collateral: "none",
+  serviceFeePesos: 0,
+  penalty: Object.freeze({ ratePerWeekPct: 2, graceDays: 0, capPct: null }),
+  basis: Object.freeze({ reference: null, effectiveDate: null }),
+});
+
+const ptPick = (lang, en, fil) => (lang === "fil" ? fil : en);
+const ptRound2 = (n) => Math.round(n * 100) / 100;
+
+/** Weeks of penalty for an instalment `daysLate` days past its due date (a week starts the day after). */
+function penaltyWeeks(daysLate, terms = PROGRAM_TERMS) {
+  const over = Math.floor(Number(daysLate) || 0) - terms.penalty.graceDays;
+  return over > 0 ? Math.ceil(over / 7) : 0;
+}
+/** The penalty, in pesos, on `unpaid` pesos of one instalment that is `daysLate` days late. */
+function penaltyAmount(unpaid, daysLate, terms = PROGRAM_TERMS) {
+  const p = terms.penalty, base = Number(unpaid) || 0;
+  const raw = ptRound2(base * (p.ratePerWeekPct / 100) * penaltyWeeks(daysLate, terms));
+  return p.capPct == null ? raw : Math.min(raw, ptRound2(base * (p.capPct / 100)));
+}
+
+/** The late-payment rule in words: what an applicant is shown before agreeing. */
+function penaltySentence(lang, terms = PROGRAM_TERMS) {
+  const p = terms.penalty, r = p.ratePerWeekPct, g = p.graceDays;
+  const days = g > 0
+    ? ptPick(lang, ` There is a ${g}-day grace period after the due date. After it, a week is counted from the next day, so one day past the grace period counts as one week.`,
+                   ` May ${g} araw na palugit pagkatapos ng takdang petsa. Pagkatapos nito, bibilangin ang linggo mula sa susunod na araw, kaya ang isang araw na lampas sa palugit ay isang linggo.`)
+    : ptPick(lang, " A week is counted from the day after the due date, so one day late counts as one week.",
+                   " Bibilangin ang linggo mula sa araw pagkatapos ng takdang petsa, kaya ang isang araw na huli ay bibilangin na isang linggo.");
+  const cap = p.capPct == null ? "" : ptPick(lang, ` The penalty on one instalment will not go above ${p.capPct}% of its unpaid part.`,
+                                                    ` Ang multa sa isang hulog ay hindi lalampas sa ${p.capPct}% ng hindi pa nababayarang bahagi nito.`);
+  return ptPick(lang,
+    `If an instalment is not paid by its due date, a penalty of ${r}% of the unpaid part of that instalment is added for each week it stays unpaid.${days}${cap} The penalty is never charged on the remaining balance and is not compounded.`,
+    `Kapag hindi nabayaran ang isang hulog pagsapit ng takdang petsa, magdaragdag ng multang ${r}% ng hindi pa nababayarang bahagi ng hulog na iyon para sa bawat linggong hindi pa ito bayad.${days}${cap} Hindi ito ipinapataw sa natitirang balanse at hindi ito pinapatungan ng panibagong multa.`);
+}
+/** One line for a penalty entry: "2% per week on 2 missed instalments (3 weeks overdue in all)". */
+const penaltyReasonText = (instalments, weeks, terms = PROGRAM_TERMS) =>
+  `${terms.penalty.ratePerWeekPct}% per week on ${instalments} missed instalment${instalments === 1 ? "" : "s"} (${weeks} week${weeks === 1 ? "" : "s"} overdue in all)`;
+
+const termsText = {
+  /** "0%" */
+  interestPct: (terms = PROGRAM_TERMS) => `${terms.interestRatePct}%`,
+  /** Under the figure on a tile: "Zero interest" */
+  interestSub: (lang) => ptPick(lang, "Zero interest", "Walang interes"),
+  /** A table value: "0% · walang interes (zero interest)" */
+  interestRow: () => `${PROGRAM_TERMS.interestRatePct}% · walang interes (zero interest)`,
+  collateralRow: () => "Walang kolateral (no collateral required)",
+  /** "no interest" inside a label. */
+  noInterest: (lang) => ptPick(lang, "no interest", "walang interes"),
+  /** For planning: "Zero interest." */
+  zeroInterestDot: (lang) => ptPick(lang, "Zero interest.", "Walang interes."),
+  /** Notices about a re-planned schedule: "Same total, still zero interest." */
+  stillZero: (lang) => ptPick(lang, "Same total, still zero interest.", "Pareho ang kabuuan, walang interes pa rin."),
+  /** Under a schedule or on a receipt. */
+  chargesLine: (lang) => ptPick(lang,
+    `Interest ₱${PROGRAM_TERMS.interestRatePct.toFixed(2)} (${PROGRAM_TERMS.interestRatePct}%, program policy) · Collateral: none required`,
+    `Interes ₱${PROGRAM_TERMS.interestRatePct.toFixed(2)} (${PROGRAM_TERMS.interestRatePct}%, patakaran ng programa) · Kolateral: wala`),
+  /** The "Why zero?" explainer, as data. pending: the policy reference is not yet given. */
+  whyZero(lang, { loanMin, loanMax } = {}, terms = PROGRAM_TERMS) {
+    const peso = (n) => `₱${Number(n).toLocaleString("en-PH")}`;
+    const ref = terms.basis.reference;
+    return {
+      title: ptPick(lang, "Why is there no interest and no collateral?", "Bakit walang interes at walang kolateral?"),
+      pending: ref ? null : ptPick(lang,
+        "The City has not yet given the official policy reference for this, so the wording below is the program's own explanation. The City will confirm it.",
+        "Hindi pa naibibigay ng Lungsod ang opisyal na batayan ng patakarang ito, kaya ang pananalita sa ibaba ay paliwanag ng programa mismo. Kukumpirmahin ito ng Lungsod."),
+      reference: ref ? `${ref}${terms.basis.effectiveDate ? ` (${terms.basis.effectiveDate})` : ""}` : null,
+      blocks: [
+        { id: "pay", heading: ptPick(lang, "What you pay", "Ano ang babayaran mo"), body: [
+          ptPick(lang, "You pay back the amount you borrowed, in monthly instalments, and nothing more. There is no interest and no service fee. The only extra charge is a penalty when an instalment is paid late.",
+                       "Babayaran mo ang halagang inutang mo, sa buwanang hulog, at wala nang iba. Walang interes at walang service fee. Ang tanging dagdag na singil ay ang multa kapag nahuli ang isang hulog."),
+          penaltySentence(lang, terms)] },
+        { id: "interest", heading: ptPick(lang, "Why there is no interest", "Bakit walang interes"), body: [
+          ptPick(lang, "Dagdag Puhunan is a program of the City Government of San Pedro. It lends public funds to qualified San Pedro micro and small businesses so they can add to their capital and grow. The City is not a bank, and the program does not earn from the loan.",
+                       "Ang Dagdag Puhunan ay programa ng Pamahalaang Lungsod ng San Pedro. Nagpapautang ito ng pondo ng publiko sa mga kwalipikadong maliliit na negosyo sa San Pedro upang madagdagan ang kanilang puhunan at makapagpalago. Hindi bangko ang Lungsod, at hindi kumikita ang programa sa utang.")] },
+        { id: "collateral", heading: ptPick(lang, "Why there is no collateral, and what protects the loan instead", "Bakit walang kolateral, at ano ang nagpoprotekta sa pautang"), body: [
+          ptPick(lang, "You do not have to pledge property, land or equipment. Instead the program relies on three things:",
+                       "Hindi mo kailangang isangla ang ari-arian, lupa o kagamitan. Sa halip, umaasa ang programa sa tatlong bagay:"),
+          ptPick(lang, "• Checking who qualifies. Your papers are verified, and your business is visited and assessed (credit investigation) before anyone decides.",
+                       "• Pagsusuri kung sino ang kwalipikado. Sinusuri ang iyong mga papeles, at binibisita at tinataya ang negosyo mo (credit investigation) bago magdesisyon."),
+          ptPick(lang, `• Small loans. ${peso(loanMin ?? 2000)} to ${peso(loanMax ?? 50000)}, so repayments stay small and manageable.`,
+                       `• Maliliit na pautang. ${peso(loanMin ?? 2000)} hanggang ${peso(loanMax ?? 50000)}, para manatiling maliit at kayang bayaran ang mga hulog.`),
+          ptPick(lang, "• Follow-up after release. Monthly sales are recorded in the notebook (Kuwaderno), the repayment watch (Bantay-Bayad) flags accounts at risk, and the cooperative officer follows up any late payment.",
+                       "• Pagsubaybay pagkatapos ilabas ang pera. Itinatala ang buwanang benta sa kuwaderno (Kuwaderno), ang Bantay-Bayad ang nagbabala sa mga account na nanganganib, at ang opisyal ng kooperatiba ang tumututok sa anumang huling bayad.")] },
+        { id: "late", heading: ptPick(lang, "If you cannot pay on time", "Kung hindi ka makakabayad sa oras"), body: [
+          ptPick(lang, "Tell your Coop Officer as early as you can, ideally before the due date, so the office can follow up with you. A late instalment carries the penalty described above.",
+                       "Sabihin sa iyong Coop Officer sa lalong madaling panahon, mas mabuti bago ang takdang petsa, para makausap ka ng opisina. Ang hulog na nahuli ay may multang inilarawan sa itaas.")] },
+      ],
+    };
+  },
+  /** Credit Investigation: how a loan with no collateral is secured, and why the score has no collateral criterion. */
+  noCollateralPanel({ loanMin, loanMax } = {}) {
+    const peso = (n) => `₱${Number(n).toLocaleString("en-PH")}`;
+    return {
+      title: "No collateral: how this loan is secured instead",
+      items: [
+        "The application is verified (documents and eligibility) before a credit investigation is opened.",
+        "This investigation visits the business and the home and rates Financial Capacity, Character and Business Viability.",
+        `Loan size is limited to ${peso(loanMin ?? 2000)} to ${peso(loanMax ?? 50000)}.`,
+        "After release, monthly sales are recorded (Kuwaderno), Bantay-Bayad flags accounts at risk, and the officer follows up late payments.",
+      ],
+      scoreNote: "The score has no collateral criterion because the program takes none. Business Viability (25%) takes its place: it measures the repayment evidence a lender would otherwise seek collateral to secure.",
+    };
+  },
+};
+// </program-terms>
+
+// R10: "Why is there no interest and no collateral?" An info button wherever the zero appears opens
+// this explainer, in English and Filipino. The wording is termsText.whyZero(); nothing is typed here.
+function WhyZeroDialog({ onClose }) {
+  const [pref] = useBorrowerLang();
+  const [lang, setLang] = useState(pref);      // the choice here is this dialog's own; it does not change the app's language
+  const x = termsText.whyZero(lang, { loanMin: LOAN_MIN, loanMax: LOAN_MAX });
+  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  return (
+    <Modal soft onClose={onClose} title={x.title}>
+      <div data-testid="why-zero" lang={lang === "fil" ? "fil" : "en"}>
+        <div role="group" aria-label="Language / Wika" style={{ display:"flex", gap:8, marginBottom:12 }}>
+          {[["en", "English"], ["fil", "Filipino"]].map(([v, name]) => (
+            <button key={v} type="button" aria-pressed={lang === v} data-testid={`why-zero-lang-${v}`} onClick={() => setLang(v)}
+              className={lang === v ? "btn-secondary" : "btn-ghost"}
+              style={{ minHeight:36, padding:"0 14px", fontSize:fz(13), ...(lang === v ? { borderColor:accent, color:G.textStrong } : null) }}>{name}</button>
+          ))}
+        </div>
+        {x.pending && (
+          <div role="note" data-testid="why-zero-pending" style={{ padding:"10px 12px", borderRadius:R.sm, marginBottom:14, background:G.infoLight || G.surfaceAlt,
+               border:`1px solid ${G.border}`, fontSize:fz(13), lineHeight:1.55, color:G.textBody, ...F.body }}>{x.pending}</div>
+        )}
+        {x.reference && (
+          <div data-testid="why-zero-reference" style={{ marginBottom:14, fontSize:fz(13), color:G.textBody, ...F.body }}>
+            <b style={{ color:G.textStrong }}>{L(lang, "Policy basis", "Batayan ng patakaran")}:</b> {x.reference}
+          </div>
+        )}
+        {x.blocks.map(b => (
+          <section key={b.id} data-testid={`why-zero-${b.id}`} style={{ marginBottom:16 }}>
+            <h3 style={{ margin:"0 0 6px", fontSize:fz(15), fontFamily:"'Inter', sans-serif", fontWeight:700, color:G.textStrong }}>{b.heading}</h3>
+            {b.body.map((para, i) => para.startsWith("• ")
+              ? <div key={i} style={{ display:"flex", gap:8, margin:"0 0 6px", fontSize:fz(13.5), lineHeight:1.55, color:G.textBody, ...F.body }}>
+                  <span aria-hidden="true" style={{ color:accent }}>•</span><span>{para.slice(2)}</span></div>
+              : <p key={i} style={{ margin:"0 0 8px", fontSize:fz(13.5), lineHeight:1.6, color:G.textBody, ...F.body }}>{para}</p>)}
+          </section>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+function WhyZeroButton({ testId = "why-zero-open", style }) {
+  const [open, setOpen] = useState(false);
+  const [lang] = useBorrowerLang();
+  const title = termsText.whyZero(lang).title;
+  return (
+    <>
+      <button type="button" data-testid={testId} aria-label={title} title={title} aria-haspopup="dialog"
+        onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+        style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:28, height:28, flexShrink:0, padding:0, border:"none",
+                 background:"transparent", borderRadius:"50%", cursor:"pointer", verticalAlign:"middle", ...style }}>
+        <Icon name="info" size={16} color={THEME.dark ? "#60A5FA" : "#2563EB"} />
+      </button>
+      {open && <WhyZeroDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+// R10: Credit Investigation. Says why there is no collateral and what secures the loan instead, so the
+// score's missing collateral criterion reads as a decision, not an omission.
+function NoCollateralPanel() {
+  const x = termsText.noCollateralPanel({ loanMin: LOAN_MIN, loanMax: LOAN_MAX });
+  return (
+    <section data-testid="ci-no-collateral" aria-label={x.title} style={{ marginBottom:18, padding:"12px 14px", borderRadius:R.sm, background:G.surfaceAlt, border:`1px solid ${G.border}` }}>
+      <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
+        <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.medium }}>{x.title}</span>
+        <WhyZeroButton testId="why-zero-ci" />
+      </div>
+      <ul style={{ margin:"0 0 8px", paddingLeft:18, fontSize:fz(13), lineHeight:1.6, color:G.textBody, ...F.body }}>
+        {x.items.map(i => <li key={i}>{i}</li>)}
+      </ul>
+      <div style={{ fontSize:fz(12.5), lineHeight:1.55, color:G.textMuted, ...F.body }}>{x.scoreNote}</div>
+    </section>
+  );
+}
+// R10: the loan terms the applicant sees before agreeing (application file). The penalty is the rule
+// as a sentence, in the viewer's language; the info button has both languages.
+function LoanTermsSection({ app }) {
+  const [lang] = useBorrowerLang();
+  const t = termsPreview(app);
+  const rows = [
+    ["Halaga ng pautang", "Loan amount", t ? formatPeso(t.amount) : "Not set yet"],
+    ["Tagal", "Term", t ? `${t.term} buwan (months)` : "Not set yet"],
+    ["Interes", "Interest", <>{termsText.interestRow()} <WhyZeroButton testId="why-zero-interest" /></>],
+    ["Kolateral", "Collateral", <>{termsText.collateralRow()} <WhyZeroButton testId="why-zero-collateral" /></>],
+    ["Hulog buwan-buwan", "Monthly instalment", !t ? "Not set yet"
+      : t.last !== t.monthly ? `${formatPeso(t.monthly)} × ${t.term - 1}, then ${formatPeso(t.last)}` : `${formatPeso(t.monthly)} × ${t.term}`],
+    ["Multa sa huling bayad", "Late-payment penalty", <span data-testid="terms-penalty">{penaltySentence(lang)}</span>],
+  ];
+  return (
+    <PSection title="Mga tuntunin ng pautang" sub="Loan terms. The first instalment is due one month after release.">
+      {rows.map(([fil, en, v]) => (
+        <div key={en} style={{ minWidth:0 }}>
+          <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>{fil} · {en}</div>
+          <div style={{ fontSize:fz(14), color:G.textStrong, marginTop:2, overflowWrap:"anywhere", ...F.body }}>{v}</div>
+        </div>
+      ))}
+    </PSection>
+  );
+}
 // REV-P04 · RA 9501: micro up to ₱3M in assets, small to ₱15M, medium to ₱100M
 // (land excluded). Bills to raise these are pending, so the limits are a
 // setting. The form asks for capital, so declared capital stands in for assets.
@@ -11163,33 +11382,9 @@ function AssessmentForm({ f, app, isBorrower, officerLocked = false }) {
       </PSection>
 
       {/* REV-P03 · H1, H5: before agreeing, the applicant sees the loan's terms
-          (0% interest, the instalments, the penalty rule) and the privacy notice.
+          (interest, collateral, the instalments, the penalty rule) and the privacy notice.
           The paper forms carry neither; ask the cooperative to add a consent line. */}
-      {(() => {
-        const t = termsPreview(app);
-        const rows = [
-          ["Halaga ng pautang", "Loan amount", t ? formatPeso(t.amount) : "Not set yet"],
-          ["Tagal", "Term", t ? `${t.term} buwan (months)` : "Not set yet"],
-          ["Interes", "Interest", "0% · walang interes (zero interest)"],
-          ["Hulog buwan-buwan", "Monthly instalment", !t ? "Not set yet"
-            : t.last !== t.monthly ? `${formatPeso(t.monthly)} × ${t.term - 1}, then ${formatPeso(t.last)}` : `${formatPeso(t.monthly)} × ${t.term}`],
-          ["Multa sa huling bayad", "Late-payment penalty", PENALTY_POLICY.text
-            || "Ipapaliwanag ng opisina bago ilabas ang pautang. (The office explains it before release.)"],
-        ];
-        return (
-          <PSection title="Mga tuntunin ng pautang" sub="Loan terms. The first instalment is due one month after release.">
-            {rows.map(([fil, en, v]) => (
-              <div key={en} style={{ minWidth:0 }}>
-                <div style={{ fontSize:fz(12), color:G.textMuted, ...F.medium }}>{fil} · {en}</div>
-                <div style={{ fontSize:fz(14), color:G.textStrong, marginTop:2, overflowWrap:"anywhere", ...F.body }}>{v}</div>
-              </div>
-            ))}
-            {!isBorrower && !PENALTY_POLICY.text && (
-              <PNote tone="warn">No late-payment rule is set (PENALTY_POLICY). Set it so applicants see it before they agree.</PNote>
-            )}
-          </PSection>
-        );
-      })()}
+      <LoanTermsSection app={app} />
 
       <PSection title="Data privacy" sub="Data Privacy Act of 2012 (RA 10173)">
         <PNote>
@@ -14757,9 +14952,10 @@ function CIPage({ store = {} }) {
           )}
 
           <CixTitle isMobile={isMobile}>Weighted Eligibility Assessment</CixTitle>
-          <div style={{ fontSize:fz(13), color:G.textMuted, margin:"4px 0 18px", ...F.body }}>
+          <div style={{ fontSize:fz(13), color:G.textMuted, margin:"4px 0 14px", ...F.body }}>
             Rate each criterion from {CI_MIN} to {CI_MAX}. Weights are fixed by program policy.
           </div>
+          <NoCollateralPanel />
 
           {CI_CRITERIA.map(c => (
             <div key={c.key} style={{ marginBottom:20 }}>
@@ -17710,6 +17906,7 @@ function CollectionsPage({ store = {} }) {
             <div style={{ fontSize:fz(13), color:G.textBody, ...F.body, marginTop:8 }}>
               Balance after payment: <b style={{ color:G.textStrong, fontVariantNumeric:"tabular-nums" }}>{formatPeso(lastReceipt.balanceAfter)}</b>
             </div>
+            <div data-testid="receipt-charges" style={{ fontSize:fz(12), color:G.textMuted, ...F.body, marginTop:4 }}>{termsText.chargesLine("en")}</div>
           </ClxNote>
           <div style={{ fontSize:fz(12.5), color:G.textMuted, marginTop:12, ...F.body, lineHeight:1.55 }}>
             A receipt has been emailed to the borrower where an address is on file.
@@ -17722,8 +17919,7 @@ function CollectionsPage({ store = {} }) {
       {penCalc && penB && (
         <Modal soft onClose={()=>setPenCalc(null)} title={`Penalty — ${penCalc.borrower}`}>
           <p style={{ margin:"0 0 12px", fontSize:fz(13.5), color:G.textBody, lineHeight:1.5, ...F.body }}>
-            {penCalc.ref} · 2% per week on each missed instalment, never on the remaining balance, not compounded.
-            A week counts from the day after the due date.
+            {penCalc.ref} · {penaltySentence("en")}
           </p>
           {penB.rows.length === 0 ? (
             <p data-testid="pen-none" style={{ fontSize:fz(13.5), color:G.textBody, ...F.body }}>No missed instalments as of today, so no penalty is due.</p>
@@ -18240,8 +18436,8 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
       <div style={{ fontSize: fz(12.5), color: G.textSecondary, lineHeight: 1.55, marginBottom: 14, ...F.body }}>
         {audience === "borrower"
           ? (lang === "fil"
-              ? <>Isulat ang kabuuang benta bawat buwan mula sa inyong kuwaderno. Kapag may 3 buwan na, maaaring ihanda ng Coop Officer ang mga hulog na sumusunod sa inyong benta: mas mababa sa matumal na buwan, mas mataas sa mabentang buwan. <b>Pareho pa rin ang kabuuan at walang interes.</b></>
-              : <>Record each month's total sales from your notebook. With 3 months, the Coop Officer can prepare instalments that follow your sales: lower in slow months, higher in busy months. <b>Same total, still zero interest.</b></>)
+              ? <>Isulat ang kabuuang benta bawat buwan mula sa inyong kuwaderno. Kapag may 3 buwan na, maaaring ihanda ng Coop Officer ang mga hulog na sumusunod sa inyong benta: mas mababa sa matumal na buwan, mas mataas sa mabentang buwan. <b>{termsText.stillZero("fil")}</b></>
+              : <>Record each month's total sales from your notebook. With 3 months, the Coop Officer can prepare instalments that follow your sales: lower in slow months, higher in busy months. <b>{termsText.stillZero("en")}</b></>)
           : <>Monthly sales from the borrower's notebook (kuwaderno). With at least 3 months, the system proposes instalments that follow the business's busy and slow months. The total stays the same, each instalment stays within 0.6×–1.4× of what it was, and a person accepts every plan.</>}
       </div>
 
@@ -18400,8 +18596,8 @@ function KuwadernoPanel({ store = {}, loan, audience = "staff", lang = "en" }) {
         {open && (
           <div data-testid="cf-open-plan">
             <div style={{ fontSize: fz(12.5), color: G.textSecondary, marginBottom: 8, ...F.body }}>
-              {B(`Proposed by ${open.proposedBy}. Same total (${formatPeso(open.rows.reduce((t, r) => t + r.newAmount, 0))}), still zero interest.`,
-                 `Iminungkahi ni ${open.proposedBy}. Pareho ang kabuuan (${formatPeso(open.rows.reduce((t, r) => t + r.newAmount, 0))}), walang interes pa rin.`)}
+              {B(`Proposed by ${open.proposedBy}. ${termsText.stillZero("en")} Total: ${formatPeso(open.rows.reduce((t, r) => t + r.newAmount, 0))}.`,
+                 `Iminungkahi ni ${open.proposedBy}. ${termsText.stillZero("fil")} Kabuuan: ${formatPeso(open.rows.reduce((t, r) => t + r.newAmount, 0))}.`)}
             </div>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: fz(12.5), minWidth: 420 }}>
@@ -19076,14 +19272,16 @@ const cfRound2 = (n) => Math.round(n * 100) / 100;
 // A partly paid instalment is charged on its unpaid part. Penalties already posted on
 // the loan are subtracted, so the same weeks are never charged twice. P7 will post
 // the weekly entries automatically on the server (migration 022).
-const PENALTY_RATE_WEEK = 0.02;
+// R10: the rate, grace days and cap come from PROGRAM_TERMS (penaltyAmount), the same rule the
+// applicant is shown as a sentence (penaltySentence).
 function penaltyBreakdown(r, today = todayISO()) {
   const rows = deriveSchedule(r).map(i => {
     const unpaid = cfRound2((Number(i.amount) || 0) - (Number(i.paidAmount) || 0));
     if (!i.dueDate || i.dueDate >= today || !(unpaid > 0.004)) return null;
     const days = Math.round((Date.parse(today) - Date.parse(i.dueDate)) / 86400000);
-    const weeks = Math.ceil(days / 7);
-    return { instalment:i.instalment, dueDate:i.dueDate, unpaid, weeks, penalty: cfRound2(unpaid * PENALTY_RATE_WEEK * weeks) };
+    const weeks = penaltyWeeks(days);
+    if (!weeks) return null;                 // still inside a grace period, if the program sets one
+    return { instalment:i.instalment, dueDate:i.dueDate, unpaid, weeks, penalty: penaltyAmount(unpaid, days) };
   }).filter(Boolean);
   const total = cfRound2(rows.reduce((t, x) => t + x.penalty, 0));
   const missed = cfRound2(rows.reduce((t, x) => t + x.unpaid, 0));
@@ -19092,7 +19290,7 @@ function penaltyBreakdown(r, today = todayISO()) {
   const toPost = Math.max(0, cfRound2(total - posted));
   return { rows, total, missed, weeks, posted, toPost, upToDate: cfRound2(missed + Math.max(total, posted)) };
 }
-const penaltyReason = b => `2% per week on ${b.rows.length} missed instalment${b.rows.length === 1 ? "" : "s"} (${b.weeks} week${b.weeks === 1 ? "" : "s"} overdue in all)`;
+const penaltyReason = b => penaltyReasonText(b.rows.length, b.weeks);
 const cfMonthOf = (iso) => Number(String(iso).slice(5, 7));
 
 function cashflowIndex(logs) {
@@ -23655,12 +23853,12 @@ const BT = {
     statMade:"Payments made", statOf:(a, b) => `${a} of ${b}`, statNext:"Next payment", statLast:"Last payment", statPayoff:"Expected payoff",
     inDays: n => n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`, lateDays: n => n === 1 ? "1 day late" : `${n} days late`,
     noPayYet:"None yet", paidInFull:"Paid in full", seeLoan:"Open My Loan Status",
-    pgTitle:"Program Overview", pgInterest:"Interest", pgZero:"0%", pgZeroSub:"Zero interest", pgAmount:"Loan amount", pgTerm:"Loan term", pgTo:"to", pgTermUnit:"months", pgWho:"For qualified San Pedro MSMEs only.",
+    pgTitle:"Program Overview", pgInterest:"Interest", pgZero:termsText.interestPct(), pgZeroSub:termsText.interestSub("en"), pgAmount:"Loan amount", pgTerm:"Loan term", pgTo:"to", pgTermUnit:"months", pgWho:"For qualified San Pedro MSMEs only.",
     stTitle:"Your application status", stView:"View details", stGroups:["Received","Review","Decision","Release"],
     stNow:(n, of, name) => `Step ${n} of ${of}: ${name}`, stDone:"Your loan is released and being repaid.", stPaid:"Your loan is paid in full.",
     stRejected:"Your application was not approved.", stSubmitted:d => `Submitted ${d}`,
     rcTitle:"My recent applications", rcRef:"Reference no.", rcDate:"Date applied", rcStatus:"Status", rcAction:"Action", rcView:"View", rcAll:"View all",
-    lkTitle:"Quick links", lkLoan:"Your payment schedule and receipts", lkApp:"Your application form and its decision", lkDocs:"The papers you need to submit", lkCalc:"Plan a new loan: monthly payment at zero interest", lkTour:"A short walk through your pages",
+    lkTitle:"Quick links", lkLoan:"Your payment schedule and receipts", lkApp:"Your application form and its decision", lkDocs:"The papers you need to submit", lkCalc:`Plan a new loan: monthly payment at ${termsText.interestSub("en").toLowerCase()}`, lkTour:"A short walk through your pages",
     stage:"Where your application is", officer:"Officer", officerSoon:"An officer will contact you",
     overdueSince: (d, n, amt) => `Your payment of ${amt} due on ${d} has not been received (${n} days late). Please pay at the cooperative office or to your collector as soon as you can.`,
     dueSoon: (amt, d) => `Your next payment of ${amt} is due on ${d}.`, alertLate:"Payment overdue", alertSoon:"Payment due soon",
@@ -23685,12 +23883,12 @@ const BT = {
     statMade:"Mga nabayaran na", statOf:(a, b) => `${a} sa ${b}`, statNext:"Susunod na bayad", statLast:"Huling bayad", statPayoff:"Inaasahang matapos",
     inDays: n => n === 0 ? "Ngayon" : n === 1 ? "Bukas" : `Sa loob ng ${n} araw`, lateDays: n => `Huli ng ${n} araw`,
     noPayYet:"Wala pa", paidInFull:"Bayad na nang buo", seeLoan:"Buksan ang Katayuan ng Aking Loan",
-    pgTitle:"Tungkol sa Programa", pgInterest:"Interes", pgZero:"0%", pgZeroSub:"Walang interes", pgAmount:"Halaga ng loan", pgTerm:"Haba ng loan", pgTo:"hanggang", pgTermUnit:"buwan", pgWho:"Para lamang sa mga kwalipikadong MSME sa San Pedro.",
+    pgTitle:"Tungkol sa Programa", pgInterest:"Interes", pgZero:termsText.interestPct(), pgZeroSub:termsText.interestSub("fil"), pgAmount:"Halaga ng loan", pgTerm:"Haba ng loan", pgTo:"hanggang", pgTermUnit:"buwan", pgWho:"Para lamang sa mga kwalipikadong MSME sa San Pedro.",
     stTitle:"Katayuan ng iyong aplikasyon", stView:"Tingnan ang detalye", stGroups:["Natanggap","Pagsusuri","Desisyon","Paglabas"],
     stNow:(n, of, name) => `Hakbang ${n} sa ${of}: ${name}`, stDone:"Naibigay na ang iyong loan at binabayaran na.", stPaid:"Bayad na nang buo ang iyong loan.",
     stRejected:"Hindi naaprubahan ang iyong aplikasyon.", stSubmitted:d => `Naisumite noong ${d}`,
     rcTitle:"Mga huling aplikasyon", rcRef:"Reference no.", rcDate:"Petsa ng aplikasyon", rcStatus:"Katayuan", rcAction:"Aksyon", rcView:"Tingnan", rcAll:"Tingnan lahat",
-    lkTitle:"Mabilis na link", lkLoan:"Iskedyul ng bayad at mga resibo", lkApp:"Ang iyong application form at ang desisyon", lkDocs:"Ang mga papeles na kailangang isumite", lkCalc:"Magplano ng bagong loan: buwanang hulog nang walang interes", lkTour:"Maikling gabay sa iyong mga pahina",
+    lkTitle:"Mabilis na link", lkLoan:"Iskedyul ng bayad at mga resibo", lkApp:"Ang iyong application form at ang desisyon", lkDocs:"Ang mga papeles na kailangang isumite", lkCalc:`Magplano ng bagong loan: buwanang hulog nang ${termsText.noInterest("fil")}`, lkTour:"Maikling gabay sa iyong mga pahina",
     stage:"Nasaan na ang iyong aplikasyon", officer:"Opisyal", officerSoon:"Tatawagan ka ng isang opisyal",
     overdueSince: (d, n, amt) => `Hindi pa natatanggap ang iyong bayad na ${amt} na dapat noong ${d} (${n} araw nang huli). Mangyaring magbayad sa opisina ng kooperatiba o sa iyong collector sa lalong madaling panahon.`,
     dueSoon: (amt, d) => `Ang susunod mong bayad na ${amt} ay dapat sa ${d}.`, alertLate:"Lampas na sa takdang petsa ang bayad", alertSoon:"Malapit na ang bayad",
@@ -23859,7 +24057,7 @@ function MyLoanPage({ store = {} }) {
         <span aria-hidden="true" style={{ width:34, height:34, borderRadius:"50%", background:tint(accent), display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}><FillIcon name="money" size={19} color={accent} /></span>
         <span style={{ flex:1, minWidth:0 }}>
           <span style={{ display:"block", fontSize:fz(15), color:G.textStrong, ...F.medium }}>{L(lang, "Loan calculator", "Calculator ng loan")}</span>
-          <span style={{ display:"block", fontSize:fz(12.5), color:G.textBody, ...F.body }}>{L(lang, "For planning a new loan. Zero interest.", "Para sa pagpaplano ng bagong loan. Walang interes.")}</span>
+          <span style={{ display:"block", fontSize:fz(12.5), color:G.textBody, ...F.body }}>{L(lang, "For planning a new loan. ", "Para sa pagpaplano ng bagong loan. ")}{termsText.zeroInterestDot(lang)}</span>
         </span>
         <span aria-hidden="true" style={{ display:"flex", transform: calcOpen ? "rotate(180deg)" : "none", transition:`transform ${MO.fast || "0.2s"}` }}><Icon name="chevronDown" size={18} color={G.textMuted} /></span>
       </summary>
@@ -23882,7 +24080,7 @@ function MyLoanPage({ store = {} }) {
             <span style={{ fontSize:fz(20), fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color:accent }}>{formatPeso(monthlyCalc)}</span>
           </div>
           <div style={{ display:"flex", justifyContent:"space-between", gap:10, alignItems:"baseline" }}>
-            <span style={{ fontSize:fz(13), color:G.textBody }}>{L(lang, "Total Repayable (no interest)", "Kabuuang babayaran (walang interes)")}</span>
+            <span style={{ fontSize:fz(13), color:G.textBody }}>{L(lang, "Total Repayable", "Kabuuang babayaran")} ({termsText.noInterest(lang)}) <WhyZeroButton testId="why-zero-calc" /></span>
             <span style={{ fontSize:fz(14), fontVariantNumeric:"tabular-nums", color:G.textStrong, ...F.medium }}>{formatPeso(calc.amount)}</span>
           </div>
         </div>
@@ -23996,7 +24194,12 @@ function MyLoanPage({ store = {} }) {
   const shownRows = trimmed ? schedule.slice(winStart, winStart + 8) : schedule;
   const scheduleCard = myRepay ? (
     <section data-testid="b-loan-schedule" aria-label={L(lang, "Monthly Payment Schedule", "Iskedyul ng hulog bawat buwan")} style={{ ...cardBox, padding: isMobile ? "16px 16px 8px" : "20px 22px 10px" }}>
-      <div style={{ marginBottom: isMobile ? 10 : 14 }}>{cardTitle(L(lang, "Monthly Payment Schedule", "Iskedyul ng hulog bawat buwan"))}</div>
+      <div style={{ marginBottom: isMobile ? 10 : 14 }}>
+        {cardTitle(L(lang, "Monthly Payment Schedule", "Iskedyul ng hulog bawat buwan"))}
+        <div data-testid="b-schedule-charges" style={{ marginTop:4, fontSize:fz(12.5), color:G.textMuted, lineHeight:1.5, ...F.body }}>
+          {termsText.chargesLine(lang)} <WhyZeroButton testId="why-zero-schedule" />
+        </div>
+      </div>
       {schedule.length > 0 ? (
         <ul role="list" style={{ listStyle:"none", margin:0, padding:0 }}>
           {shownRows.map((row, i) => {
@@ -24050,6 +24253,11 @@ function MyLoanPage({ store = {} }) {
             <span key={k} style={{ display:"inline-flex", alignItems:"center", gap:6 }}><span style={{ width:8, height:8, borderRadius:"50%", background: PILL_TONES[k][THEME.dark ? "dfg" : "fg"] }} />{n}</span>
           ))}
         </div>
+      )}
+      {schedule.length > 0 && (
+        <p data-testid="b-schedule-penalty" style={{ margin:"4px 0 12px", paddingTop:10, borderTop:`1px solid ${G.border}`, fontSize:fz(12.5), lineHeight:1.55, color:G.textMuted, ...F.body }}>
+          <b style={{ color:G.textBody, ...F.medium }}>{L(lang, "If a payment is late: ", "Kung mahuli ang bayad: ")}</b>{penaltySentence(lang)}
+        </p>
       )}
       {!isMobile && <div style={{ height:6 }} />}
     </section>

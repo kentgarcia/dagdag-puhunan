@@ -8,6 +8,7 @@
  * arrived.
  */
 const nodemailer = require("nodemailer");
+const { termsText, penaltySentence } = require("./programTerms");   // R10: the terms are stated in the release email
 
 /**
  * nodemailer 9.
@@ -85,6 +86,7 @@ const templates = {
       `${amount} has been released to you.`,
       `Term: ${term} months. Maturity: ${maturity}`,
       `First instalment: ${firstAmount} due ${firstDue}`,
+      "", termsText.chargesLine("en") + ".", penaltySentence("en"),
       "", "Dagdag Puhunan - City of San Pedro, Laguna",
     ].join("\n"),
   }),

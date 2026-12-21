@@ -12,6 +12,7 @@ const { authenticate, require: requireCap } = require("../middleware/auth");
 const { asyncRoute } = require("../middleware/error");
 const audit = require("../lib/audit");
 const { notify } = require("../lib/notify");
+const { termsText } = require("../lib/programTerms");
 
 const router = express.Router();
 router.use(authenticate);
@@ -224,7 +225,7 @@ router.post("/:id/plans/propose", requireCap("payment.record"), asyncRoute(async
   await audit.record(req, { module: "Loan Accounts", action: `Proposed a cash-flow repayment plan (${plan.rows.length} instalments)`,
                             record: loanRow.ref, updatedValue: plan.rows.map((r) => r.new_amount).join(", ") });
   await notify(req, { userId: await ownerOf(req, loanRow.ref), title: "Repayment Plan Proposed",
-                      message: `${loanRow.ref} — a plan that follows your monthly sales was proposed. Same total, still zero interest.`,
+                      message: `${loanRow.ref} — a plan that follows your monthly sales was proposed. ${termsText.stillZero("en")}`,
                       type: "payment", module: "accounts", recordLabel: loanRow.ref });
   res.status(201).json({ data });
 }));
@@ -250,7 +251,7 @@ router.post("/plans/:planId/decide", requireCap("payment.record"), asyncRoute(as
   await notify(req, { userId: loanRow ? await ownerOf(req, loanRow.ref) : null,
                       title: decision === "Approved" ? "Repayment Plan Approved" : "Repayment Plan Not Approved",
                       message: decision === "Approved"
-                        ? `${ref} — your instalments now follow your monthly sales. Same total, still zero interest.`
+                        ? `${ref} — your instalments now follow your monthly sales. ${termsText.stillZero("en")}`
                         : `${ref} — the proposed plan was not approved: ${reason}. Your schedule stays as it was.`,
                       type: "payment", module: "accounts", recordLabel: ref });
   res.json({ data });
