@@ -113,11 +113,11 @@ test("R3 an application that has ended says so and offers nothing to do", () => 
 });
 
 test("R3 the card is in the application window for staff, and not for a borrower", () => {
-  assert.match(JSX, /\{!isMsme && <NextStepCard app=\{selected\} store=\{store\} \/>\}/);
+  assert.match(JSX, /\{!isMsme && <NextStepCard app=\{selected\} store=\{store\} tabs=\{winTabs\.map\(t => t\.id\)\} onTab=\{setWinTab\} \/>\}/);
   const card = fnBody("NextStepCard");
-  assert.match(card, /nextStep\(app, \{ holds: cap => can\(user, cap\), holders: holdersOf, inMenu: page => !!whereIs\(user\.role, page\) \}\)/);
+  assert.match(card, /nextStep\(app, \{ holds: cap => can\(user, cap\), holders: holdersOf, inMenu: page => !!whereIs\(user\.role, page\), tabs: onTab \? tabs : \[\] \}\)/);
   assert.match(card, /data-testid="next-step-go"/);
-  assert.match(card, /store\.nav\?\.\(n\.action\.page, n\.action\.args\)/);
+  assert.match(card, /n\.action\.tab \? onTab\?\.\(n\.action\.tab\) : store\.nav\?\.\(n\.action\.page, n\.action\.args\)/);
 });
 
 test("R3 'who does what' is read from one place: How the program works and the card use the same holdersOf", () => {

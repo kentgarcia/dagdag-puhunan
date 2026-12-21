@@ -11,6 +11,7 @@ import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
+import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights } from "./shell/papers.js";
 import { once, latestApplication, kausapCases, kausapContacts, kausapHistory, kausapMonthInsights } from "./shell/kausapData.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions, aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout } from "./shell/kausapUi.js";
 
@@ -14281,9 +14282,36 @@ function ApxNotice({ notice, onDismiss }) {
 
 // R3 5.2: Applications is where work starts. This says which step the application is waiting for, who takes it, and for someone who
 // can take it, a button to the right tool already pointed at this application. Read from the stage table (src/shell/nextStep.js).
-function NextStepCard({ app, store = {} }) {
+// R3 5.2: the tabs of one application's window (Overview, Papers). The look is the program forms' tabs; arrow keys move between them.
+function FileTabs({ tabs, value, onChange, label, idp = "ft" }) {
+  const onKey = e => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const i = tabs.findIndex(t => t.id === value), n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    onChange(n.id); setTimeout(() => document.getElementById(`${idp}-tab-${n.id}`)?.focus(), 0);
+  };
+  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  return (
+    <div role="tablist" aria-label={label} data-testid="file-tabs" onKeyDown={onKey} style={{ display:"flex", gap:8, flexWrap:"wrap", margin:"14px 0 10px" }}>
+      {tabs.map(t => {
+        const on = t.id === value;
+        return (
+          <button key={t.id} type="button" role="tab" id={`${idp}-tab-${t.id}`} aria-selected={on} aria-controls={`${idp}-panel`} tabIndex={on ? 0 : -1} data-testid={`file-tab-${t.id}`}
+            onClick={() => onChange(t.id)}
+            style={{ display:"inline-flex", alignItems:"center", gap:8, border:`1.5px solid ${on ? accent : "transparent"}`, background: on ? `${accent}${THEME.dark ? "26" : "1A"}` : (THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF"),
+                     color: on ? G.textStrong : G.textBody, borderRadius:R.pill, padding:"7px 16px", minHeight:40, fontSize:fz(13.5), cursor:"pointer", ...F.medium }}>
+            {t.dot && <span aria-hidden="true" style={{ width:9, height:9, borderRadius:"50%", background:t.dot, flexShrink:0 }} />}
+            <span>{t.label}{t.sub && <span style={{ color: on ? G.textBody : G.textMuted, ...F.body }}> · {t.sub}</span>}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function NextStepCard({ app, store = {}, tabs = [], onTab }) {
   const user = store.user || {};
-  const n = nextStep(app, { holds: cap => can(user, cap), holders: holdersOf, inMenu: page => !!whereIs(user.role, page) });
+  const n = nextStep(app, { holds: cap => can(user, cap), holders: holdersOf, inMenu: page => !!whereIs(user.role, page), tabs: onTab ? tabs : [] });
   if (!n) return null;
   const tone = n.end ? "grey" : n.mine ? "green" : "blue";
   const who = n.who.join(" or ");
@@ -14299,7 +14327,7 @@ function NextStepCard({ app, store = {} }) {
           </div>
         )}
       </div>
-      {n.action && <ApxBtn kind="primary" data-testid="next-step-go" onClick={() => store.nav?.(n.action.page, n.action.args)} style={{ minHeight:44 }}>{n.action.text}</ApxBtn>}
+      {n.action && <ApxBtn kind="primary" data-testid="next-step-go" onClick={() => (n.action.tab ? onTab?.(n.action.tab) : store.nav?.(n.action.page, n.action.args))} style={{ minHeight:44 }}>{n.action.text}</ApxBtn>}
     </ApxNote>
   );
 }
@@ -14322,9 +14350,20 @@ function ApplicationsPage({ store = {} }) {
   const [rejecting, setRejecting] = useState(false);   // F3: the reject dialog asks for a reason
   const [notice, setNotice]   = useState(null);  // IMP-09 · H1: the result of a decision, shown on the page
   const [release, setRelease] = useState(null);  // IMP-09: release details being entered
+  // R3 5.2: the window has tabs; it always opens on the Overview, and the Next step card can switch to Papers.
+  const [winTab, setWinTab] = useState("overview");
+  useEffect(() => { setWinTab("overview"); }, [selected?.id]);
 
   const isMsme = user.role === "msme_borrower";
   const accent = apxAccent();
+  // R3 5.2: the window's tabs. Staff see Papers (the check that used to be only on the Verification page); a borrower sees the file as before.
+  const winLive = selected ? (apps.find(x => x.id === selected.id) || selected) : null;
+  const papersNow = winLive && !isMsme ? papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(winLive, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(winLive, "Under CI") }) : null;
+  const winTabs = isMsme ? [] : [
+    { id:"overview", label:"Overview" },
+    { id:"papers", label:"Papers", sub: papersNow && papersOpen(winLive) ? `${papersNow.done} of ${papersNow.total}` : null,
+      dot: papersNow && papersOpen(winLive) ? (papersNow.ready ? "#2FA866" : "#F0A82B") : null },
+  ];
   // IMP-01: the approving officer's queue — investigated files waiting for a decision.
   const awaiting = can(user, "app.approve") ? kpisOf(store).awaitingDecision.rows : [];   // R3-A2: the registry's rule, the same as Home
   const matchSearchOf = a => !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.ref.toLowerCase().includes(search.toLowerCase());
@@ -14497,7 +14536,7 @@ function ApplicationsPage({ store = {} }) {
 
       {selected && (
         <Modal soft onClose={()=>setSelected(null)} title={`Application ${selected.ref}`}>
-          {!isMsme && <NextStepCard app={selected} store={store} />}
+          {!isMsme && <NextStepCard app={selected} store={store} tabs={winTabs.map(t => t.id)} onTab={setWinTab} />}
           {canAskAbout(user.role) && (
             <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:8 }}>
               <ClxPillBtn tone="grey" size="sm" testId="app-ask-kausap" onClick={()=>{ const about = aboutOfApplication(selected); setSelected(null); kausapAskOpen({ about }); }}   /* the window would sit over the panel: close it; the answer's "Open the application" brings it back */
@@ -14505,6 +14544,13 @@ function ApplicationsPage({ store = {} }) {
             </div>
           )}
           <StageTracker status={selected.status} />
+          {winTabs.length > 0 && <FileTabs tabs={winTabs} value={winTab} onChange={setWinTab} label={`Application ${selected.ref}`} idp="aw" />}
+          {winTab === "papers" && !isMsme ? (
+            <div role="tabpanel" id="aw-panel" aria-labelledby="aw-tab-papers">
+              <PapersCheck app={selected} store={store}
+                onStarted={() => { const ref = selected.ref; setSelected(null); store.nav?.("ci", { refs:[ref], openRef:ref, label:`Open the investigation: ${ref}` }); }} />
+            </div>
+          ) : (<div role={winTabs.length ? "tabpanel" : undefined} id={winTabs.length ? "aw-panel" : undefined} aria-labelledby={winTabs.length ? "aw-tab-overview" : undefined}>
           {!isMsme && paperGaps(selected) && (
             <ApxNote tone="amber" testId="paper-note" style={{ marginTop:4, fontSize:fz(12.5), ...F.medium }}>
               <PaperFlag app={selected} /><br />
@@ -14569,6 +14615,7 @@ function ApplicationsPage({ store = {} }) {
               Approve stays off until every requirement above is complete. Reject is always available.
             </ApxNote>
           )}
+          </div>)}
         </Modal>
       )}
       {fileApp && <ApplicationFile store={store} app={fileApp} onClose={()=>setFileApp(null)} />}
@@ -15779,6 +15826,110 @@ function NewApplicationModal({ onClose, onSave, categories = [], onBehalf = fals
 }
 
 // ─── VERIFICATION ─────────────────────────────────────────────────────────────
+// ─── R3 5.2 · THE PAPERS CHECK, AS A PART OF THE APPLICATION ───────────────────────────────────────────────
+// One part, two places: a row of the Verification list opens it, and so does the application window's Papers tab. It reads the ticks from
+// the application's own routing slip and saves each tick as it is made (saveAppForm updates the application at once), so the list and
+// the window always agree. The rules (who may tick, when the investigation can start) are src/shell/papers.js.
+function PapersCheck({ app, store = {}, onStarted }) {
+  const { isMobile } = useResponsive();
+  const { apps = [], user = {}, forwardToCI, saveAppForm } = store;
+  const accent = apxAccent();
+  const [fileApp, setFileApp] = useState(null);   // REQ: forms opened from here
+  const [busy, setBusy] = useState(false);
+  const live = apps.find(x => x.id === app.id) || app;
+  const ticks = papersTicks(live, NEW_CLIENT_REQS);
+  const unmet = stageGate(live, "Under CI");
+  const p = papersProgress({ reqs: NEW_CLIENT_REQS, ticks, fileSteps: VERIF_FILE_STEPS, unmet });
+  const rights = papersRights(live, { holds: cap => can(user, cap), canEditRouting: canEditForm(user, "routing", live) });
+  const toggle = k => {
+    if (!rights.tick) return;
+    saveAppForm?.(live.id, "routing", { ...(live.forms?.routing || {}), requirements: papersAfterToggle(ticks, NEW_CLIENT_REQS, k) }, { quiet:true });
+  };
+  const start = async () => {
+    if (!rights.start || unmet.length || busy) return;
+    setBusy(true);
+    const r = await forwardToCI?.(live.id);
+    setBusy(false);
+    if (r === true) onStarted?.(live);
+  };
+  return (
+    <div data-testid="papers-check" data-papers-ref={live.ref}>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap:8 }}>
+        {NEW_CLIENT_REQS.map(([k,label]) => (
+          <div key={k} role="checkbox" aria-checked={!!ticks[k]} aria-disabled={!rights.tick} tabIndex={rights.tick ? 0 : -1}
+            onClick={()=>toggle(k)}
+            onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); toggle(k); } }}
+            style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 14px", minHeight:48, borderRadius:R.sm,
+                     cursor: rights.tick ? "pointer" : "default", transition:`background ${MO.base}`,
+                     background: ticks[k] ? apxTint(accent, "12", "1F") : (THEME.dark ? "rgba(255,255,255,0.04)" : "#F4F7F5") }}>
+            <span aria-hidden="true" style={{ width:24, height:24, borderRadius:"50%", flexShrink:0,
+                          border: ticks[k] ? "none" : `2px solid ${G.borderStrong}`,
+                          background: ticks[k] ? accent : "transparent",
+                          display:"flex", alignItems:"center", justifyContent:"center" }}>
+              {ticks[k] && <Icon name="check" size={13} color={THEME.dark ? "#07230F" : "#FFFFFF"} />}
+            </span>
+            <span style={{ fontSize:fz(13.5), color:G.textStrong, minWidth:0, ...(ticks[k] ? F.medium : F.body) }}>
+              {label}
+              {/* IMP-08 · H6: the document the item asks about, beside it. */}
+              {(() => { const on = docsForReq(live, k);
+                return <span style={{ display:"block", fontSize:fz(12), color: on.length ? G.textSuccess : G.textMuted, ...F.body }}>
+                  {on.length ? `On file: ${on.map(d => d.docType).join(", ")}` : "Not uploaded yet"}
+                </span>; })()}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display:"flex", gap:10, marginTop:16, flexWrap:"wrap", alignItems:"center" }}>
+        {/* IMP-08 · H1: ticks were already saved as they were made; the
+            "Save progress" button saved nothing and is replaced by the fact. */}
+        {rights.tick
+          ? <span role="status" style={{ flexBasis:"100%", fontSize:fz(12.5), color:G.textMuted, display:"flex", alignItems:"center", gap:6, ...F.body }}>
+              <Icon name="check" size={13} color={G.textSuccess} /> Each tick is saved as you make it
+            </span>
+          : <span data-testid="papers-readonly" style={{ flexBasis:"100%", fontSize:fz(12.5), color:G.textMuted, ...F.body }}>
+              {rights.open ? "You can read this check. The Coop Officer ticks the papers." : "The papers were checked before this file moved on. This is the record."}
+            </span>}
+        {/* V1 (28 Nov): each step still to do opens the application file where it is done. */}
+        {p.fileLeft.length > 0 && (
+          <div data-testid="verif-file-steps" style={{ flexBasis:"100%", display:"grid", gap:8, margin:"0 0 4px" }}>
+            <div style={{ fontSize:fz(13), color:G.textStrong, ...F.medium }}>To finish in the application file</div>
+            {p.fileLeft.map(st => (
+              <button key={st.key} type="button" data-testid={`verif-open-${st.tab}`} onClick={()=>setFileApp({ ...live, __tab: st.tab })}
+                style={{ all:"unset", boxSizing:"border-box", cursor:"pointer", display:"flex", justifyContent:"space-between", alignItems:"center", gap:10, minHeight:48,
+                         padding:"9px 14px", borderRadius:R.sm, background:apxTint(APX_TONE.amber, "12", "1F"), fontSize:fz(13.5), color:G.textStrong, ...F.body }}>
+                <span style={{ display:"flex", alignItems:"center", gap:10 }}><ApxIconDot name="clock" size={30} tone={APX_TONE.amber} /> {st.label}</span>
+                <span style={{ color:accent, flexShrink:0, ...F.medium }}>{st.action} ›</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <ApxBtn kind="soft" icon="file" onClick={()=>setFileApp({ ...live, __tab: "assessment" })} style={isMobile ? { flex:"1 1 100%", minHeight:44 } : undefined}>
+          Application file
+        </ApxBtn>
+        {rights.start && (<>
+          <ApxBtn kind="primary" icon="ci" disabled={unmet.length > 0 || busy} data-testid="verif-start-ci" onClick={start}
+            style={{ opacity: unmet.length ? 0.5 : 1, cursor: unmet.length ? "not-allowed" : "pointer", ...(isMobile ? { flex:"1 1 100%", minHeight:44 } : {}) }}>
+            Start credit investigation
+          </ApxBtn>
+          {/* REQ · H5: the button explains itself instead of appearing only once the four documents are ticked. */}
+          {unmet.length > 0 && (
+            <ApxNote tone="blue" testId="verif-why" style={{ flexBasis:"100%" }}>
+              {p.fileLeft.length
+                ? `Start credit investigation becomes available when the ${p.fileLeft.length === 1 ? "step" : `${p.fileLeft.length} steps`} above ${p.fileLeft.length === 1 ? "is" : "are"} done${p.otherLeft.length ? `, and: ${p.otherLeft.map(u => u.label).join(" · ")}` : ""}.`
+                : `Still needed: ${p.otherLeft.map(u => u.label).join(" · ")}`}
+            </ApxNote>
+          )}
+          {unmet.length === 0 && (
+            <ApxNote tone="green" style={{ flexBasis:"100%" }}>
+              The file moves to Under CI and opens in Credit Investigation, where you continue as Chief Investigator.
+            </ApxNote>
+          )}
+        </>)}
+        {fileApp && <ApplicationFile store={store} app={fileApp} initialTab={fileApp.__tab || "assessment"} onClose={()=>setFileApp(null)} />}
+      </div>
+    </div>
+  );
+}
 // V1 (28 Nov): the steps of the "Under CI" rule that are done in the application file.
 const VERIF_FILE_STEPS = [
   { key:"assessment",    tab:"assessment", label:"Application form (Pagtatasa)",              action:"Open" },
@@ -15787,59 +15938,30 @@ const VERIF_FILE_STEPS = [
 ];
 function VerificationPage({ store = {} }) {
   const { isMobile } = useResponsive();
-  const { apps = [], forwardToCI, saveAppForm } = store;
-  const [fileApp, setFileApp] = useState(null);   // REQ: forms opened from the queue
-  const [saved, setSaved] = useState({});
+  const { apps = [] } = store;
   const accent = apxAccent();
 
   // PROGRAM FORMS · H2: the cooperative's own "New clients" requirements from the
   // routing slip, replacing a list invented for the prototype. Ticks are saved to
-  // the routing slip, so the queue and the slip show the same state.
+  // the routing slip, so the queue, the slip and the application window show the same state.
+  // R3 5.2: the checks are the application's own: read here from its routing slip and changed in
+  // PapersCheck, the same part the application window shows, so a list row and the window cannot disagree.
   const CHECK_ITEMS = NEW_CLIENT_REQS;
-  const blank = a => ({ appId:a.id, ref:a.ref, name:a.name, barangay:a.barangay,
-    ...Object.fromEntries(NEW_CLIENT_REQS.map(([k]) => [k, !!a.forms?.routing?.requirements?.[k]])) });
-
-  const inQueue = apps.filter(a => a.status==="Under Verification" || a.status==="Pending");
-  const [checklists, setChecklists] = useState(() => inQueue.map(blank));
-
-  // Applications entering the queue after mount (forwarded from Applications or
-  // the OCR digitizer) are merged in without discarding ticks already recorded.
-  useEffect(() => {
-    setChecklists(prev => {
-      const byId = new Map(prev.map(c => [c.appId, c]));
-      const next = inQueue.map(a => byId.has(a.id)
-        ? { ...byId.get(a.id), ref:a.ref, name:a.name, barangay:a.barangay }
-        : blank(a));
-      const same = next.length === prev.length && next.every((c,i) => c.appId === prev[i]?.appId);
-      return same ? prev : next;
-    });
-  }, [apps]);
-
+  const inQueue = apps.filter(papersOpen);
+  const checklists = inQueue.map(a => ({ appId:a.id, ref:a.ref, name:a.name, barangay:a.barangay, ...papersTicks(a, CHECK_ITEMS) }));
   // V1 (28 Nov): progress counts the real rule for starting the credit investigation
   // (stageGate "Under CI"): the 4 ticks plus the 3 steps done in the application file.
   // It used to count the ticks only, so a file read 100% while the button stayed locked.
-  const fileStepsOf = cl => { const qa = apps.find(x => x.id === cl.appId); const unmet = qa ? stageGate(qa, "Under CI") : [];
-    const left = new Set(unmet.map(u => u.key));
-    return { qa, unmet, steps: VERIF_FILE_STEPS.map(st => ({ ...st, done: !left.has(st.key) })) }; };
-  const stepCount = cl => { const f = fileStepsOf(cl); const ticks = CHECK_ITEMS.filter(([k]) => cl[k]).length;
-    return { done: ticks + f.steps.filter(x => x.done).length, total: CHECK_ITEMS.length + VERIF_FILE_STEPS.length, ready: !f.unmet.length }; };
-  const progress = cl => { const c = stepCount(cl); return c.ready ? 100 : Math.min(99, Math.round(c.done / c.total * 100)); };
-  const toggle   = (appId, field) => {
-    const cur = checklists.find(c => c.appId === appId);
-    if (!cur) return;
-    const next = { ...cur, [field]: !cur[field] };
-    setChecklists(prev => prev.map(c => c.appId === appId ? next : c));
-    const a = apps.find(x => x.id === appId);
-    saveAppForm?.(appId, "routing", { ...(a?.forms?.routing || {}),
-      requirements: Object.fromEntries(NEW_CLIENT_REQS.map(([k]) => [k, !!next[k]])) }, { quiet:true });
-  };
+  const stepCount = cl => { const qa = apps.find(x => x.id === cl.appId);
+    return papersProgress({ reqs: CHECK_ITEMS, ticks: cl, fileSteps: VERIF_FILE_STEPS, unmet: qa ? stageGate(qa, "Under CI") : [] }); };
+  const progress = cl => stepCount(cl).pct;
 
   // ── Filters (Edit #6 / #10) ────────────────────────────────────────────────
   const [query, setQuery]       = useState("");
   const [fBarangay, setFBarangay] = useState("all");
   const [fProgress, setFProgress] = useState("all");
   const PROGRESS_OPTS = ["all","Not started","In progress","Ready for credit investigation"];
-  const progressLabel = p => p===0 ? "Not started" : p===100 ? "Ready for credit investigation" : "In progress";
+  const progressLabel = papersLabel;
   const PROGRESS_DOT = { "Not started":APX_TONE.grey, "In progress":APX_TONE.amber, "Ready for credit investigation":APX_TONE.green };
 
   const visible = checklists.filter(cl => {
@@ -15942,86 +16064,9 @@ function VerificationPage({ store = {} }) {
                 </div>
               </div>
 
-              {open && (
+              {open && qaRow && (
                 <div style={{ padding: isMobile ? "4px 16px 18px" : "4px 20px 20px 50px" }}>
-                  <div style={{ display:"grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap:8 }}>
-                    {CHECK_ITEMS.map(([k,label]) => (
-                      <div key={k} role="checkbox" aria-checked={!!cl[k]} tabIndex={0}
-                        onClick={()=>toggle(cl.appId,k)}
-                        onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); toggle(cl.appId,k); } }}
-                        style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 14px", minHeight:48, borderRadius:R.sm,
-                                 cursor:"pointer", transition:`background ${MO.base}`,
-                                 background: cl[k] ? apxTint(accent, "12", "1F") : (THEME.dark ? "rgba(255,255,255,0.04)" : "#F4F7F5") }}>
-                        <span aria-hidden="true" style={{ width:24, height:24, borderRadius:"50%", flexShrink:0,
-                                      border: cl[k] ? "none" : `2px solid ${G.borderStrong}`,
-                                      background: cl[k] ? accent : "transparent",
-                                      display:"flex", alignItems:"center", justifyContent:"center" }}>
-                          {cl[k] && <Icon name="check" size={13} color={THEME.dark ? "#07230F" : "#FFFFFF"} />}
-                        </span>
-                        <span style={{ fontSize:fz(13.5), color:G.textStrong, minWidth:0, ...(cl[k] ? F.medium : F.body) }}>
-                          {label}
-                          {/* IMP-08 · H6: the document the item asks about, beside it. */}
-                          {(() => { const qa = apps.find(x => x.id === cl.appId); const on = docsForReq(qa, k);
-                            return <span style={{ display:"block", fontSize:fz(12), color: on.length ? G.textSuccess : G.textMuted, ...F.body }}>
-                              {on.length ? `On file: ${on.map(d => d.docType).join(", ")}` : "Not uploaded yet"}
-                            </span>; })()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display:"flex", gap:10, marginTop:16, flexWrap:"wrap", alignItems:"center" }}>
-                    {/* IMP-08 · H1: ticks were already saved as they were made; the
-                        "Save progress" button saved nothing and is replaced by the fact. */}
-                    <span role="status" style={{ flexBasis:"100%", fontSize:fz(12.5), color:G.textMuted, display:"flex", alignItems:"center", gap:6, ...F.body }}>
-                      <Icon name="check" size={13} color={G.textSuccess} /> Each tick is saved as you make it
-                    </span>
-                    {(() => {
-                      // REQ · H5: the button explains itself instead of appearing
-                      // only once the four documents are ticked.
-                      const { qa, unmet, steps } = fileStepsOf(cl);
-                      const fileLeft = steps.filter(x => !x.done);
-                      const otherLeft = unmet.filter(u => !VERIF_FILE_STEPS.some(st => st.key === u.key));
-                      return (<>
-                        {/* V1 (28 Nov): each step still to do opens the application file where it is done. */}
-                        {fileLeft.length > 0 && (
-                          <div data-testid="verif-file-steps" style={{ flexBasis:"100%", display:"grid", gap:8, margin:"0 0 4px" }}>
-                            <div style={{ fontSize:fz(13), color:G.textStrong, ...F.medium }}>To finish in the application file</div>
-                            {fileLeft.map(st => (
-                              <button key={st.key} type="button" data-testid={`verif-open-${st.tab}`} onClick={()=>setFileApp({ ...qa, __tab: st.tab })}
-                                style={{ all:"unset", boxSizing:"border-box", cursor:"pointer", display:"flex", justifyContent:"space-between", alignItems:"center", gap:10, minHeight:48,
-                                         padding:"9px 14px", borderRadius:R.sm, background:apxTint(APX_TONE.amber, "12", "1F"), fontSize:fz(13.5), color:G.textStrong, ...F.body }}>
-                                <span style={{ display:"flex", alignItems:"center", gap:10 }}><ApxIconDot name="clock" size={30} tone={APX_TONE.amber} /> {st.label}</span>
-                                <span style={{ color:accent, flexShrink:0, ...F.medium }}>{st.action} ›</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <ApxBtn kind="soft" icon="file" onClick={()=>setFileApp({ ...qa, __tab: "assessment" })} style={isMobile ? { flex:"1 1 100%", minHeight:44 } : undefined}>
-                          Application file
-                        </ApxBtn>
-                        <ApxBtn kind="primary" icon="ci" disabled={unmet.length > 0} data-testid="verif-start-ci"
-                          onClick={async ()=>{ if (unmet.length) return; const r = await forwardToCI(cl.appId); if (r === true) { setOpenId(null); store.nav?.("ci"); } }}
-                          style={{ opacity: unmet.length ? 0.5 : 1, cursor: unmet.length ? "not-allowed" : "pointer", ...(isMobile ? { flex:"1 1 100%", minHeight:44 } : {}) }}>
-                          Start credit investigation
-                        </ApxBtn>
-                        {unmet.length > 0 && (
-                          <ApxNote tone="blue" testId="verif-why" style={{ flexBasis:"100%" }}>
-                            {fileLeft.length
-                              ? `Start credit investigation becomes available when the ${fileLeft.length === 1 ? "step" : `${fileLeft.length} steps`} above ${fileLeft.length === 1 ? "is" : "are"} done${otherLeft.length ? `, and: ${otherLeft.map(u => u.label).join(" · ")}` : ""}.`
-                              : `Still needed: ${otherLeft.map(u => u.label).join(" · ")}`}
-                          </ApxNote>
-                        )}
-                        {unmet.length === 0 && (
-                          <ApxNote tone="green" style={{ flexBasis:"100%" }}>
-                            The file moves to Under CI and opens in Credit Investigation, where you continue as Chief Investigator.
-                          </ApxNote>
-                        )}
-                        {fileApp && fileApp.id === cl.appId && (
-                          <ApplicationFile store={store} app={fileApp} initialTab={fileApp.__tab || "assessment"} onClose={()=>setFileApp(null)} />
-                        )}
-                      </>);
-                    })()}
-                  </div>
+                  <PapersCheck app={qaRow} store={store} onStarted={() => { setOpenId(null); store.nav?.("ci"); }} />
                 </div>
               )}
             </div>
@@ -26675,7 +26720,7 @@ const kausapDocs = (role) => {
   docs.push({ id:"process", title:"Application steps", page:apps, pageTitle:"Applications",
     text:`An application moves ${path.join(" → ")}. It can be rejected while ${rejectFrom.join(", ")}. An active loan turns Overdue when an instalment is unpaid after its due date and returns to Active when it is paid up.` });
   docs.push({ id:"step-verify", title:"Verification step", page: has("verification") ? "verification" : apps, pageTitle: has("verification") ? "Verification" : "Applications",
-    text:`${who("app.verify")} checks the papers of a Pending application against the requirements checklist, then forwards it to credit investigation (Under CI) or rejects it.` });
+    text:`${who("app.verify")} checks the papers of a Pending application against the requirements checklist: open the application and use its Papers tab (the Verification tab lists every application waiting for this check). When everything is complete the file is forwarded to credit investigation (Under CI); it can also be rejected.` });
   docs.push({ id:"step-ci", title:"Credit investigation step", page: has("ci") ? "ci" : apps, pageTitle: has("ci") ? "Credit Investigation" : "Applications",
     text:`${who("app.ci")} conducts the credit investigation: the home and business visit, character references and a weighted score. The report recommends; it does not decide.` });
   docs.push({ id:"step-approve", title:"Approving or rejecting an application", page:apps, pageTitle:"Applications",

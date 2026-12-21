@@ -6,12 +6,12 @@ import { STAGE_GUIDE, stageLabel } from "./navMap.js";
 /**
  * The step an application waits for, from its status alone. `here` means the step is taken in the application window itself
  * (the Approve, Reject and Release buttons); otherwise `page` is the page that holds the tool. Returns null for a status the
- * stage table does not know.
+ * stage table does not know. `tab` names the tab of the application window where the step is taken, when it has one.
  */
 export function stepOf(app) {
   const st = app?.status;
   if (st === "Pending" || st === "Under Verification")
-    return { stage: "Verification", cap: STAGE_GUIDE.Verification.cap, page: STAGE_GUIDE.Verification.page, headline: "Waiting for the papers check", take: "Check the papers" };
+    return { stage: "Verification", cap: STAGE_GUIDE.Verification.cap, page: STAGE_GUIDE.Verification.page, tab: "papers", headline: "Waiting for the papers check", take: "Check the papers" };
   if (st === "Under CI" && !app.ciDecision)
     return { stage: "CI", cap: STAGE_GUIDE.CI.cap, page: STAGE_GUIDE.CI.page, headline: "Waiting for the credit investigation", take: "Open the investigation" };
   if (st === "Under CI")
@@ -32,17 +32,19 @@ export function stepOf(app) {
 /**
  * What to show for one application.
  * `holds(cap)`: does the signed-in person hold the capability. `holders(cap)`: the names of the roles that hold it.
- * `inMenu(page)`: is the page in the signed-in person's menu. Returns null when there is nothing to say.
- * { stage, label, headline, does, who, mine, here, end, action: null | { page, args, text } }
+ * `inMenu(page)`: is the page in the signed-in person's menu. `tabs`: the tabs the application window itself has; a step that is
+ * taken in one of them (the papers check) is a switch to that tab, not a trip to another page. Returns null when there is nothing to say.
+ * { stage, label, headline, does, who, mine, here, end, action: null | { tab, text } | { page, args, text } }
  */
-export function nextStep(app, { holds = () => false, holders = () => [], inMenu = () => false } = {}) {
+export function nextStep(app, { holds = () => false, holders = () => [], inMenu = () => false, tabs = [] } = {}) {
   const s = stepOf(app);
   if (!s) return null;
   if (s.end) return { stage: s.stage, label: s.stage ? stageLabel(s.stage) : null, headline: s.headline, does: null, who: [], mine: false, here: false, end: true, action: null };
   const mine = !!s.cap && holds(s.cap);
   const who = s.cap ? holders(s.cap) : [];
   let action = null;
-  if (mine && !s.here && inMenu(s.page)) {
+  if (mine && s.tab && tabs.includes(s.tab)) action = { tab: s.tab, text: s.take };
+  else if (mine && !s.here && inMenu(s.page)) {
     const ref = app.ref;
     const args = s.page === "accounts"
       ? { refs: [ref], label: `Loan account ${ref}` }
