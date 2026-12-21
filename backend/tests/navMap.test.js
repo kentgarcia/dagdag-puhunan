@@ -19,6 +19,8 @@ const OLD = {
   msme_borrower: ["dashboard", "my_loan", "apply", "my_docs"],
   super_admin: ["settings", "logs"],
 };
+// Pages built since R3 began: new, not old ones moved (Loans › Overdue cases, R8). A role gains exactly these and no other.
+const NEW = { lgu_admin: ["overdue"], coop_officer: ["overdue"] };
 const STAFF = ["lgu_admin", "coop_officer", "city_councilor"];
 const items = (nav, role) => nav[role].flatMap((g) => g.items);
 
@@ -49,7 +51,7 @@ test("R3-A4 every old page id still opens for the role that had it, and no role 
   for (const [role, old] of Object.entries(OLD)) {
     const now = pagesOfMenu(nav[role]);
     for (const id of old) assert.ok(now.has(id), `${role} lost ${id}`);
-    assert.deepEqual([...now].sort(), [...old].sort(), `${role}: a page was added or removed`);
+    assert.deepEqual([...now].sort(), [...old, ...(NEW[role] || [])].sort(), `${role}: a page was added or removed`);
     for (const id of old) assert.ok(locate(role, id, nav), `${role}: ${id} has no home`);
   }
   assert.equal(locate("coop_officer", "councilor_dashboard", nav), null);
@@ -85,7 +87,7 @@ test("R3 a menu item's tabs are its aliases, with its own page first and no page
   assert.equal(whereIs("city_councilor", "accounts", nav), "Loans", "no tabs: just the item");
   assert.equal(whereIs("super_admin", "settings", nav), "User Management");
   assert.equal(whereIs("coop_officer", "logs", nav), null);
-  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "ci_reports", "accounts", "collections", "ocr", "borrowers", "map"], "Verification and Credit Investigation are no longer tabs");
+  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "ci_reports", "accounts", "collections", "overdue", "ocr", "borrowers", "map"], "Verification and Credit Investigation are no longer tabs");
 });
 
 test("R3-A6 the journey page has a row for every stage, in order, drawn from the role table and the menu", async () => {

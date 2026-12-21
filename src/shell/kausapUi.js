@@ -69,7 +69,7 @@ const BY_ROLE = {
 
 // Which group a page belongs to. Anything not listed (Home, Help) keeps the role's own order.
 export const AREA_OF_PAGE = {
-  accounts: "collections", collections: "collections", map: "collections", borrowers: "collections", ocr: "collections",
+  accounts: "collections", collections: "collections", overdue: "collections", map: "collections", borrowers: "collections", ocr: "collections",
   applications: "decisions", verification: "decisions", ci: "decisions", ci_reports: "decisions",
   reports: "reports", monitoring: "reports", councilor_dashboard: "reports",
 };

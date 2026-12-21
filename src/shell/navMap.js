@@ -10,7 +10,7 @@
 //
 //   Home          the dashboard (the Councilor also has the Personal Fund)
 //   Applications  the pipeline: applications, then the papers check, credit investigation and its reports
-//   Loans         all loans, what is due to collect, the ledger digitizer
+//   Loans         all loans, what is due to collect, the overdue cases, the ledger digitizer
 //   Borrowers     the list and the map
 //   Insights      program monitoring and reports
 //   Admin         user management and the activity log
@@ -57,11 +57,11 @@ const INSIGHTS = item("monitoring", "Insights", "monitoring", [["monitoring", "P
 const ADMIN = item("settings", "Admin", "settings", [["settings", "User Management"], ["logs", "Activity Logs"]]);
 
 export const NAV_ITEMS = {
-  lgu_admin: menu(HOME, APPS([["ci_reports", "CI Reports"]]), LOANS(["collections", "To collect"]), PEOPLE, INSIGHTS, ADMIN),
+  lgu_admin: menu(HOME, APPS([["ci_reports", "CI Reports"]]), LOANS(["collections", "To collect"], ["overdue", "Overdue cases"]), PEOPLE, INSIGHTS, ADMIN),
   coop_officer: menu(
     HOME,
     APPS([["ci_reports", "CI Reports"]], ["verification", "ci"]),
-    LOANS(["collections", "To collect"], ["ocr", "Ledger Digitizer"]),
+    LOANS(["collections", "To collect"], ["overdue", "Overdue cases"], ["ocr", "Ledger Digitizer"]),
     PEOPLE,
   ),
   // Oversight, not operations: the councilor sees every record the program produces and can act on none of them.

@@ -14,6 +14,7 @@ import { nextStep } from "./shell/nextStep.js";
 import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights, papersChip, papersInProgress, PAPERS_PROGRESS_OPTS } from "./shell/papers.js";
 import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote, investigationChip, investigationAtStage } from "./shell/investigation.js";
 import { RANGE_PRESETS, RANGE_ORDER, rangeOf, inRange } from "./shell/listFilters.js";
+import { CASE_WORK, orderCases, caseTotals, caseInStage, caseInGroup, caseWaiting } from "./shell/overdueCases.js";
 import { once, latestApplication, kausapCases, kausapContacts, kausapHistory, kausapMonthInsights } from "./shell/kausapData.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions, aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout } from "./shell/kausapUi.js";
 
@@ -18809,7 +18810,7 @@ function ClxChip({ on, onClick, dot, icon, children, testId, pressed = true }) {
   const accent = clxAccent();
   return (
     <button type="button" onClick={onClick} data-testid={testId} aria-pressed={pressed ? !!on : undefined}
-      style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:40, padding:"0 16px", borderRadius:R.pill, cursor:"pointer", fontSize:fz(13.5),
+      style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:40, padding:"0 16px", borderRadius:R.pill, cursor:"pointer", fontSize:fz(13.5), whiteSpace:"nowrap", flexShrink:0,
                border:`1.5px solid ${on ? accent : "transparent"}`, background: on ? `${accent}${THEME.dark ? "26" : "1A"}` : (THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF"),
                color: on ? G.textStrong : G.textBody, ...(on ? F.bold : F.medium) }}>
       {dot && <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", background:dot, flexShrink:0 }} />}
@@ -19321,13 +19322,142 @@ function CaseDialog({ repay, app, store, onClose }) {
   );
 }
 
+// R3 5.2 / R8: Loans › Overdue cases. The late loans as cases to work, not rows to collect: the day's work first (a broken promise, a follow-up
+// that is due, a promise that falls due today), then the rest, each with its stage, how much is past due, what it is waiting for and what was
+// done last. The rules for the order, the figures and the waiting line are in src/shell/overdueCases.js; who is late, which group a case is in
+// and whether a promise was kept are the delinquency and collection-case rules (caseOf). Recording a payment, the follow-up dialog and the
+// penalty are the page's own, so a collector never leaves the list to take them.
+function OverdueCasesList({ rows = [], store = {}, today, onFollow, onPay, onPenalty, busyOf = () => false }) {
+  const { isMobile } = useResponsive();
+  const [q, setQ] = useState("");
+  const [fStage, setFStage] = useState("all");
+  const [fGroup, setFGroup] = useState("all");
+  const cases = useMemo(() => rows.map(r => { const c = caseOf(r, today), d = c.delinquency;
+    return { id:r.id, r, c, d, daysLate:d.daysLate, stage:d.stage, group:c.group, amountPastDue:d.amountPastDue }; }).filter(x => x.daysLate > 0), [rows, today]);
+  const words = [q, store.search].map(v => String(v || "").trim().toLowerCase()).filter(Boolean);
+  const matches = x => !words.length || words.every(w => `${x.r.ref} ${x.r.name} ${addressFromApps(store.apps, x.r.ref)}`.toLowerCase().includes(w));
+  const base = cases.filter(matches);
+  const stageCount = o => base.filter(x => caseInGroup(x, fGroup) && caseInStage(x, o)).length;
+  const groupCount = g => base.filter(x => caseInStage(x, fStage) && caseInGroup(x, g)).length;
+  const shown = orderCases(base.filter(x => caseInStage(x, fStage) && caseInGroup(x, fGroup)));
+  const totals = caseTotals(cases);
+  const tableTop = useRef(null);
+  const pg = usePaged(shown, { id:"overdue", resetKey:`${q}|${store.search || ""}|${fStage}|${fGroup}`, match:(x, d) => (d.ref && x.r.ref === d.ref) || (d.name && x.r.name === d.name) });
+  const ink = tone => tone === "red" ? clxInk("red") : tone === "amber" ? clxInk("amber") : G.textMuted;
+  const filtered = !!(q || fStage !== "all" || fGroup !== "all");
+  const stageOpts = [["all", "Any stage", null], ...DELINQUENCY_STAGES.map(st => [st.id, st.en, CLX_TONE[st.tone === "red" ? "red" : "amber"]])];
+  const buttons = (x, block) => (<>
+    <div style={block ? { flex:"1 1 130px" } : undefined}>
+      <ClxPillBtn testId="case-follow" ariaLabel={`Follow up ${x.r.name}`} onClick={()=>onFollow(x.r.id)} block={block}>{(x.r.actions || []).length ? `Follow up (${x.r.actions.length})` : "Follow up"}</ClxPillBtn>
+    </div>
+    <div style={block ? { flex:"1 1 130px" } : undefined}>
+      <ClxPillBtn tone="grey" testId="case-record" disabled={busyOf(x.r)} ariaLabel={`Record payment for ${x.r.name}`} onClick={()=>onPay(x.r)} block={block}>{busyOf(x.r) ? "Recording\u2026" : "Record payment"}</ClxPillBtn>
+    </div>
+    {x.r.status === "Overdue" && (
+      <div style={block ? { flex:"1 1 100px" } : undefined}>
+        <ClxPillBtn tone="red" icon="alert" testId="case-penalty" ariaLabel={`Penalty for ${x.r.name}`} onClick={()=>onPenalty(x.r)} block={block}>Penalty</ClxPillBtn>
+      </div>
+    )}
+  </>);
+  const stageOf = x => delinquencyStage(x.stage);
+  const waiting = x => caseWaiting(x.c, today, formatDateLong);
+  return (
+    <>
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fit, minmax(210px, 1fr))", gap: isMobile ? 8 : 12 }} data-testid="cases-tiles">
+        <BorrowerStatTile isMobile={isMobile} icon="alert" tone={CLX_TONE.amber} label="Late loans" value={totals.late} caption={totals.late ? "Each has a stage" : "None are late"} />
+        <BorrowerStatTile isMobile={isMobile} icon="money" tone={CLX_TONE.red} label="Past due" value={formatPeso(totals.pastDue)} caption="Without penalties" />
+        <BorrowerStatTile isMobile={isMobile} icon="clock" tone={CLX_TONE.blue} label="Needs action today" value={totals.work}
+          caption={totals.work ? `${totals.broken} broken, ${totals.followUp} to contact, ${totals.promisedToday} promised today` : "Nothing is waiting"} />
+        <BorrowerStatTile isMobile={isMobile} icon="alert" tone={CLX_TONE.red} label="Seriously overdue" value={totals.serious} caption={totals.serious ? "31 days late or more" : "None"} />
+      </div>
+
+      <div role="group" aria-label="Work to do today" data-testid="cases-work" style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", ...(isMobile ? { overflowX:"auto", flexWrap:"nowrap", margin:"0 -16px", padding:"0 16px 2px" } : {}) }}>
+        <span style={{ fontSize:fz(13), color:G.textBody, flexShrink:0, ...F.medium }}>Work today</span>
+        {CASE_WORK.map(g => (
+          <ClxChip key={g} on={fGroup === g} dot={{ broken:CLX_TONE.red, follow_up:CLX_TONE.amber, promised_today:CLX_TONE.blue }[g]} testId={`cases-group-${g}`}
+            onClick={()=>setFGroup(fGroup === g ? "all" : g)}>{CASE_GROUPS[g].en} ({groupCount(g)})</ClxChip>
+        ))}
+      </div>
+
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+        <div style={{ flex: isMobile ? "1 1 100%" : "0 1 280px" }}><SearchBar value={q} onChange={setQ} /></div>
+        <div role="group" aria-label="Filter: stage" data-testid="cases-stage-chips" style={{ display:"flex", gap:8, ...(isMobile ? { overflowX:"auto", margin:"0 -16px", padding:"0 16px 2px", flex:"1 1 100%" } : { flexWrap:"wrap" }) }}>
+          {stageOpts.map(([k, label, dot]) => (
+            <ClxChip key={k} on={fStage === k} dot={dot} testId={`cases-stage-${k}`} onClick={()=>setFStage(k)}>{label} ({stageCount(k)})</ClxChip>
+          ))}
+        </div>
+        {filtered && <ClxPillBtn tone="grey" testId="cases-clear" onClick={()=>{ setQ(""); setFStage("all"); setFGroup("all"); }}>Clear</ClxPillBtn>}
+      </div>
+
+      <div ref={tableTop} style={clxCard(isMobile, { padding:0, overflow:"hidden" })}>
+        {shown.length === 0 ? (
+          <ClxEmpty icon="collections" title={cases.length ? "No cases match these filters." : "No late loans."}
+            sub={cases.length ? "Clear the filters to see every late loan." : "A loan appears here the day after an unpaid due date."} />
+        ) : isMobile ? (
+          <div>
+            {pg.rows.map(x => (
+              <div key={x.id} data-testid="case-card" style={{ padding:16, borderBottom:`1px solid ${G.border}` }}>
+                <div style={{ display:"flex", alignItems:"flex-start", gap:8, justifyContent:"space-between" }}>
+                  <div style={{ minWidth:0 }}>
+                    <div style={{ fontSize:fz(15), color:G.textStrong, overflowWrap:"anywhere", ...F.bold }}>{x.r.name}</div>
+                    <div style={{ fontSize:fz(12), color:G.textMuted, ...F.figure }}>{x.r.ref}</div>
+                  </div>
+                  <BorrowerPill tone={stageOf(x).tone} label={stageOf(x).en} />
+                </div>
+                <div data-testid="case-late" style={{ fontSize:fz(12.5), color:clxInk(stageOf(x).tone), marginTop:8, ...F.medium }}>{lateLine(x.d)}</div>
+                <div data-testid="case-waiting" data-tone={waiting(x).tone} style={{ fontSize:fz(13), color:ink(waiting(x).tone), marginTop:6, ...F.medium }}>{waiting(x).text}</div>
+                <CaseLine c={x.c} today={today} />
+                <div style={{ display:"flex", gap:8, marginTop:12, flexWrap:"wrap" }}>{buttons(x, true)}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <table style={{ width:"100%", borderCollapse:"collapse", fontSize:fz(13.5) }}>
+            <thead>
+              <tr>
+                {["Borrower", "How late", "The case", ""].map((h, i) => (
+                  <th key={h || "act"} scope="col" style={clxTh("left")}>{h || <span style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)" }}>Actions</span>}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pg.rows.map(x => (
+                <tr key={x.id} className="row-hover" data-testid="case-row">
+                  <td style={clxTd("left")}>
+                    <div style={{ color:G.textStrong, fontSize:fz(14), ...F.bold }}>{x.r.name}</div>
+                    <div style={{ fontSize:fz(12), color:G.textMuted, ...F.figure }}>{x.r.ref}</div>
+                  </td>
+                  <td style={clxTd("left", { whiteSpace:"nowrap" })}>
+                    <BorrowerPill tone={stageOf(x).tone} label={stageOf(x).en} />
+                    <div data-testid="case-late" style={{ fontSize:fz(12), color:clxInk(stageOf(x).tone), marginTop:4, ...F.medium }}>{x.daysLate} day{x.daysLate === 1 ? "" : "s"} late</div>
+                    <div data-testid="case-past-due" style={{ fontSize:fz(12), color:G.textMuted, marginTop:2, ...F.body }}>{formatPeso(x.amountPastDue)} past due</div>
+                  </td>
+                  <td style={clxTd("left")}>
+                    <div data-testid="case-waiting" data-tone={waiting(x).tone} style={{ fontSize:fz(13), color:ink(waiting(x).tone), ...F.medium }}>{waiting(x).text}</div>
+                    <CaseLine c={x.c} today={today} />
+                  </td>
+                  <td style={clxTd("right", { whiteSpace:"nowrap" })}>
+                    <span style={{ display:"inline-flex", alignItems:"center", gap:12 }}>{buttons(x, false)}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {shown.length > 0 && <div style={{ borderTop: isMobile ? "none" : `1px solid ${G.border}` }}><Pager p={pg} label="Overdue cases" noun="cases" scrollRef={tableTop} /></div>}
+      </div>
+    </>
+  );
+}
+
 function CollectionsPage({ store = {} }) {
   const { isMobile } = useResponsive();
   const { repayments: payments = [], apps = [], recordPayment, applyPenalty,
           pendingPayment, clearPendingPayment,
           isBusy = () => false, lastError, clearError } = store;
-  // R8: the work list (follow-up due, promised today, broken promises) and the case dialog for one loan.
-  const [fGroup, setFGroup] = useState("all");
+  // R3 5.2: the page has two views. To collect is the job of the counter and the field round; Overdue cases (R8) is the late loans as cases to work
+  // (the work list of follow-ups and promises, and the case dialog for one loan). The payment and penalty dialogs below serve both.
+  const view = store.embed?.tab === "cases" ? "cases" : "collect";
   const [caseId, setCaseId] = useState(null);
   const todayStr = todayISO();
   const cs = r => caseOf(r, todayStr);
@@ -19371,15 +19501,14 @@ function CollectionsPage({ store = {} }) {
     const g = String(store.search || "").trim().toLowerCase();
     if (g && !(`${r.ref} ${r.name} ${addressFromApps(apps, r.ref)}`.toLowerCase().includes(g))) return false;
     if (fStatus!=="all" && r.status!==fStatus) return false;
-    if (fGroup!=="all" && cs(r).group!==fGroup) return false;
     return true;
   // IMP-19 · H7: the collector starts with what is late, longest first, then
   // what falls due soonest; a reference-number order hid the urgent accounts.
   }).sort((a, b) => (daysOverdue(b) - daysOverdue(a)) || String(a.dueDate || "9").localeCompare(String(b.dueDate || "9")));
   // S1: paged; the order (latest overdue first) is unchanged.
   const tableTop = useRef(null);
-  const pg = usePaged(rows, { id: "collections", resetKey: `${query}|${fStatus}|${fGroup}|${store.search || ""}`, match: (r, d) => (d.ref && r.ref === d.ref) || (d.name && r.name === d.name) });
-  const groupCount = g => open.filter(r => cs(r).group === g).length;
+  const pg = usePaged(rows, { id: "collections", resetKey: `${query}|${fStatus}|${store.search || ""}`, match: (r, d) => (d.ref && r.ref === d.ref) || (d.name && r.name === d.name) });
+  const workToday = open.filter(r => cs(r).group).length;
   const caseRow = caseId == null ? null : payments.find(x => x.id === caseId);
   const followBtn = (r, block) => {
     const n = (r.actions || []).length;
@@ -19410,6 +19539,9 @@ function CollectionsPage({ store = {} }) {
       {store.embed ? store.embed.header : <ClxHeading title="Collections" subtitle="Record payments at the counter, or post a field collection round" />}
 
       <div style={{ display:"flex", flexDirection:"column", gap: clxGap(isMobile) }}>
+      {view === "cases" ? (
+        <OverdueCasesList rows={open} store={store} today={todayStr} onFollow={setCaseId} onPay={startPay} onPenalty={openPenalty} busyOf={busyOf} />
+      ) : (<>
       {/* Two different jobs. A walk-in is one borrower at the counter, posted
           immediately. A field round is a collector returning with twenty
           receipts to reconcile at once — putting both through the same
@@ -19431,11 +19563,11 @@ function CollectionsPage({ store = {} }) {
           value={kpisOf(store).activeLoans.rows.filter(r=>r.status==="Active").length} />
       </div>
 
-      {lateRows.length > 0 && fStatus !== "Overdue" && (
+      {lateRows.length > 0 && (
         <BorrowerAlert tone="#F0A82B" icon="alert" testId="collect-overdue-banner"
           title={`${lateRows.length} account${lateRows.length===1?" is":"s are"} overdue`}
-          action="Show overdue" onAction={()=>setFStatus("Overdue")}>
-          {formatPeso(lateAmount)} in instalments is past its due date. The longest overdue are listed first.
+          action="Open Overdue cases" onAction={store.goOverdue || (()=>setFStatus("Overdue"))}>
+          {formatPeso(lateAmount)} in instalments is past its due date{workToday ? `; ${workToday} need${workToday === 1 ? "s" : ""} a follow-up or a call today` : ""}. The longest overdue are listed first here; Overdue cases lists the day's work first.
         </BorrowerAlert>
       )}
 
@@ -19446,15 +19578,6 @@ function CollectionsPage({ store = {} }) {
           </div>
           {[["all","All statuses",null],["Active","Active",CLX_TONE.blue],["Overdue","Overdue",CLX_TONE.amber]].map(([k,label,dot])=>(
             <ClxChip key={k} on={fStatus===k} dot={dot} onClick={()=>setFStatus(k)}>{label}</ClxChip>
-          ))}
-        </div>
-      )}
-
-      {mode === "counter" && lateRows.length > 0 && (
-        <div role="group" aria-label="Work to do today" data-testid="collect-work" style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
-          <span style={{ fontSize:fz(13), color:G.textBody, ...F.medium }}>Work today</span>
-          {[["follow_up","Follow-up due",CLX_TONE.amber],["promised_today","Promised to pay today",CLX_TONE.blue],["broken","Broken promises",CLX_TONE.red]].map(([k,label,dot])=>(
-            <ClxChip key={k} on={fGroup===k} dot={dot} testId={`collect-group-${k}`} onClick={()=>setFGroup(fGroup===k ? "all" : k)}>{label} ({groupCount(k)})</ClxChip>
           ))}
         </div>
       )}
@@ -19533,6 +19656,7 @@ function CollectionsPage({ store = {} }) {
         {rows.length > 0 && <div style={{ borderTop: isMobile ? "none" : `1px solid ${G.border}` }}><Pager p={pg} label="Payments due" noun="accounts" scrollRef={tableTop} /></div>}
       </div>
 
+      </>)}
       </>)}
 
       {lastError && (
@@ -21465,11 +21589,12 @@ const blankInvestigation = (app, officer) => ({
 const LOANS_TABS = [
   { id: "accounts", label: "All accounts", sub: "Every disbursed loan: payments made, outstanding balance and payment history" },
   { id: "collect",  label: "To collect",   sub: "What is due and overdue now: record payments at the counter, or post a field collection round" },
+  { id: "cases",    label: "Overdue cases", sub: "Late loans as cases: who needs a call or a visit today, what was promised, and what happened last" },
 ];
 function LoansHeader({ tab }) {
   const { isMobile } = useResponsive();
   const cur = LOANS_TABS.find(t => t.id === tab) || LOANS_TABS[0];
-  // R3: the tabs (All accounts, To collect, Ledger Digitizer) are the Loans menu item's own tab strip, above this heading.
+  // R3: the tabs (All accounts, To collect, Overdue cases, Ledger Digitizer) are the Loans menu item's own tab strip, above this heading.
   return <PplHeading isMobile={isMobile} title="Loans" subtitle={cur.sub} />;
 }
 
@@ -25833,6 +25958,7 @@ const PAGE_HELP = {
   borrowers: { staff:"Every borrower and their loan history." },
   collections: { staff:"Record payments at the counter or post a field round. Accounts that are overdue come first, then those due soonest." },
   accounts: { staff:"Every released loan with its payments, balance and payment status." },
+  overdue: { staff:"Every late loan as a case. The day's work comes first: broken promises, follow-ups that are due, promises that fall due today. Each shows its stage, how many days late, how much is past due, what the case is waiting for and what was done last. Follow up logs a call, a visit, a message or a promise to pay; Record payment and Penalty work as in To collect." },
   map: { staff:"Where borrowers are. Filter by status, barangay or loan type; staff can confirm a pin." },
   monitoring: { staff:"Programme analytics: status distribution, repayment rate by business type and coverage by barangay." },
   reports: { staff:"Read and filter reports; export only when you need to send one. Insights shows what needs attention for a period: each check gives the figures behind it, the comparison, why it matters, a suggested step and a link to the records, plus overdue aging and next month's scheduled instalments (with an estimate, labelled as one)." },
@@ -26530,6 +26656,8 @@ const kausapDocs = (role) => {
     text:`${who("app.release")} releases an approved loan. The loan account then shows its repayment schedule, and the loan becomes Active.` });
   docs.push({ id:"step-pay", title:"Recording a payment", page: has("collections") ? "collections" : undefined, pageTitle:"Loans › To collect",
     text:`${who("payment.record")} records payments in Loans, on the To collect tab, at the counter or as a field round. Overdue accounts are listed first.` });
+  docs.push({ id:"step-overdue", title:"Late payments (overdue cases)", page: has("overdue") ? "overdue" : undefined, pageTitle:"Loans › Overdue cases",
+    text:`A loan is late from the day after an unpaid due date. ${who("payment.record")} works late loans in Loans, on the Overdue cases tab: the day's work comes first (broken promises, follow-ups that are due, promises that fall due today), each loan shows its stage and how much is past due, and Follow up logs a call, a visit, a message or a promise to pay. The City will confirm what each stage calls for.` });
   docs.push({ id:"edit-window", title:"Changing a locked application file", text:`Once an application is approved, its forms, notes and papers are locked. To change them, the officer sends an edit request; ${who("app.approve")} approves or denies it. An approved request opens the file to that officer alone for ${EDIT_WINDOW_HOURS} hours, and every change is written onto the request.${has("applications") ? ` Where: open the application in Applications; its file has a “File lock and edit requests” section with “Send edit request”. ${ROLE_CAPABILITIES[role]?.includes("app.approve") ? "Requests waiting for you are listed at the top of Applications, under “Edit requests awaiting your decision”." : "Your own requests are listed at the top of Applications, under “Your edit requests”."} The list shows only when there is a request.` : ""}` });
   return docs;
 };
@@ -26998,6 +27126,12 @@ const LOANS_TOUR = [
   { t:[{ button:/^History ·/ }], title:"Payment history", body:"Every payment on this loan, with its date and OR number." },
   { t:[{ button:/^All accounts$/ }], title:"All accounts", body:"Every loan account with its status and balance." },
 ];
+const OVERDUE_TOUR = [
+  { t:[{ css:'[data-testid="cases-tiles"]' }], title:"How much is late", body:"Late loans, the unpaid instalments, and how many cases need someone today." },
+  { t:[{ css:'[data-testid="cases-work"]' }], title:"Work today", body:"Broken promises first, then follow-ups that are due, then promises that fall due today. Select one to see only those." },
+  { t:[{ css:'[data-testid="cases-stage-chips"]' }], title:"Stage", body:"Late is 1 to 7 days, Overdue 8 to 30, Seriously overdue 31 to 90, For review over 90. The City will confirm what each stage calls for." },
+  { t:[{ button:/^Follow up/ }], title:"Follow up", body:"Log a call, a visit, a message or a promise to pay, and when the case comes back. Entries are never edited; a correction is a new entry." },
+];
 const ACCOUNTS_READ_TOUR = [
   { t:[{ css:'[data-testid="account-row"]' }], title:"Each loan account", body:"Its balance, payment status and history. You can read every account; payments are recorded by the Coop Officer and the LGU Admin." },
   { t:[{ button:/^History ·/ }], title:"Payment history", body:"Every payment on this loan, with its date and OR number." },
@@ -27042,9 +27176,9 @@ const TOUR_END = [
   ASK_KAUSAP,
   { t:[{ css:'[data-testid="help-open"]' }], title:"Help, any time", body:"Tour this page, take this tour again, or read how the page you are on works." },
 ];
-Object.assign(PAGE_TOURS.lgu_admin, { applications: APPLICATIONS_TOUR, ci_reports: CI_REPORTS_TOUR, accounts: LOANS_TOUR, collections: LOANS_TOUR,
+Object.assign(PAGE_TOURS.lgu_admin, { applications: APPLICATIONS_TOUR, ci_reports: CI_REPORTS_TOUR, accounts: LOANS_TOUR, collections: LOANS_TOUR, overdue: OVERDUE_TOUR,
   map: MAP_TOUR, monitoring: MONITORING_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
-Object.assign(PAGE_TOURS.coop_officer, { applications: APPLICATIONS_TOUR, ocr: LEDGER_TOUR, ci_reports: CI_REPORTS_TOUR, borrowers: BORROWERS_TOUR, map: MAP_TOUR });
+Object.assign(PAGE_TOURS.coop_officer, { applications: APPLICATIONS_TOUR, overdue: OVERDUE_TOUR, ocr: LEDGER_TOUR, ci_reports: CI_REPORTS_TOUR, borrowers: BORROWERS_TOUR, map: MAP_TOUR });
 Object.assign(PAGE_TOURS.city_councilor, { councilor_dashboard: FUND_TOUR, applications: APPLICATIONS_TOUR, ci_reports: CI_REPORTS_TOUR, borrowers: BORROWERS_TOUR,
   accounts: ACCOUNTS_READ_TOUR, map: MAP_TOUR, logs: LOGS_TOUR, settings: USERS_TOUR });
 PAGE_TOURS.super_admin = { settings: USERS_TOUR, logs: LOGS_TOUR };
@@ -28410,13 +28544,15 @@ function AppShell() {
       case "borrowers":           return <BorrowersPage      store={S} />;
       case "map":                 return <BorrowerMapPage    store={S} />;
       case "collections":
+      case "overdue":
       case "accounts": {
-        // M1: one page, two tabs. Roles without collections (the Councilor) see the accounts only, as before.
+        // M1: one page, tabs. Roles without collections (the Councilor) see the accounts only, as before. Overdue cases is the same page as To collect
+        // with the late loans drawn as cases (R3 5.2), so the payment and penalty dialogs are shared.
         const canCollect = allowedPages.has("collections");
-        const tab = page === "collections" && canCollect ? "collect" : "accounts";
+        const tab = page === "collections" && canCollect ? "collect" : page === "overdue" && canCollect ? "cases" : "accounts";
         const embed = canCollect ? { tab, header: <LoansHeader tab={tab} /> } : null;
-        return tab === "collect"
-          ? <CollectionsPage store={{ ...S, embed, pendingPayment, clearPendingPayment: () => setPendingPayment(null) }} />
+        return tab === "collect" || tab === "cases"
+          ? <CollectionsPage store={{ ...S, embed, pendingPayment, clearPendingPayment: () => setPendingPayment(null), goOverdue: () => handleNav("overdue") }} />
           : <AccountsPage store={{ ...S, embed, onRecord: (r) => { setPendingPayment(r); setPage("collections"); } }} />;
       }
       case "councilor_dashboard": return <CouncilorDashboard store={S} />;
