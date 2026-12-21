@@ -13,14 +13,18 @@ const { asyncRoute } = require("../middleware/error");
 const audit = require("../lib/audit");
 const { notify } = require("../lib/notify");
 const { termsText } = require("../lib/programTerms");
+const { checkCollectionAction, ACTION_TYPES } = require("../lib/delinquency");
 
 const router = express.Router();
 router.use(authenticate);
 
-/** GET /api/loans — loan accounts with payments, penalties and the schedule. */
+/**
+ * GET /api/loans — loan accounts with payments, penalties, the schedule and (R8, migration 025) the
+ * follow-up log. The log is staff-only in the database, so a borrower's copy of this list has none.
+ */
 router.get("/", requireCap("view.program", "view.own"), asyncRoute(async (req, res) => {
   const data = unwrap(await req.db.from("repayments")
-    .select("*, payments(*), penalties(*), payment_schedules(*), repayment_plans(id, status)")
+    .select("*, payments(*), penalties(*), payment_schedules(*), repayment_plans(id, status), collection_actions(*)")
     .order("due_date", { ascending: true }), "read loans");
   res.json({ data: data || [] });
 }));
@@ -109,6 +113,32 @@ router.post("/:id/penalty", requireCap("payment.penalty"), asyncRoute(async (req
   await notify(req, { userId: owner?.borrower_user_id ?? null, title: "Penalty Applied",
                       message: `${data.ref} — ₱${amount.toLocaleString("en-PH")} penalty added to the balance: ${reason}.`,
                       type: "payment", module: "accounts", recordLabel: data.ref });
+  res.status(201).json({ data });
+}));
+
+/**
+ * POST /api/loans/:id/actions — R8: one entry in the follow-up log (a call, visit, message, note, or a
+ * promise to pay). { type, outcome?, note?, promisedDate?, promisedAmount?, nextActionDate? }.
+ * Checked by the same function the browser uses, then written by log_collection_action() (migration 025),
+ * which repeats the rules and names the person from the session. Entries are never edited.
+ */
+router.post("/:id/actions", requireCap("payment.record"), asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(422).json({ error: "Loan account not found." });
+  const checked = checkCollectionAction(req.body || {}, phToday());
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const v = checked.value;
+  const { data, error } = await req.db.rpc("log_collection_action", {
+    p_repayment: id, p_type: v.type, p_outcome: v.outcome, p_note: v.note,
+    p_promised_date: v.promisedDate, p_promised_amount: v.promisedAmount, p_next_action_date: v.nextActionDate,
+  });
+  if (error) {
+    await audit.refused(req, { module: "Collections", action: "Follow-up refused", record: req.params.id, updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 409).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Collections", record: String(id),
+    action: `Logged follow-up: ${ACTION_TYPES[v.type].en}${v.outcome ? ` (${v.outcome})` : ""}${v.promisedDate ? ` — ₱${v.promisedAmount} by ${v.promisedDate}` : ""}`,
+    updatedValue: `next: ${v.nextActionDate}` });
   res.status(201).json({ data });
 }));
 

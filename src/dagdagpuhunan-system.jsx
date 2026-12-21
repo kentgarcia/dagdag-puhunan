@@ -1236,6 +1236,226 @@ function firstMissedDue(r, today = todayISO()) {
 const loanIsOverdue = (r, today) => !!firstMissedDue(r, today);
 const daysOverdue = (r, today = todayISO()) => { const d = firstMissedDue(r, today); return d ? daysBetween(d, today) : 0; };
 
+// <delinquency>
+// R8 (21 Dec): how late a loan is, in one place. The stage is derived from the days late; nothing
+// is stored, so it can never disagree with the calendar. The same block sits in
+// backend/src/lib/delinquency.js; tests keep the two copies identical.
+//
+// Stage boundaries and next steps are the spec's defaults (docs/IMPROVEMENT_SPEC.md, 10.3.1) and are
+// for the City to confirm (D-J). Day 30 and day 90 are also the edges of the aging buckets used by
+// the reports (1-30, 31-60, 61-90, 90+).
+const DELINQUENCY_STAGES = Object.freeze([
+  Object.freeze({ id: "late",    from: 1,  to: 7,        tone: "amber", en: "Late",              fil: "Huli",
+    next: "Officer notified. Message the borrower and ask for a date they will pay." }),
+  Object.freeze({ id: "overdue", from: 8,  to: 30,       tone: "amber", en: "Overdue",           fil: "Lampas na sa petsa",
+    next: "Call or visit within 3 days, log the result, and ask for a promise to pay." }),
+  Object.freeze({ id: "serious", from: 31, to: 90,       tone: "red",   en: "Seriously overdue", fil: "Matagal nang lampas",
+    next: "Field visit with the barangay contact, formal notice, and a review for restructuring." }),
+  Object.freeze({ id: "review",  from: 91, to: Infinity, tone: "red",   en: "For review",        fil: "Para sa pagsusuri",
+    next: "The LGU Admin reviews the case: restructure, refer or hold, as City policy allows." }),
+]);
+const DUE_SOON_DAYS = 3;
+const DUE_SOON_STAGE = Object.freeze({ id: "due_soon", from: -DUE_SOON_DAYS, to: 0, tone: "blue", en: "Due soon", fil: "Malapit nang bayaran",
+  next: "Send a friendly reminder before the due date." });
+
+const dlDays = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const dlRound2 = (n) => Math.round(n * 100) / 100;
+
+/** The stage for a number of days late (1 and up), or null. */
+const stageForDaysLate = (days) => DELINQUENCY_STAGES.find((s) => days >= s.from && days <= s.to) || null;
+/** A stage by its id ("late", "overdue", "serious", "review", "due_soon"). */
+const delinquencyStage = (id) => (id === "due_soon" ? DUE_SOON_STAGE : DELINQUENCY_STAGES.find((s) => s.id === id) || null);
+
+/**
+ * loan: { balance, schedule: [{ dueDate, amount, paidAmount, status }], dueDate, due }; today: "YYYY-MM-DD".
+ * → { stage, daysLate, daysToDue, amountPastDue, missedCount, firstMissedDue, nextDue }
+ *   stage: a stage id, or null for a loan that is up to date. amountPastDue: the unpaid part of every
+ *   instalment due before today (penalties are separate). A loan with no schedule uses its next due date
+ *   and instalment, as firstMissedDue() always has.
+ */
+function delinquencyOf(loan, today) {
+  const none = { stage: null, daysLate: 0, daysToDue: null, amountPastDue: 0, missedCount: 0, firstMissedDue: null, nextDue: null };
+  if (!loan || !(Number(loan.balance) > 0) || !today) return none;
+  let rows = (Array.isArray(loan.schedule) ? loan.schedule : []).filter((x) => x && x.status !== "Paid" && x.dueDate)
+    .map((x) => ({ dueDate: x.dueDate, unpaid: Math.max(0, (Number(x.amount) || 0) - (Number(x.paidAmount) || 0)) }));
+  if (!(Array.isArray(loan.schedule) && loan.schedule.length) && loan.dueDate) {
+    rows = [{ dueDate: loan.dueDate, unpaid: Math.min(Number(loan.due) || 0, Number(loan.balance) || 0) }];
+  }
+  rows.sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
+  const missed = rows.filter((x) => x.dueDate < today);
+  const next = rows.find((x) => x.dueDate >= today) || null;
+  const daysLate = missed.length ? dlDays(missed[0].dueDate, today) : 0;
+  const daysToDue = next ? dlDays(today, next.dueDate) : null;
+  const stage = daysLate > 0 ? stageForDaysLate(daysLate).id : (daysToDue != null && daysToDue <= DUE_SOON_DAYS ? DUE_SOON_STAGE.id : null);
+  return { stage, daysLate, daysToDue, amountPastDue: dlRound2(missed.reduce((t, x) => t + x.unpaid, 0)), missedCount: missed.length,
+           firstMissedDue: missed.length ? missed[0].dueDate : null, nextDue: next ? next.dueDate : null };
+}
+// </delinquency>
+
+// R8 (10.3.6): what a borrower who is behind needs, in plain words: how much to catch up, the penalty
+// with its arithmetic and the rule, where to pay and whom to ask. English and Filipino.
+function OverdueHelp({ repay, info, lang, isMobile, officer }) {
+  const b = penaltyBreakdown(repay);
+  const rate = PROGRAM_TERMS.penalty.ratePerWeekPct;
+  const stage = delinquencyStage(info.stage);
+  const box = { marginBottom:18, padding: isMobile ? "14px 14px" : "16px 20px", borderRadius:16, background:G.cardBg, border:`1px solid ${G.border}`, fontSize:fz(13.5), lineHeight:1.6, color:G.textBody, ...F.body };
+  const h = { margin:"14px 0 4px", fontSize:fz(13), color:G.textStrong, ...F.medium };
+  return (
+    <section data-testid="b-overdue-help" aria-label={L(lang, "How to catch up", "Paano makahabol sa bayad")} style={box}>
+      <div style={{ fontSize:fz(15), color:G.textStrong, fontFamily:"'Inter', sans-serif", fontWeight:700, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+        {L(lang, "How to catch up", "Paano makahabol sa bayad")}
+        {stage && <BorrowerPill tone={stage.tone} label={L(lang, stage.en, stage.fil)} />}
+      </div>
+      <div data-testid="b-overdue-amount" style={{ marginTop:8 }}>
+        <b style={{ color:G.textStrong, fontVariantNumeric:"tabular-nums" }}>{formatPeso(info.amountPastDue)}</b>{" "}
+        {L(lang, `to catch up (${info.missedCount} instalment${info.missedCount === 1 ? "" : "s"} due before today). The oldest was due on ${formatDateLong(info.firstMissedDue)}.`,
+                 `ang kailangang habulin (${info.missedCount} hulog na dapat bago ngayong araw). Ang pinakamatanda ay dapat noong ${formatDateLong(info.firstMissedDue)}.`)}
+      </div>
+      <div style={h}>{L(lang, "Penalty", "Multa")}</div>
+      <div data-testid="b-overdue-penalty">
+        {b.rows.length === 0
+          ? L(lang, "No penalty has built up yet.", "Wala pang naiipong multa.")
+          : <>
+              {L(lang, `As of today the penalty is ${formatPeso(b.total)}; ${formatPeso(b.posted)} of it has been added to your balance.`,
+                       `Sa araw na ito, ang multa ay ${formatPeso(b.total)}; ${formatPeso(b.posted)} nito ay naidagdag na sa iyong balanse.`)}
+              <ul style={{ margin:"6px 0 0", paddingLeft:18, fontVariantNumeric:"tabular-nums" }}>
+                {b.rows.map(r => (
+                  <li key={r.instalment}>{L(lang,
+                    `Due ${formatDateLong(r.dueDate)}: ${rate}% of ${formatPeso(r.unpaid)} × ${r.weeks} week${r.weeks === 1 ? "" : "s"} = ${formatPeso(r.penalty)}`,
+                    `Dapat noong ${formatDateLong(r.dueDate)}: ${rate}% ng ${formatPeso(r.unpaid)} × ${r.weeks} linggo = ${formatPeso(r.penalty)}`)}</li>
+                ))}
+              </ul>
+            </>}
+        <div style={{ marginTop:6, color:G.textMuted }}>{penaltySentence(lang)}</div>
+      </div>
+      <div style={h}>{L(lang, "Where to pay, and who to ask", "Saan magbabayad, at sino ang tatanungin")}</div>
+      <div>
+        {L(lang, "Pay at the cooperative office or to your collector. ", "Magbayad sa opisina ng kooperatiba o sa iyong collector. ")}
+        {L(lang, `If you cannot pay in full, tell ${officer || "your Coop Officer"} as early as you can so the office can talk to you.`,
+                 `Kung hindi mo mababayaran nang buo, sabihin ${officer ? `kay ${officer}` : "sa iyong Coop Officer"} sa lalong madaling panahon para makausap ka ng opisina.`)}
+      </div>
+    </section>
+  );
+}
+
+// R8: "12 days late · ₱3,300 past due" for a late loan, "" otherwise. Used by every list, so they agree.
+const lateLine = (d, lang = "en") => d && d.daysLate > 0
+  ? (lang === "fil" ? `${d.daysLate} araw na huli · ${formatPeso(d.amountPastDue)} ang lampas na sa petsa`
+                    : `${d.daysLate} day${d.daysLate === 1 ? "" : "s"} late · ${formatPeso(d.amountPastDue)} past due`)
+  : "";
+
+// <collection-cases>
+// R8 (21 Dec): the follow-up log. A contact (call, visit, message, note) or a promise to pay is an entry
+// of its own, with who and when; entries are never edited, a correction is a new entry. Whether a promise
+// was kept is worked out from the payments, not typed. The same block sits in
+// backend/src/lib/delinquency.js (after the delinquency block); tests keep the two copies identical.
+const ACTION_TYPES = Object.freeze({
+  call:    Object.freeze({ en: "Call",           fil: "Tawag" }),
+  visit:   Object.freeze({ en: "Visit",          fil: "Dalaw" }),
+  message: Object.freeze({ en: "Message",        fil: "Mensahe" }),
+  promise: Object.freeze({ en: "Promise to pay", fil: "Pangako na magbabayad" }),
+  note:    Object.freeze({ en: "Note",           fil: "Tala" }),
+});
+const ACTION_OUTCOMES = Object.freeze({
+  reached:      Object.freeze({ en: "Reached the borrower", fil: "Nakausap ang nanghiram" }),
+  no_answer:    Object.freeze({ en: "No answer",            fil: "Walang sumagot" }),
+  wrong_number: Object.freeze({ en: "Wrong number",         fil: "Maling numero" }),
+  refused:      Object.freeze({ en: "Refused or disputes it", fil: "Tumanggi o hindi sang-ayon" }),
+  other:        Object.freeze({ en: "Other",                fil: "Iba pa" }),
+});
+const CASE_GROUPS = Object.freeze({
+  broken:         Object.freeze({ en: "Broken promises",       fil: "Nasirang pangako" }),
+  promised_today: Object.freeze({ en: "Promised to pay today", fil: "Nangakong magbabayad ngayon" }),
+  follow_up:      Object.freeze({ en: "Follow-up due",         fil: "Kailangang sundan" }),
+});
+const NEXT_CONTACT_DAYS = 3;        // when the officer sets no date, the case comes back after this many days
+const MAX_PROMISE_AHEAD_DAYS = 90, MAX_NEXT_ACTION_AHEAD_DAYS = 180, MAX_PROMISE_PESOS = 100000;
+
+const caAddDays = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+const caIsDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && caAddDays(v, 0) === v;
+
+/**
+ * Checks one entry before it is saved: the same rules in the browser and on the server.
+ * raw: { type, outcome, note, promisedDate, promisedAmount, nextActionDate }; today: "YYYY-MM-DD".
+ * → { ok: true, value } with the date to come back filled in, or { ok: false, error }.
+ */
+function checkCollectionAction(raw, today) {
+  const r = raw || {};
+  const type = String(r.type || "");
+  if (!ACTION_TYPES[type]) return { ok: false, error: "Choose what was done: call, visit, message, promise to pay or note." };
+  const note = String(r.note == null ? "" : r.note).trim();
+  if (note.length > 500) return { ok: false, error: "Keep the note to 500 characters." };
+  let outcome = null, promisedDate = null, promisedAmount = null;
+  if (type === "call" || type === "visit" || type === "message") {
+    outcome = String(r.outcome || "");
+    if (!ACTION_OUTCOMES[outcome]) return { ok: false, error: "Choose what happened." };
+    if ((outcome === "refused" || outcome === "other") && note.length < 3) return { ok: false, error: "Add a short note about what was said." };
+  } else if (type === "note") {
+    if (note.length < 3) return { ok: false, error: "Write the note (at least 3 characters)." };
+  } else {
+    promisedDate = String(r.promisedDate || "");
+    if (!caIsDate(promisedDate)) return { ok: false, error: "Enter the date the borrower promised to pay." };
+    if (promisedDate < today) return { ok: false, error: "The promised date cannot be in the past." };
+    if (promisedDate > caAddDays(today, MAX_PROMISE_AHEAD_DAYS)) return { ok: false, error: `A promise more than ${MAX_PROMISE_AHEAD_DAYS} days away is not a promise to follow up. Choose a nearer date.` };
+    promisedAmount = Math.round(Number(r.promisedAmount) * 100) / 100;
+    if (!(promisedAmount > 0) || promisedAmount > MAX_PROMISE_PESOS) return { ok: false, error: "Enter the amount the borrower promised to pay." };
+  }
+  let nextActionDate = r.nextActionDate ? String(r.nextActionDate) : "";
+  if (nextActionDate) {
+    if (!caIsDate(nextActionDate)) return { ok: false, error: "Enter the follow-up date as a date." };
+    if (nextActionDate < today) return { ok: false, error: "The follow-up date cannot be in the past." };
+    if (nextActionDate > caAddDays(today, MAX_NEXT_ACTION_AHEAD_DAYS)) return { ok: false, error: "Choose a nearer follow-up date." };
+  } else {
+    // Every entry says when the case comes back, so a loan never drops off the list after one call.
+    nextActionDate = type === "promise" ? caAddDays(promisedDate, 1) : caAddDays(today, NEXT_CONTACT_DAYS);
+  }
+  return { ok: true, value: { type, outcome, note: note || null, promisedDate, promisedAmount, nextActionDate } };
+}
+
+/**
+ * "kept" once the payments made since the promise was logged add up to the amount promised;
+ * otherwise "open" up to and including the promised date, "broken" after it.
+ * promise: { date, promisedDate, promisedAmount }; payments: [{ date, amount }].
+ */
+function promiseStatusOf(promise, payments, today) {
+  const since = String(promise.date || "");
+  const paid = (Array.isArray(payments) ? payments : []).filter((p) => p && String(p.date) >= since).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  if (paid + 0.005 >= Number(promise.promisedAmount)) return "kept";
+  return promise.promisedDate < today ? "broken" : "open";
+}
+
+/**
+ * One loan as a case: its lateness, the last entry, the latest promise and whether it needs work today.
+ * loan: the delinquencyOf() fields plus actions [{ id, type, date, at, nextActionDate, promisedDate, promisedAmount }]
+ * and paymentHistory [{ date, amount }].
+ * group: "broken" (a promise passed with no payment and nobody has been in touch since), "promised_today",
+ * "follow_up" (never contacted, or the date to come back has arrived), or null (up to date, or waiting on a promise).
+ */
+function caseOf(loan, today) {
+  const delinquency = delinquencyOf(loan, today);
+  const actions = (Array.isArray(loan && loan.actions) ? loan.actions : []).slice()
+    .sort((a, b) => String(b.at || b.date || "").localeCompare(String(a.at || a.date || "")) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const last = actions[0] || null;
+  const promise = actions.find((a) => a.type === "promise") || null;
+  const promiseStatus = promise ? promiseStatusOf(promise, loan.paymentHistory, today) : null;
+  let group = null;
+  if (delinquency.daysLate > 0) {
+    const handled = promise && actions.some((a) => a !== promise && String(a.date) > promise.promisedDate);   // someone got in touch after it broke
+    if (promiseStatus === "broken" && !handled) group = "broken";
+    else if (promiseStatus === "open") group = promise.promisedDate === today ? "promised_today" : null;
+    else if (!last || (last.nextActionDate && last.nextActionDate <= today)) group = "follow_up";
+  }
+  return { delinquency, actions, last, promise, promiseStatus, group };
+}
+
+/** A reminder an officer can send from their own phone. amount and date arrive already formatted. */
+function collectionMessage(lang, { name, amount, date }) {
+  return lang === "fil"
+    ? `Magandang araw po, ${name}. Paalala mula sa Dagdag Puhunan (Lungsod ng San Pedro): ang bayad ninyong ${amount} ay dapat noong ${date}. Mangyaring magbayad sa opisina ng kooperatiba o sa inyong collector. Kung kailangan ninyo kaming makausap, mag-reply o tumawag po. Salamat po.`
+    : `Hello ${name}. This is a reminder from Dagdag Puhunan (City of San Pedro): your payment of ${amount} was due on ${date}. Please pay at the cooperative office or to your collector. If you need to talk to us, please reply or call. Thank you.`;
+}
+// </collection-cases>
+
 // IMP-05: names compared as people type them from a form: case, full stops,
 // accents and extra spaces do not make a different person.
 const personKey = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -3727,7 +3947,23 @@ function demoRepayments(today = todayISO()) {
   const off = Math.max(0, daysBetween(DEMO_ANCHOR, today));
   const appBy = Object.fromEntries(MOCK_APPLICATIONS.map(a => [a.ref, a]));
   const seq = { n: Math.max(0, ...MOCK_REPAYMENTS.flatMap(r => (r.paymentHistory || []).map(p => Number(String(p.paymentId || "").replace(/\D/g, "").slice(-6)) || 0))) };
-  return MOCK_REPAYMENTS.map(r => demoLoanHistory(r, appBy[r.ref], off, today, seq));
+  return withDemoFollowUps(MOCK_REPAYMENTS.map(r => demoLoanHistory(r, appBy[r.ref], off, today, seq)), today);
+}
+// R8 · DEMO DATA: a few late loans already carry follow-ups, so every group on the work list can be seen:
+// never contacted, called with no answer, a promise that broke, a promise due today, a visit that went well.
+function withDemoFollowUps(loans, today) {
+  const late = loans.filter(l => delinquencyOf(l, today).daysLate > 0).sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
+  const entry = (loan, n, type, daysAgo, more) => ({ id: `DEMO-${loan.id}-${n}`, type, outcome: null, note: null, promisedDate: null, promisedAmount: null,
+    date: shiftISO(today, -daysAgo), at: `${shiftISO(today, -daysAgo)}T0${1 + n}:30:00.000Z`, by: "Jose Reyes", nextActionDate: shiftISO(today, 3 - daysAgo), ...more });
+  const plans = [
+    () => [],
+    (l) => [entry(l, 1, "call", 5, { outcome: "no_answer", nextActionDate: shiftISO(today, -2) })],
+    (l) => [entry(l, 1, "promise", 6, { promisedDate: shiftISO(today, -2), promisedAmount: Number(l.due) || 500, nextActionDate: shiftISO(today, -1), note: "Said the stall income comes in on Friday." })],
+    (l) => [entry(l, 1, "promise", 1, { promisedDate: today, promisedAmount: Number(l.due) || 500, nextActionDate: shiftISO(today, 1) })],
+    (l) => [entry(l, 1, "visit", 1, { outcome: "reached", note: "At the stall. Will bring the payment to the office.", nextActionDate: shiftISO(today, 2) })],
+  ];
+  const byId = new Map(late.map((l, i) => [l.id, plans[i % plans.length](l)]));
+  return loans.map(l => ({ ...l, actions: byId.get(l.id) || [] }));
 }
 
 // N1 · demo sales for Kuwaderno AI: the twelve months before this one, for
@@ -4477,6 +4713,12 @@ const mapBorrower = (r, apps = []) => ({
   applicationRefs: apps.filter(a => a.borrowerDbId === r.id).map(a => a.ref),
   createdFrom: r.created_from || null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
+// R8 (migration 025): one entry of the follow-up log.
+const mapAction = a => ({
+  id: a.id, type: a.action_type, outcome: a.outcome || null, note: a.note || null,
+  promisedDate: a.promised_date || null, promisedAmount: a.promised_amount == null ? null : Number(a.promised_amount),
+  nextActionDate: a.next_action_date, date: a.logged_on, at: a.created_at, by: a.logged_by || "",
+});
 const mapRep = r => ({
   id: r.id, ref: r.ref, name: r.name || "", barangay: r.barangay || "",
   loaned: Number(r.loaned), paid: Number(r.paid), balance: Number(r.balance),
@@ -4485,6 +4727,7 @@ const mapRep = r => ({
   penaltyTotal: Number(r.penalty_total || 0),
   plansOpen: (r.repayment_plans || []).filter(p => p.status === "Proposed").length,   // N1
   penalties: (r.penalties || []).map(p => ({ id: p.id, amount: Number(p.amount), reason: p.reason, date: p.applied_on, by: p.applied_by })),
+  actions: (r.collection_actions || []).map(mapAction),      // R8: staff only; a borrower's list has none
   paymentHistory: (r.payments || []).slice().sort((x, y) => String(x.paid_on).localeCompare(String(y.paid_on)))
     .map(p => ({ paymentId: p.payment_ref, receipt: p.receipt_no, date: p.paid_on, amount: Number(p.amount),
                  method: p.method, recordedBy: p.recorded_by, balanceAfter: Number(p.balance_after) })),
@@ -5657,6 +5900,28 @@ function useAppStore(currentUser) {
       penaltyTotal: +((x.penaltyTotal || 0) + amount).toFixed(2), penalties: [...(x.penalties || []), entry] } : x));
     addLog(`Applied penalty ${formatPeso(amount)} — ${why}`, r.ref, { module:"Collections" });
     pushNotif("Penalty Applied", `${r.ref} — ${formatPeso(amount)} penalty added to balance: ${why}.`, "accounts");
+    return entry;
+  });
+
+  // R8 · the follow-up log (migration 025). A contact or a promise to pay is an entry of its own, never edited;
+  // the same checks as the server run here in both modes. Whether a promise was kept is worked out from the payments.
+  const logCollectionAction = (repayId, raw = {}) => guard(`act:${repayId}`, async () => {
+    if (!requireCap("payment.record", "logging a follow-up")) return null;
+    const r = repayments.find(x => x.id === repayId);
+    if (!r) throw new Error("Loan account not found.");
+    if (r.status === "Closed" || r.balance <= 0) throw new Error("This loan is paid in full. There is nothing to follow up.");
+    const checked = checkCollectionAction(raw, todayISO());
+    if (!checked.ok) throw new Error(checked.error);
+    const v = checked.value;
+    let entry = { id: `ACT-${Date.now()}`, ...v, date: todayISO(), at: new Date().toISOString(), by: currentUser?.name || "System" };
+    if (live()) {
+      const res = await api.post(`/loans/${encodeURIComponent(repayId)}/actions`, { ...raw });
+      if (!res.ok) throw new Error(res.error);
+      if (res.data?.data) entry = mapAction(res.data.data);
+      scheduleReload();
+    }
+    setRepayments(prev => prev.map(x => x.id === repayId ? { ...x, actions: [entry, ...(x.actions || [])] } : x));
+    addLog(`Logged follow-up: ${ACTION_TYPES[v.type].en}${v.outcome ? ` (${ACTION_OUTCOMES[v.outcome].en})` : ""}${v.promisedDate ? ` — ${formatPeso(v.promisedAmount)} by ${v.promisedDate}` : ""}`, r.ref, { module:"Collections" });
     return entry;
   });
 
@@ -7312,7 +7577,7 @@ function useAppStore(currentUser) {
     attachAppDocument, readAppDocument, loadAppDocuments, loanEligibility,
     editRequests, requestEdit, decideEditRequest, closeEditRequest,
     updateAppStatus, addApp, forwardToCI, submitCI,
-    recordPayment, applyPenalty,
+    recordPayment, applyPenalty, logCollectionAction,
     salesLogs, repaymentPlans, loadCashflow, recordSales, readNotebookPhoto, proposeCashflowPlan, decideCashflowPlan, replyToCashflowPlan,   // N1 Kuwaderno AI
     evalResponses, myEvaluation, submitEvaluation, evaluationResults,   // P6 ISO/IEC 25010
     setMyTheme,                                                       // task 19 theme
@@ -12864,6 +13129,7 @@ function MsmeDashboard({ store = {}, onNav }) {
   // even before a staff session has updated the stored status.
   const missed = firstMissedDue(myRepay);
   const isOverdue = !!missed;
+  const lateInfo = delinquencyOf(myRepay, todayISO());       // R8: days late and the amount to catch up
   const isDueSoon = !isOverdue && myRepay?.dueDate && (() => { const d=daysBetween(todayISO(), myRepay.dueDate); return d >= 0 && d <= 7; })();
 
   // The four stat tiles under the banner. Everything comes from the loan's own schedule and payment
@@ -12957,7 +13223,7 @@ function MsmeDashboard({ store = {}, onNav }) {
             </span>
             <div style={{ flex:1, minWidth: isMobile ? "calc(100% - 60px)" : 0 }}>
               <div style={{ fontSize:fz(isMobile ? 15 : 16), fontWeight:700, letterSpacing:"-0.01em", color:ink, fontFamily:"'Inter', sans-serif" }}>{isOverdue ? t.alertLate : t.alertSoon}</div>
-              <div style={{ marginTop:2, fontSize:fz(13.5), lineHeight:1.5, color:G.textBody, ...F.body }}>{isOverdue ? t.overdueSince(formatDateLong(missed), daysOverdue(myRepay), formatPeso(myRepay.due)) : t.dueSoon(formatPeso(myRepay.due), formatDateLong(myRepay.dueDate))}</div>
+              <div style={{ marginTop:2, fontSize:fz(13.5), lineHeight:1.5, color:G.textBody, ...F.body }}>{isOverdue ? t.overdueSince(formatDateLong(missed), lateInfo.daysLate, formatPeso(lateInfo.amountPastDue), lateInfo.missedCount) : t.dueSoon(formatPeso(myRepay.due), formatDateLong(myRepay.dueDate))}</div>
             </div>
             {openLoan && <button type="button" onClick={openLoan} style={{ flexShrink:0, display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 16px", borderRadius:R.pill, cursor:"pointer",
                  border:"none", background: THEME.dark ? `${tone}33` : "#FFFFFF", color:ink, fontSize:fz(13), boxShadow: THEME.dark ? "none" : "0 1px 2px rgba(20,40,30,0.10)", ...F.medium }}>
@@ -12965,6 +13231,7 @@ function MsmeDashboard({ store = {}, onNav }) {
           </div>
         );
       })()}
+      {isOverdue && myRepay && <OverdueHelp repay={myRepay} info={lateInfo} lang={lang} isMobile={isMobile} officer={myApp?.officer} />}
 
       <BorrowerPanels summary={summaryCard} t={t} lang={lang} user={user} apps={apps} myApp={myApp} myRepay={myRepay} isOverdue={isOverdue} onNav={onNav} isMobile={isMobile} />
 
@@ -17624,11 +17891,179 @@ function FieldCollectionRun({ store = {} }) {
   );
 }
 
+// ─── R8 · A LATE LOAN AS A CASE ──────────────────────────────────────────────
+// What the officer sees for one late loan: how late, the suggested next step, a place to log what was done
+// or promised, a reminder to send from their own phone, and the history. The rules are caseOf() and
+// checkCollectionAction() in the shared block; nothing here decides who is late or whether a promise was kept.
+const outcomeLabel = (type, outcome) => (type === "message"
+  ? { reached: "Replied", no_answer: "No reply yet", wrong_number: "Wrong number" }[outcome]
+  : null) || (ACTION_OUTCOMES[outcome] || {}).en || "";
+const agoText = (iso, today) => { const n = daysBetween(iso, today); return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const actionText = (a, today) => a.type === "promise"
+  ? `Promised ${formatPeso(a.promisedAmount)} by ${formatDateLong(a.promisedDate)}`
+  : `${ACTION_TYPES[a.type].en}${a.outcome ? ` · ${outcomeLabel(a.type, a.outcome)}` : ""}`;
+const PROMISE_PILL = { open: { tone: "blue", label: "Promise open" }, kept: { tone: "green", label: "Promise kept" }, broken: { tone: "red", label: "Promise broken" } };
+
+/** Two short lines under a late loan: where its promise stands, and what was done last. */
+function CaseLine({ c, today }) {
+  const last = c.last;
+  return (
+    <div data-testid="collect-case" style={{ marginTop:6, display:"grid", gap:4, justifyItems:"start" }}>
+      {c.promise && <BorrowerPill tone={PROMISE_PILL[c.promiseStatus].tone} label={PROMISE_PILL[c.promiseStatus].label} />}
+      <span data-testid="collect-last" style={{ fontSize:fz(12), color:G.textMuted, ...F.body }}>
+        {last ? `${actionText(last, today)} · ${agoText(last.date, today)}` : "Not contacted yet"}
+      </span>
+    </div>
+  );
+}
+
+function CaseDialog({ repay, app, store, onClose }) {
+  const { isMobile } = useResponsive();
+  const today = todayISO();
+  const c = caseOf(repay, today);
+  const d = c.delinquency;
+  const stage = d.stage && d.stage !== "due_soon" ? delinquencyStage(d.stage) : null;
+  const blank = { type: "call", outcome: "", note: "", promisedDate: "", promisedAmount: String(repay.due || ""), nextActionDate: "" };
+  const [f, setF] = useState(blank);
+  const [saved, setSaved] = useState("");
+  const set = (k, v) => { setSaved(""); setF(p => ({ ...p, [k]: v })); };
+  const busy = store.isBusy?.(`act:${repay.id}`);
+  const err = store.lastError?.key === `act:${repay.id}` ? store.lastError : null;
+  const save = async (raw) => {
+    const done = await store.logCollectionAction?.(repay.id, raw);
+    if (!done) return;                                  // the reason is shown above; the form stays as it is
+    setF(blank); setSaved(`Saved: ${actionText(done, today)}.`);
+  };
+  const contact = String(app?.contact || "").trim();
+  const dial = contact.replace(/[^\d+]/g, "");
+  const [msgLang, setMsgLang] = useState("en");
+  const [copied, setCopied] = useState("");
+  const [msg, setMsg] = useState(null);
+  const msgText = msg ?? collectionMessage(msgLang, { name: repay.name, amount: formatPeso(d.amountPastDue || repay.due), date: formatDateLong(d.firstMissedDue || repay.dueDate) });
+  const lbl = { fontSize:fz(13), color:G.textBody, display:"block", marginBottom:6, ...F.medium };
+  const contactType = f.type === "call" || f.type === "visit" || f.type === "message";
+  const needsNote = f.type === "note" || f.outcome === "refused" || f.outcome === "other";
+  const chips = (items, value, onPick, testPrefix) => (
+    <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+      {items.map(([k, label]) => <ClxChip key={k} on={value === k} testId={`${testPrefix}-${k}`} onClick={() => onPick(k)}>{label}</ClxChip>)}
+    </div>
+  );
+  return (
+    <Modal soft onClose={onClose} title={`Follow up \u2014 ${repay.name}`}>
+      <div data-testid="case-dialog" style={{ display:"grid", gap:16 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+          <span style={{ fontSize:fz(12.5), color:G.textMuted, ...F.figure }}>{repay.ref}</span>
+          {stage && <BorrowerPill tone={stage.tone} label={stage.en} />}
+          {c.promise && <BorrowerPill tone={PROMISE_PILL[c.promiseStatus].tone} label={PROMISE_PILL[c.promiseStatus].label} />}
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(3, minmax(0,1fr))", gap:10 }}>
+          <ClxFigure label="Days late" value={d.daysLate > 0 ? d.daysLate : "Not late"} tone={d.daysLate > 30 ? "red" : "amber"} />
+          <ClxFigure label="Past due" value={formatPeso(d.amountPastDue)} tone="amber" />
+          <ClxFigure label="Outstanding" value={formatPeso(repay.balance)} tone="blue" />
+        </div>
+        {stage && (
+          <ClxNote tone={stage.tone === "red" ? "red" : "amber"} icon="alert" testId="case-next">
+            <strong style={F.bold}>Suggested next step.</strong> {stage.next}
+            <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>This is the system's default. The City will confirm how it wants late loans handled.</div>
+          </ClxNote>
+        )}
+
+        <section aria-label="Log what happened" style={{ display:"grid", gap:12 }}>
+          <h3 style={{ margin:0, fontSize:fz(15), color:G.textStrong, ...F.bold }}>Log what happened</h3>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+            <ClxPillBtn testId="case-quick-noanswer" disabled={busy} onClick={() => save({ type: "call", outcome: "no_answer" })}>Called, no answer</ClxPillBtn>
+            <ClxPillBtn testId="case-quick-reached" disabled={busy} onClick={() => save({ type: "call", outcome: "reached" })}>Called, reached them</ClxPillBtn>
+          </div>
+          {chips(Object.entries(ACTION_TYPES).map(([k, v]) => [k, v.en]), f.type, k => setF(p => ({ ...p, type: k, outcome: "" })), "case-type")}
+          {contactType && (
+            <div>
+              <span style={lbl}>What happened</span>
+              {chips(["reached", "no_answer", "wrong_number", "refused", "other"].map(k => [k, outcomeLabel(f.type, k)]), f.outcome, k => set("outcome", k), "case-outcome")}
+            </div>
+          )}
+          {f.type === "promise" && (
+            <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:12 }}>
+              <div>
+                <label htmlFor="case-promised-date" style={lbl}>Promised to pay on</label>
+                <input id="case-promised-date" data-testid="case-promised-date" type="date" min={today} max={shiftISO(today, MAX_PROMISE_AHEAD_DAYS)} value={f.promisedDate} onChange={e => set("promisedDate", e.target.value)} style={css.input({ minHeight:44 })} />
+              </div>
+              <div>
+                <label htmlFor="case-promised-amount" style={lbl}>Amount promised (PHP)</label>
+                <input id="case-promised-amount" data-testid="case-promised-amount" type="number" min="1" step="1" value={f.promisedAmount} onChange={e => set("promisedAmount", e.target.value)} style={css.input({ minHeight:44, fontVariantNumeric:"tabular-nums" })} />
+              </div>
+            </div>
+          )}
+          <div>
+            <label htmlFor="case-note" style={lbl}>{needsNote ? "Note" : "Note (optional)"}</label>
+            <textarea id="case-note" data-testid="case-note" rows={2} maxLength={500} value={f.note} onChange={e => set("note", e.target.value)} style={css.input({ minHeight:64, resize:"vertical", fontFamily:"inherit" })} />
+          </div>
+          <div style={{ maxWidth: isMobile ? "none" : 260 }}>
+            <label htmlFor="case-next" style={lbl}>Come back to this on (optional)</label>
+            <input id="case-next" data-testid="case-next-date" type="date" min={today} value={f.nextActionDate} onChange={e => set("nextActionDate", e.target.value)} style={css.input({ minHeight:44 })} />
+            <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>{f.nextActionDate ? "" : f.type === "promise" && f.promisedDate ? "If left blank: the day after the promised date." : `If left blank: in ${NEXT_CONTACT_DAYS} days.`}</div>
+          </div>
+          {err && <BorrowerAlert tone="#DC4B4B" icon="alert" role="alert" testId="case-error" title={err.message} />}
+          {saved && <ClxNote tone="green" icon="check" testId="case-saved">{saved}</ClxNote>}
+          <ClxMainBtn disabled={busy} onClick={() => save(f)}>{busy ? "Saving\u2026" : "Save to the log"}</ClxMainBtn>
+        </section>
+
+        <section aria-label="Remind the borrower" style={{ display:"grid", gap:10 }}>
+          <h3 style={{ margin:0, fontSize:fz(15), color:G.textStrong, ...F.bold }}>Remind the borrower</h3>
+          <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+            {[["en", "English"], ["fil", "Filipino"]].map(([k, label]) => <ClxChip key={k} on={msgLang === k} testId={`case-lang-${k}`} onClick={() => { setMsgLang(k); setMsg(null); }}>{label}</ClxChip>)}
+            <span style={{ fontSize:fz(13), color:G.textBody, ...F.body }}>{contact ? <>To <a href={`tel:${dial}`} style={{ color:"inherit", ...F.medium }}>{contact}</a></> : "No contact number is on file."}</span>
+          </div>
+          <textarea aria-label="Reminder message" data-testid="case-message" rows={4} value={msgText} onChange={e => setMsg(e.target.value)} style={css.input({ minHeight:96, resize:"vertical", fontFamily:"inherit" })} />
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+            {dial.replace(/\D/g, "").length >= 7 && (
+              <a data-testid="case-sms" href={`sms:${dial}?body=${encodeURIComponent(msgText)}`}
+                style={{ display:"inline-flex", alignItems:"center", minHeight:40, padding:"0 16px", borderRadius:R.pill, background:`${clxAccent()}1A`, color:clxAccent(), textDecoration:"none", fontSize:fz(13), ...F.medium }}>Open in Messages</a>
+            )}
+            <ClxPillBtn tone="grey" testId="case-copy" onClick={async () => {
+              let ok = false; try { await navigator.clipboard.writeText(msgText); ok = true; } catch {}
+              setCopied(ok ? "ok" : "no"); setTimeout(() => setCopied(""), ok ? 1600 : 4000);
+            }}>{copied === "ok" ? "Copied" : copied === "no" ? "Copy is not available here" : "Copy message"}</ClxPillBtn>
+          </div>
+          <div style={{ fontSize:fz(12), color:G.textMuted }}>Sending it is up to you. Then log it above as a message, so the next officer knows.</div>
+        </section>
+
+        <section aria-label="History" style={{ display:"grid", gap:8 }}>
+          <h3 style={{ margin:0, fontSize:fz(15), color:G.textStrong, ...F.bold }}>History</h3>
+          {c.actions.length === 0 ? (
+            <div data-testid="case-empty" style={{ fontSize:fz(13), color:G.textMuted, ...F.body }}>Nobody has logged a follow-up on this loan yet.</div>
+          ) : (
+            <ol data-testid="case-history" style={{ listStyle:"none", margin:0, padding:0, display:"grid", gap:10 }}>
+              {c.actions.map(a => {
+                const st = a.type === "promise" ? promiseStatusOf(a, repay.paymentHistory, today) : null;
+                return (
+                  <li key={a.id} style={{ padding:"10px 12px", borderRadius:R.sm, background: THEME.dark ? "rgba(255,255,255,0.05)" : "#F3F7F4" }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+                      <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.bold }}>{actionText(a, today)}</span>
+                      {st && <BorrowerPill tone={PROMISE_PILL[st].tone} label={PROMISE_PILL[st].label} />}
+                    </div>
+                    {a.note && <div style={{ fontSize:fz(13), color:G.textBody, marginTop:4, overflowWrap:"anywhere", ...F.body }}>{a.note}</div>}
+                    <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>{a.by || "—"} · {formatDateLong(a.date)} · back to it {formatDateLong(a.nextActionDate)}</div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
 function CollectionsPage({ store = {} }) {
   const { isMobile } = useResponsive();
   const { repayments: payments = [], apps = [], recordPayment, applyPenalty,
           pendingPayment, clearPendingPayment,
           isBusy = () => false, lastError, clearError } = store;
+  // R8: the work list (follow-up due, promised today, broken promises) and the case dialog for one loan.
+  const [fGroup, setFGroup] = useState("all");
+  const [caseId, setCaseId] = useState(null);
+  const todayStr = todayISO();
+  const cs = r => caseOf(r, todayStr);
   // Recording a payment is irreversible and moves money against a borrower's
   // record, so it is confirmed. Reads and filters stay frictionless.
   const [mode, setMode]             = useState("counter");   // counter | field
@@ -17669,13 +18104,20 @@ function CollectionsPage({ store = {} }) {
     const g = String(store.search || "").trim().toLowerCase();
     if (g && !(`${r.ref} ${r.name} ${addressFromApps(apps, r.ref)}`.toLowerCase().includes(g))) return false;
     if (fStatus!=="all" && r.status!==fStatus) return false;
+    if (fGroup!=="all" && cs(r).group!==fGroup) return false;
     return true;
   // IMP-19 · H7: the collector starts with what is late, longest first, then
   // what falls due soonest; a reference-number order hid the urgent accounts.
   }).sort((a, b) => (daysOverdue(b) - daysOverdue(a)) || String(a.dueDate || "9").localeCompare(String(b.dueDate || "9")));
   // S1: paged; the order (latest overdue first) is unchanged.
   const tableTop = useRef(null);
-  const pg = usePaged(rows, { id: "collections", resetKey: `${query}|${fStatus}|${store.search || ""}`, match: (r, d) => (d.ref && r.ref === d.ref) || (d.name && r.name === d.name) });
+  const pg = usePaged(rows, { id: "collections", resetKey: `${query}|${fStatus}|${fGroup}|${store.search || ""}`, match: (r, d) => (d.ref && r.ref === d.ref) || (d.name && r.name === d.name) });
+  const groupCount = g => open.filter(r => cs(r).group === g).length;
+  const caseRow = caseId == null ? null : payments.find(x => x.id === caseId);
+  const followBtn = (r, block) => {
+    const n = (r.actions || []).length;
+    return <ClxPillBtn tone="grey" testId="collect-follow" ariaLabel={`Follow up ${r.name}`} onClick={()=>setCaseId(r.id)} block={block}>{n ? `Follow up (${n})` : "Follow up"}</ClxPillBtn>;
+  };
 
   const accent = clxAccent();
   const todayRows  = open.filter(r => r.dueDate === todayISO());
@@ -17683,8 +18125,10 @@ function CollectionsPage({ store = {} }) {
   const lateAmount = lateRows.reduce((t, r) => t + (Number(r.due) || 0), 0);
   const busyOf = r => isBusy(`pay:${r.id}`);
   const startPay = r => { setConfirmPay(r); setPayForm(null); };
-  const dueTone = r => r.status === "Overdue" ? "amber" : "blue";
-  const dueLabel = r => r.status === "Overdue" ? "Overdue" : (r.dueDate === todayISO() ? "Due today" : "Due next");
+  // R8: a late loan shows its stage (Late, Overdue, Seriously overdue, For review), not just "Overdue".
+  const dl = r => delinquencyOf(r, todayISO());
+  const dueTone = r => { const d = dl(r); return d.daysLate > 0 ? delinquencyStage(d.stage).tone : "blue"; };
+  const dueLabel = r => { const d = dl(r); return d.daysLate > 0 ? delinquencyStage(d.stage).en : (r.dueDate === todayISO() ? "Due today" : "Due next"); };
   const recordBtn = (r, block) => (
     <ClxPillBtn testId="collect-record" disabled={busyOf(r)} onClick={()=>startPay(r)} block={block}>
       {busyOf(r) ? "Recording\u2026" : "Record payment"}
@@ -17739,6 +18183,15 @@ function CollectionsPage({ store = {} }) {
         </div>
       )}
 
+      {mode === "counter" && lateRows.length > 0 && (
+        <div role="group" aria-label="Work to do today" data-testid="collect-work" style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+          <span style={{ fontSize:fz(13), color:G.textBody, ...F.medium }}>Work today</span>
+          {[["follow_up","Follow-up due",CLX_TONE.amber],["promised_today","Promised to pay today",CLX_TONE.blue],["broken","Broken promises",CLX_TONE.red]].map(([k,label,dot])=>(
+            <ClxChip key={k} on={fGroup===k} dot={dot} testId={`collect-group-${k}`} onClick={()=>setFGroup(fGroup===k ? "all" : k)}>{label} ({groupCount(k)})</ClxChip>
+          ))}
+        </div>
+      )}
+
       {mode === "field" && <FieldCollectionRun store={store} />}
 
       {mode === "counter" && (<>
@@ -17760,9 +18213,11 @@ function CollectionsPage({ store = {} }) {
                   <ClxFigure label="Due date" value={formatDateLong(r.dueDate)} tone={r.status==="Overdue" ? "amber" : "blue"} />
                   <ClxFigure label="Amount due" value={formatPeso(r.due)} tone="green" />
                 </div>
-                {daysOverdue(r) > 0 && <div style={{ fontSize:fz(12.5), color:clxInk("amber"), marginTop:6, ...F.medium }}>{daysOverdue(r)} days late</div>}
+                {dl(r).daysLate > 0 && <div data-testid="collect-late" style={{ fontSize:fz(12.5), color:clxInk(dueTone(r)), marginTop:6, ...F.medium }}>{lateLine(dl(r))}</div>}
+                {dl(r).daysLate > 0 && <CaseLine c={cs(r)} today={todayStr} />}
                 <div style={{ display:"flex", gap:8, marginTop:12, flexWrap:"wrap" }}>
                   <div style={{ flex:"1 1 140px" }}>{recordBtn(r, true)}</div>
+                  {(dl(r).daysLate > 0 || (r.actions||[]).length > 0) && <div style={{ flex:"1 1 110px" }}>{followBtn(r, true)}</div>}
                   {r.status==="Overdue" && <div style={{ flex:"1 1 110px" }}>{penaltyBtn(r, true)}</div>}
                 </div>
               </div>
@@ -17784,17 +18239,22 @@ function CollectionsPage({ store = {} }) {
                     <div style={{ color:G.textStrong, fontSize:fz(14), ...F.bold }}>{r.name}</div>
                     <div style={{ fontSize:fz(12), color:G.textMuted, ...F.figure }}>{r.ref}</div>
                   </td>
-                  <td style={clxTd("left", { whiteSpace:"nowrap", color: daysOverdue(r) ? clxInk("amber") : G.textBody })}>
+                  <td style={clxTd("left", { whiteSpace:"nowrap", color: dl(r).daysLate ? clxInk(dueTone(r)) : G.textBody })}>
                     {formatDateLong(r.dueDate)}
-                    {daysOverdue(r) > 0 && <span style={{ display:"block", fontSize:fz(12), ...F.medium }}>{daysOverdue(r)} days late</span>}
+                    {dl(r).daysLate > 0 && <span data-testid="collect-late" style={{ display:"block", fontSize:fz(12), ...F.medium }}>{dl(r).daysLate} day{dl(r).daysLate === 1 ? "" : "s"} late</span>}
                   </td>
                   <td style={clxTd("right", { color:G.textStrong, fontVariantNumeric:"tabular-nums", ...F.bold })}>{formatPeso(r.due)}</td>
-                  <td style={clxTd("left")}><BorrowerPill tone={dueTone(r)} label={dueLabel(r)} /></td>
+                  <td style={clxTd("left")}>
+                    <BorrowerPill tone={dueTone(r)} label={dueLabel(r)} />
+                    {dl(r).daysLate > 0 && <div data-testid="collect-past-due" style={{ fontSize:fz(12), color:G.textMuted, marginTop:4, ...F.body }}>{formatPeso(dl(r).amountPastDue)} past due</div>}
+                    {dl(r).daysLate > 0 && <CaseLine c={cs(r)} today={todayStr} />}
+                  </td>
                   <td style={clxTd("right", { whiteSpace:"nowrap" })}>
                     {/* P4 (27 Nov): the everyday action comes first; Penalty sits apart, so
                         the two are not pressed by mistake. */}
                     <span style={{ display:"inline-flex", alignItems:"center", gap:16 }}>
                       {recordBtn(r)}
+                      {(dl(r).daysLate > 0 || (r.actions||[]).length > 0) && followBtn(r)}
                       {r.status==="Overdue" && penaltyBtn(r)}
                     </span>
                   </td>
@@ -17812,6 +18272,8 @@ function CollectionsPage({ store = {} }) {
         <BorrowerAlert tone="#DC4B4B" icon="alert" role="alert" title={lastError.message} action="Dismiss" onAction={clearError} />
       )}
       </div>
+
+      {caseRow && <CaseDialog repay={caseRow} app={apps.find(a => a.ref === caseRow.ref)} store={store} onClose={()=>setCaseId(null)} />}
 
       {confirmPay && (
         <Modal soft onClose={()=>{ setConfirmPay(null); setPayForm(null); }}
@@ -18826,8 +19288,15 @@ function AccountsPage({ store = {} }) {
 
   const StatusPill = ({ r }) => {
     const st = paymentStatusOf(r);
-    const tone = { Paid:"green", Partial:"blue", Pending:"grey", Overdue:"amber" }[st] || "grey";
-    return <span data-testid="pay-status"><BorrowerPill tone={tone} label={st} /></span>;
+    const d = delinquencyOf(r, todayISO());
+    const stage = d.daysLate > 0 ? delinquencyStage(d.stage) : null;       // R8: Late, Overdue, Seriously overdue, For review
+    const tone = stage ? stage.tone : ({ Paid:"green", Partial:"blue", Pending:"grey", Overdue:"amber" }[st] || "grey");
+    return (
+      <span data-testid="pay-status">
+        <BorrowerPill tone={tone} label={stage ? stage.en : st} />
+        {stage && <span data-testid="pay-late" style={{ display:"block", marginTop:4, fontSize:fz(12), color:G.textMuted, ...F.body }}>{lateLine(d)}</span>}
+      </span>
+    );
   };
   const pctOf = (r) => (Number(r.loaned) > 0 ? Math.round(((Number(r.paid) || 0) / Number(r.loaned)) * 100) : 0);
   const sortOptions = [["dueDate","Due date"],["name","Borrower"],["ref","Loan reference"],["lastPayment","Date of payment"],["paid","Amount paid"],["balance","Outstanding"],["status","Payment status"]];
@@ -23860,7 +24329,9 @@ const BT = {
     rcTitle:"My recent applications", rcRef:"Reference no.", rcDate:"Date applied", rcStatus:"Status", rcAction:"Action", rcView:"View", rcAll:"View all",
     lkTitle:"Quick links", lkLoan:"Your payment schedule and receipts", lkApp:"Your application form and its decision", lkDocs:"The papers you need to submit", lkCalc:`Plan a new loan: monthly payment at ${termsText.interestSub("en").toLowerCase()}`, lkTour:"A short walk through your pages",
     stage:"Where your application is", officer:"Officer", officerSoon:"An officer will contact you",
-    overdueSince: (d, n, amt) => `Your payment of ${amt} due on ${d} has not been received (${n} days late). Please pay at the cooperative office or to your collector as soon as you can.`,
+    overdueSince: (d, n, amt, k = 1) => (k > 1
+      ? `${k} of your payments, ${amt} in all, have not been received. The oldest was due on ${d} (${n} days late).`
+      : `Your payment of ${amt} due on ${d} has not been received (${n} day${n === 1 ? "" : "s"} late).`) + " Please pay at the cooperative office or to your collector as soon as you can.",
     dueSoon: (amt, d) => `Your next payment of ${amt} is due on ${d}.`, alertLate:"Payment overdue", alertSoon:"Payment due soon",
     noAppYet:"You don't have a loan application yet.", noAppHead:["You don't have a", "loan application yet."], noAppIntro:"Start your journey towards business growth with the City's Zero-Interest Loan Program.", applyBtn:"Apply for a Loan", noAppSub:'Open "My Application" in the menu to see whether you can apply.',
     myApp:"My Application", myAppSub:"Your application, what it still needs, and whether you can apply",
@@ -23890,7 +24361,9 @@ const BT = {
     rcTitle:"Mga huling aplikasyon", rcRef:"Reference no.", rcDate:"Petsa ng aplikasyon", rcStatus:"Katayuan", rcAction:"Aksyon", rcView:"Tingnan", rcAll:"Tingnan lahat",
     lkTitle:"Mabilis na link", lkLoan:"Iskedyul ng bayad at mga resibo", lkApp:"Ang iyong application form at ang desisyon", lkDocs:"Ang mga papeles na kailangang isumite", lkCalc:`Magplano ng bagong loan: buwanang hulog nang ${termsText.noInterest("fil")}`, lkTour:"Maikling gabay sa iyong mga pahina",
     stage:"Nasaan na ang iyong aplikasyon", officer:"Opisyal", officerSoon:"Tatawagan ka ng isang opisyal",
-    overdueSince: (d, n, amt) => `Hindi pa natatanggap ang iyong bayad na ${amt} na dapat noong ${d} (${n} araw nang huli). Mangyaring magbayad sa opisina ng kooperatiba o sa iyong collector sa lalong madaling panahon.`,
+    overdueSince: (d, n, amt, k = 1) => (k > 1
+      ? `Hindi pa natatanggap ang ${k} mong bayad, ${amt} lahat. Ang pinakamatanda ay dapat noong ${d} (${n} araw nang huli).`
+      : `Hindi pa natatanggap ang iyong bayad na ${amt} na dapat noong ${d} (${n} araw nang huli).`) + " Mangyaring magbayad sa opisina ng kooperatiba o sa iyong collector sa lalong madaling panahon.",
     dueSoon: (amt, d) => `Ang susunod mong bayad na ${amt} ay dapat sa ${d}.`, alertLate:"Lampas na sa takdang petsa ang bayad", alertSoon:"Malapit na ang bayad",
     noAppYet:"Wala ka pang aplikasyon sa pautang.", noAppHead:["Wala ka pang aplikasyon", "sa pautang."], noAppIntro:"Simulan ang iyong paglalakbay tungo sa paglago ng negosyo sa Zero-Interest Loan Program ng Lungsod.", applyBtn:"Mag-apply ng Loan", noAppSub:'Buksan ang "Aking Aplikasyon" sa menu para malaman kung maaari kang mag-apply.',
     myApp:"Aking Aplikasyon", myAppSub:"Ang iyong aplikasyon, ang kulang pa, at kung maaari kang mag-apply",
