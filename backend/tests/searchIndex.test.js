@@ -95,7 +95,11 @@ test("typing a word brings up its quick filter", async () => {
   const g = await run("lgu_admin", "overdue");
   assert.equal(g[0].key, "shortcuts");
   const c = await run("coop_officer", "verif");
-  assert.ok(c[0].items.some((i) => i.go.page === "verification"));
+  const v = c[0].items.find((i) => i.id === "sc-verify");
+  assert.ok(v, "the shortcut is there for the Coop Officer");
+  assert.equal(v.go.page, "applications", "Verification is the Applications list now");
+  assert.equal(v.go.filter.papers, true, "on the files waiting for their papers");
+  assert.deepEqual(v.go.filter.refs, data.apps.filter((a) => a.status === "Pending" || a.status === "Under Verification").map((a) => a.ref));
 });
 
 test("a reference hit ranks above a name hit", async () => {

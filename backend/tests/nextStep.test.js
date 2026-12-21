@@ -70,7 +70,7 @@ test("R3 who takes a step and where it is taken come from the stage table, not f
 test("R3 each role sees its own next step: a button where it can act, the name of who acts where it cannot", () => {
   // Coop Officer: checks papers and investigates, opens the right tool on this application
   let n = NS.nextStep(app("Pending"), ctx("coop_officer"));
-  assert.strictEqual(n.mine, true); assert.deepStrictEqual(n.action, { page: "verification", args: { refs: ["DP-2026-0099"], openRef: "DP-2026-0099", label: "Check the papers: DP-2026-0099" }, text: "Check the papers" });
+  assert.strictEqual(n.mine, true); assert.deepStrictEqual(n.action, { page: "applications", args: { refs: ["DP-2026-0099"], openRef: "DP-2026-0099", label: "Check the papers: DP-2026-0099" }, text: "Check the papers" });
   n = NS.nextStep(app("Under CI"), ctx("coop_officer"));
   assert.strictEqual(n.action.page, "ci"); assert.strictEqual(n.action.args.openRef, "DP-2026-0099");
   // LGU Admin cannot check papers or investigate: no button, and the card names the Coop Officer
@@ -126,12 +126,11 @@ test("R3 'who does what' is read from one place: How the program works and the c
   assert.match(fnBody("HowItWorksPage"), /holdersOf\(g\.cap\)/);
 });
 
-test("R3 the Verification queue and the credit investigation open the application they are sent", () => {
-  const ver = fnBody("VerificationPage"), ci = fnBody("CIPage");
-  assert.match(ver, /nf\?\.page === "verification" && nf\.openRef && apps\.find\(x => x\.ref === nf\.openRef\)/);
-  assert.match(ver, /setOpenId\(a\.id\)/);
-  assert.match(ver, /data-verif-ref=\{cl\.ref\}/);
+test("R3 the Applications list and the credit investigation open the application they are sent", () => {
+  const apps = fnBody("ApplicationsPage"), ci = fnBody("CIPage");
+  assert.match(apps, /const ref = store\.navFilter\?\.page === "applications" && store\.navFilter\.openRef;/);
+  assert.match(apps, /if \(a\) setSelected\(a\);/);
   assert.match(ci, /nf\?\.page === "ci" && nf\.openRef\) setSelectedRef\(nf\.openRef\)/);
-  // what the card sends is what those pages read: the page ids the stage table names
-  assert.strictEqual(NAV.STAGE_GUIDE.Verification.page, "verification"); assert.strictEqual(NAV.STAGE_GUIDE.CI.page, "ci");
+  // what the card sends is what those pages read: the page ids the stage table names (the papers check is taken in the Applications page)
+  assert.strictEqual(NAV.STAGE_GUIDE.Verification.page, "applications"); assert.strictEqual(NAV.STAGE_GUIDE.CI.page, "ci");
 });

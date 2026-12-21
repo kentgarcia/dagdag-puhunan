@@ -209,6 +209,6 @@ test("R3 the window: an Investigation tab for whoever may read it, with the file
   assert.match(win, /const winTabs = isMsme \? \[\] : \[/);
   // the Next step card is given the tab ids, so its button can switch to this one
   assert.match(win, /<NextStepCard app=\{selected\} store=\{store\} tabs=\{winTabs\.map\(t => t\.id\)\} onTab=\{setWinTab\} \/>/);
-  // the page that remains: the Verification list still sends the officer to the page, with the application chosen
-  assert.match(fnBody("VerificationPage"), /<PapersCheck app=\{qaRow\} store=\{store\} onStarted=\{\(\) => \{ setOpenId\(null\); store\.nav\?\.\("ci"\); \}\} \/>/);
+  // the Verification list is gone: the window is the one place that starts the investigation from the papers
+  assert.doesNotMatch(JSX, /function VerificationPage/);
 });

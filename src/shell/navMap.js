@@ -19,6 +19,8 @@
 // merged into one page.
 
 /** The stages of one loan, in order. */
+import { PAPERS_OPEN } from "./papers.js";
+
 export const STAGES = ["Encoding", "Verification", "CI", "Approval", "Release", "Active", "Closed"];
 
 /** The name a stage is shown under where there is room for it ("CI" is the short form used in tight places). */
@@ -47,24 +49,25 @@ const item = (id, label, icon, tabs = null, extraAlso = []) => {
 const menu = (...items) => [{ group: "", items }];
 
 const HOME = item("dashboard", "Home", "dashboard");
-const APPS = (...tabs) => item("applications", "Applications", "applications", [["applications", "Applications"], ...tabs]);
+// retired: page ids that used to be pages of their own and now open inside this one (see PAGE_ALIASES); they stay in `also`.
+const APPS = (tabs, retired = []) => item("applications", "Applications", "applications", [["applications", "Applications"], ...tabs], retired);
 const LOANS = (...tabs) => item("accounts", "Loans", "accounts", [["accounts", "All accounts"], ...tabs]);
 const PEOPLE = item("borrowers", "Borrowers", "users", [["borrowers", "Borrowers"], ["map", "Borrower Map"]]);
 const INSIGHTS = item("monitoring", "Insights", "monitoring", [["monitoring", "Program Monitoring"], ["reports", "Reports"]]);
 const ADMIN = item("settings", "Admin", "settings", [["settings", "User Management"], ["logs", "Activity Logs"]]);
 
 export const NAV_ITEMS = {
-  lgu_admin: menu(HOME, APPS(["ci_reports", "CI Reports"]), LOANS(["collections", "To collect"]), PEOPLE, INSIGHTS, ADMIN),
+  lgu_admin: menu(HOME, APPS([["ci_reports", "CI Reports"]]), LOANS(["collections", "To collect"]), PEOPLE, INSIGHTS, ADMIN),
   coop_officer: menu(
     HOME,
-    APPS(["verification", "Verification"], ["ci", "Credit Investigation"], ["ci_reports", "CI Reports"]),
+    APPS([["ci", "Credit Investigation"], ["ci_reports", "CI Reports"]], ["verification"]),
     LOANS(["collections", "To collect"], ["ocr", "Ledger Digitizer"]),
     PEOPLE,
   ),
   // Oversight, not operations: the councilor sees every record the program produces and can act on none of them.
   city_councilor: menu(
     item("dashboard", "Home", "dashboard", [["dashboard", "Program dashboard"], ["councilor_dashboard", "Personal Fund"]]),
-    APPS(["ci_reports", "CI Reports"]),
+    APPS([["ci_reports", "CI Reports"]]),
     LOANS(),
     PEOPLE, INSIGHTS, ADMIN,
   ),
@@ -89,8 +92,27 @@ export const NAV_ITEMS = {
 /** The page ids a role's menu gives it, aliases included. */
 export const pagesOfMenu = (navItems) => new Set((navItems || []).flatMap((g) => g.items.flatMap((it) => [it.id, ...(it.also || [])])));
 
+// ── pages that moved inside another page ───────────────────────────────────────────────────────
+
+/**
+ * A page id that used to be a page of its own and now opens inside another. `to` is the page it opens; `filter` is what that page
+ * starts with. Saved links, tours, search results and Kausap's "Open" buttons that still say "verification" keep working.
+ * The Verification queue is the Applications list filtered to files whose papers are being checked.
+ */
+export const PAGE_ALIASES = {
+  verification: { to: "applications", filter: { statuses: PAPERS_OPEN, papers: true, label: "Waiting for the papers check" } },
+};
+
+/** Where a navigation request really goes: { page, filter }. A filter the link carries wins over the alias's own. */
+export function resolvePage(page, filter = null) {
+  const a = PAGE_ALIASES[page];
+  if (!a) return { page, filter };
+  return { page: a.to, filter: { ...a.filter, ...(filter || {}) } };
+}
+
 /** The item that holds a page for a role, and the tab that is the page: { item, tab } or null. */
 export function locate(role, pageId, nav = NAV_ITEMS) {
+  pageId = PAGE_ALIASES[pageId]?.to || pageId;
   for (const g of nav[role] || []) for (const it of g.items) {
     if (it.id === pageId || (it.also || []).includes(pageId))
       return { item: it, tab: (it.tabs || []).find((t) => t.id === pageId) || { id: it.id, label: it.label } };
@@ -126,7 +148,7 @@ export const STAGE_GUIDE = {
     borrower: { en: "Your application is in. A staff member can fill it in for you if you cannot read or write.", fil: "Natanggap na ang iyong aplikasyon. Maaaring punan ito ng staff para sa iyo kung hindi ka nakakabasa o nakakasulat." },
   },
   Verification: {
-    cap: "app.verify", page: "verification",
+    cap: "app.verify", page: "applications",
     does: "The Coop Officer checks the papers against the requirements checklist, then forwards the application to credit investigation or rejects it.",
     checks: "Every requirement on the checklist, one by one.",
     borrower: { en: "A Coop Officer checks your papers against the list of requirements.", fil: "Sinusuri ng Coop Officer ang iyong mga papeles ayon sa listahan ng mga kailangan." },

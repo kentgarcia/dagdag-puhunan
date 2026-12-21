@@ -37,6 +37,22 @@ export function papersProgress({ reqs = [], ticks = {}, fileSteps = [], unmet = 
 /** The word for a percentage, as the list's progress chips use it. */
 export const papersLabel = pct => (pct === 0 ? "Not started" : pct === 100 ? "Ready for credit investigation" : "In progress");
 
+/** The progress chips of the list, in order: "all" first, then each word papersLabel can give. */
+export const PAPERS_PROGRESS_OPTS = ["all", "Not started", "In progress", "Ready for credit investigation"];
+
+/** Does a file's progress (papersProgress(), or nothing for a file whose check is closed) belong under this progress chip? */
+export const papersInProgress = (p, option) => option === "all" || (!!p && papersLabel(p.pct) === option);
+
+/**
+ * What a row of the Applications list says about the papers of a file whose check is open: { text, tone } or null once it is not.
+ * p: papersProgress(). tone is "grey" (not started), "amber" (in progress), "green" (ready to start the investigation).
+ */
+export function papersChip(app, p) {
+  if (!papersOpen(app) || !p) return null;
+  const word = papersLabel(p.pct);
+  return { text: p.ready ? "Papers ready" : `Papers \u00b7 ${p.done} of ${p.total}`, tone: word === "Not started" ? "grey" : word === "In progress" ? "amber" : "green" };
+}
+
 /**
  * What this person may do with the check on this application.
  * holds(cap): does the signed-in person hold it. canEditRouting: the page's own rule for changing the routing slip (role, and the file not

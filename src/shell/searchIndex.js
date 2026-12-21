@@ -77,9 +77,10 @@ function shortcuts({ role, pages, apps, repayments, users, today }) {
     add("sc-due", "Due in the next 7 days", ["due", "week", "collect", "this week", "ngayong linggo", "singilin"], soon,
       { page: "accounts", filter: { refs: refs(soon), label: "Due in the next 7 days" } }, "clock");
   }
-  if (role === "coop_officer" && pages.has("verification")) {
+  // R3: the papers check is the Applications list (Verification is an alias of it), so this opens that list on the files waiting for it.
+  if (role === "coop_officer" && pages.has("applications")) {
     const v = apps.filter((a) => a.status === "Pending" || a.status === "Under Verification");
-    add("sc-verify", "To verify", ["verify", "verification", "pending", "papers", "suriin"], v, { page: "verification", filter: null }, "verification");
+    add("sc-verify", "To verify", ["verify", "verification", "pending", "papers", "suriin"], v, { page: "applications", filter: { refs: refs(v), papers: true, label: "To verify" } }, "verification");
   }
   if (role === "coop_officer" && pages.has("ci")) {
     const ci = apps.filter((a) => a.status === "Under CI" && !a.ciDecision);
@@ -216,7 +217,7 @@ export function searchStaff({ role, query, navItems, data = {}, today, limit = 5
 
   // pages, last: "reports", "map", "monitoring"
   // A menu item that holds several pages as tabs is found by its own name and by each tab's name
-  // ("verification" opens Applications › Verification).
+  // ("credit investigation" opens Applications › Credit Investigation).
   const pageRows = [];
   for (const g of navItems || []) for (const it of g.items) {
     const head = (it.tabs || []).find((t) => t.id === it.id);   // the item's own page, named as a tab ("All accounts")

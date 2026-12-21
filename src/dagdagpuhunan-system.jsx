@@ -9,9 +9,9 @@ import { NavIcon } from "./shell/NavIcon.jsx";
 import { SHELL_ART } from "./shell/shellConfig.js";
 import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
-import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole } from "./shell/navMap.js";
+import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole, resolvePage } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
-import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights } from "./shell/papers.js";
+import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights, papersChip, papersInProgress, PAPERS_PROGRESS_OPTS } from "./shell/papers.js";
 import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote } from "./shell/investigation.js";
 import { once, latestApplication, kausapCases, kausapContacts, kausapHistory, kausapMonthInsights } from "./shell/kausapData.js";
 import { kausapRoles, kausapGroups, limitFollowups, canDock, panelWidth, sheetBox, showAsCards, cardOf, evidenceRows, splitActions, aboutOfLoan, aboutOfApplication, aboutQuestions, canAskAbout } from "./shell/kausapUi.js";
@@ -12704,7 +12704,7 @@ function RoutingSlip({ f, app, user, repayments, onSign, onUnsign, busy }) {
         </div>
       </PSection>
 
-      <PSection title="New clients: requirements" sub="The same list the Verification queue checks">
+      <PSection title="New clients: requirements" sub="The same list the Papers tab of the application checks">
         <PChoice f={{ ...f, ro: f.ro || !can(user, "app.verify") }} path="reqList" multi label="Documents received"
           options={NEW_CLIENT_REQS} />
       </PSection>
@@ -14334,6 +14334,18 @@ function NextStepCard({ app, store = {}, tabs = [], onTab }) {
   );
 }
 
+// R3 5.2: one line on a row of the Applications list: how far the papers check is, for a file whose check is still open.
+function PapersChip({ app, p }) {
+  const c = papersChip(app, p);
+  if (!c) return null;
+  const col = c.tone === "green" ? G.textSuccess : c.tone === "amber" ? G.textWarn : G.textMuted;
+  return (
+    <div data-testid="papers-chip" data-tone={c.tone} style={{ display:"flex", alignItems:"center", gap:6, marginTop:6, fontSize:fz(12), color:col, ...F.medium }}>
+      <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:col, flexShrink:0 }} />{c.text}
+    </div>
+  );
+}
+
 function ApplicationsPage({ store = {} }) {
   const { isMobile } = useResponsive();
   const { user = {}, search = "", apps = [], updateAppStatus, addApp, activeCategories = [] } = store;
@@ -14354,10 +14366,15 @@ function ApplicationsPage({ store = {} }) {
   const [release, setRelease] = useState(null);  // IMP-09: release details being entered
   // R3 5.2: the window has tabs; it always opens on the Overview, and the Next step card can switch to Papers.
   const [winTab, setWinTab] = useState("overview");
-  useEffect(() => { setWinTab("overview"); }, [selected?.id]);
 
   const isMsme = user.role === "msme_borrower";
   const accent = apxAccent();
+  // R3 5.2: the list is also the papers queue. When it shows the files waiting for their papers (the "Waiting for the papers check"
+  // link, or the Pending / Under Verification chip) it says how far each is, can filter by it, and opens a file on its Papers tab.
+  const [fProgress, setFProgress] = useState("all");
+  const papersView = !isMsme && (!!linked?.papers || (!linked && (filter === "Pending" || filter === "Under Verification")));
+  useEffect(() => { setWinTab(papersView && selected && papersOpen(selected) ? "papers" : "overview"); }, [selected?.id]);
+  useEffect(() => { if (!papersView) setFProgress("all"); }, [papersView]);
   // R3 5.2: the window's tabs. Staff see Papers (the check that used to be only on the Verification page); a borrower sees the file as before.
   const winLive = selected ? (apps.find(x => x.id === selected.id) || selected) : null;
   const papersNow = winLive && !isMsme ? papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(winLive, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(winLive, "Under CI") }) : null;
@@ -14374,18 +14391,28 @@ function ApplicationsPage({ store = {} }) {
   useEffect(() => { if (selected && winLive && winLive !== selected) setSelected(winLive); }, [winLive]);
   // IMP-01: the approving officer's queue — investigated files waiting for a decision.
   const awaiting = can(user, "app.approve") ? kpisOf(store).awaitingDecision.rows : [];   // R3-A2: the registry's rule, the same as Home
-  const matchSearchOf = a => !search || a.name.toLowerCase().includes(search.toLowerCase()) || a.ref.toLowerCase().includes(search.toLowerCase());
+  const matchSearchOf = a => !search || [a.name, a.ref, a.barangay, a.business].some(v => String(v || "").toLowerCase().includes(search.toLowerCase()));
   const matchRoleOf   = a => isMsme ? ownsApplication(user, a) : true;   // B-01
   // "Your work today" links: files with a request to edit them waiting, and files whose CI report is in (same rules as the counts there).
   const pendingEditIds = useMemo(() => new Set((store.editRequests || []).filter(r => r.status === "Pending").map(r => r.appId)), [store.editRequests]);
+  // R3 5.2: how far each file's papers check is (the same count as the window's Papers tab). Only for staff, only for files still being checked.
+  const paperRows = useMemo(() => isMsme ? {} : Object.fromEntries(apps.filter(papersOpen).map(a =>
+    [a.id, papersProgress({ reqs: NEW_CLIENT_REQS, ticks: papersTicks(a, NEW_CLIENT_REQS), fileSteps: VERIF_FILE_STEPS, unmet: stageGate(a, "Under CI") })])), [apps, isMsme]);
+  const inProgressFilter = a => !papersView || papersInProgress(paperRows[a.id], fProgress);
   const filtered = apps.filter(a => {
     const matchSearch = matchSearchOf(a);
     const matchStatus = linked?.refs ? linked.refs.includes(a.ref)
       : linked?.editRequests ? pendingEditIds.has(a.id)
       : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter || (filter==="Paper files" && !!paperGaps(a)));
     const matchRole   = matchRoleOf(a);
-    return matchSearch && matchStatus && matchRole;
+    return matchSearch && matchStatus && matchRole && inProgressFilter(a);
   });
+  // What each progress chip would show: the list as filtered, before the progress filter itself.
+  const progressCount = o => apps.filter(a => {
+    if (!matchSearchOf(a) || !matchRoleOf(a)) return false;
+    if (!(linked?.refs ? linked.refs.includes(a.ref) : linked?.statuses ? (linked.statuses.includes(a.status) && (!linked.ciDecision || !!a.ciDecision)) : (filter==="All" || a.status===filter))) return false;
+    return o === "all" ? !!paperRows[a.id] : papersInProgress(paperRows[a.id], o);
+  }).length;
   // What each chip would show (same search and role rules as the list).
   const countOf = s => apps.filter(a => matchSearchOf(a) && matchRoleOf(a) && (s === "All" || (s === "Paper files" ? !!paperGaps(a) : a.status === s))).length;
   // S1: one page of rows at a time; search and filters still cover every application.
@@ -14472,6 +14499,14 @@ function ApplicationsPage({ store = {} }) {
             onClick={()=>{ setLinked(null); setFilter(s); }} testId={s === "Paper files" ? "filter-paper" : undefined} />;
         })}
       </div>
+      {papersView && (
+        <div role="group" aria-label="Filter: Any progress" data-testid="papers-progress-chips" style={{ display:"flex", gap:8, marginBottom:16, ...(isMobile ? { overflowX:"auto", margin:"0 -16px 16px", padding:"0 16px 2px", WebkitOverflowScrolling:"touch" } : { flexWrap:"wrap" }) }}>
+          {PAPERS_PROGRESS_OPTS.map(o => (
+            <ApxChip key={o} label={o === "all" ? "Any progress" : o} count={progressCount(o)} active={fProgress === o} pressed={fProgress === o}
+              dot={{ "Not started":APX_TONE.grey, "In progress":APX_TONE.amber, "Ready for credit investigation":APX_TONE.green }[o]} onClick={()=>setFProgress(o)} />
+          ))}
+        </div>
+      )}
       {filter === "Paper files" && !linked && (
         <ApxNote tone="amber" style={{ marginBottom:16 }}>
           Applications decided before the program forms were digital. They stay valid; their forms and documents are not yet encoded. New files cannot move forward incomplete.
@@ -14490,6 +14525,7 @@ function ApplicationsPage({ store = {} }) {
                   <span style={{ color:accent, fontSize:fz(13), ...F.figure }}><GlowMark on={glow.on(a)} />{a.ref}</span>
                   <BorrowerPill status={a.status} />
                 </div>
+                <PapersChip app={a} p={paperRows[a.id]} />
                 <div style={{ marginTop:6, fontSize:fz(15), color:G.textStrong, ...F.medium }}>{a.name}</div>
                 <div style={{ fontSize:fz(13), color:G.textBody, ...F.body }}>{[a.business, a.barangay].filter(Boolean).join(" · ")}</div>
                 {reasonOf(a)}
@@ -14526,6 +14562,7 @@ function ApplicationsPage({ store = {} }) {
                       <td style={{ ...td, color:G.textBody, ...F.body }}>{a.barangay}</td>
                       <td style={{ ...td, color:G.textStrong, whiteSpace:"nowrap", ...F.figure }}>{formatPeso(a.amount)}</td>
                       <td style={td}><BorrowerPill status={a.status} />
+                        <PapersChip app={a} p={paperRows[a.id]} />
                         {reasonOf(a)}
                         {!isMsme && <div><ApxPaperFlag app={a} /></div>}</td>
                       <td style={{ ...td, color:G.textBody, ...F.body }}>{a.officer}</td>
@@ -15948,147 +15985,6 @@ const VERIF_FILE_STEPS = [
   { key:"poverty",       tab:"poverty",    label:"Poverty scorecard",                         action:"Open" },
   { key:"sign:verified", tab:"routing",    label:"Routing slip: Verified by (Records Officer)", action:"Sign" },
 ];
-function VerificationPage({ store = {} }) {
-  const { isMobile } = useResponsive();
-  const { apps = [] } = store;
-  const accent = apxAccent();
-
-  // PROGRAM FORMS · H2: the cooperative's own "New clients" requirements from the
-  // routing slip, replacing a list invented for the prototype. Ticks are saved to
-  // the routing slip, so the queue, the slip and the application window show the same state.
-  // R3 5.2: the checks are the application's own: read here from its routing slip and changed in
-  // PapersCheck, the same part the application window shows, so a list row and the window cannot disagree.
-  const CHECK_ITEMS = NEW_CLIENT_REQS;
-  const inQueue = apps.filter(papersOpen);
-  const checklists = inQueue.map(a => ({ appId:a.id, ref:a.ref, name:a.name, barangay:a.barangay, ...papersTicks(a, CHECK_ITEMS) }));
-  // V1 (28 Nov): progress counts the real rule for starting the credit investigation
-  // (stageGate "Under CI"): the 4 ticks plus the 3 steps done in the application file.
-  // It used to count the ticks only, so a file read 100% while the button stayed locked.
-  const stepCount = cl => { const qa = apps.find(x => x.id === cl.appId);
-    return papersProgress({ reqs: CHECK_ITEMS, ticks: cl, fileSteps: VERIF_FILE_STEPS, unmet: qa ? stageGate(qa, "Under CI") : [] }); };
-  const progress = cl => stepCount(cl).pct;
-
-  // ── Filters (Edit #6 / #10) ────────────────────────────────────────────────
-  const [query, setQuery]       = useState("");
-  const [fBarangay, setFBarangay] = useState("all");
-  const [fProgress, setFProgress] = useState("all");
-  const PROGRESS_OPTS = ["all","Not started","In progress","Ready for credit investigation"];
-  const progressLabel = papersLabel;
-  const PROGRESS_DOT = { "Not started":APX_TONE.grey, "In progress":APX_TONE.amber, "Ready for credit investigation":APX_TONE.green };
-
-  const visible = checklists.filter(cl => {
-    const q = query.trim().toLowerCase();
-    if (q && !(`${cl.ref} ${cl.name}`.toLowerCase().includes(q))) return false;
-    if (fBarangay !== "all" && barangayOf(cl) !== fBarangay) return false;
-    if (fProgress !== "all" && progressLabel(progress(cl)) !== fProgress) return false;
-    return true;
-  });
-  const readyCount = checklists.filter(cl => progress(cl)===100).length;
-  // What each progress chip would show, with the search and barangay filters applied.
-  const progressCount = o => checklists.filter(cl => {
-    const q = query.trim().toLowerCase();
-    if (q && !(`${cl.ref} ${cl.name}`.toLowerCase().includes(q))) return false;
-    if (fBarangay !== "all" && barangayOf(cl) !== fBarangay) return false;
-    return o === "all" || progressLabel(progress(cl)) === o;
-  }).length;
-
-  // ── Single-open accordion, keyed by appId so filtering cannot mis-target ────
-  // Nothing is expanded on load; a queue of one opens itself, since there is no
-  // choice to make.
-  const [openId, setOpenId] = useState(null);
-  useEffect(() => { if (visible.length === 1) setOpenId(visible[0].appId); }, [visible.length]);
-  // R3 5.2: sent here from an application's "Next step": open that application's checklist and bring it into view.
-  useEffect(() => {
-    const nf = store.navFilter, a = nf?.page === "verification" && nf.openRef && apps.find(x => x.ref === nf.openRef);
-    if (!a) return;
-    setOpenId(a.id);
-    setTimeout(() => document.querySelector(`[data-verif-ref="${a.ref}"]`)?.scrollIntoView({ block:"center", behavior: kausapReducedMotion() ? "auto" : "smooth" }), 60);
-  }, [store.navFilter?.at]);
-
-  const barBg = THEME.dark ? "rgba(74,222,128,0.14)" : "#E2F1E8";
-
-  return (
-    <div style={{ padding: isMobile ? 16 : 28 }}>
-      <ApxCss />
-      <ApxHeading isMobile={isMobile} title="Verification Queue"
-        sub={`${checklists.length} in queue · ${readyCount} ready for credit investigation`} />
-
-      <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginBottom:12 }}>
-        <div style={{ flex: isMobile ? "1 1 100%" : "0 1 280px" }}>
-          <SearchBar value={query} onChange={setQuery} />
-        </div>
-        <div style={{ position:"relative", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
-          <select aria-label="Filter: All barangays" value={fBarangay} onChange={e=>setFBarangay(e.target.value)}
-            style={{ appearance:"none", WebkitAppearance:"none", width: isMobile ? "100%" : "auto", minHeight:40, padding:"0 38px 0 16px", borderRadius:R.pill, cursor:"pointer", fontSize:fz(13.5), color:G.textStrong, outline:"none",
-                     border:`1.5px solid ${fBarangay !== "all" ? accent : "transparent"}`, background: fBarangay !== "all" ? apxTint(accent) : (THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF"), ...F.medium }}>
-            {["all", ...barangayList()].map(o => <option key={o} value={o}>{o === "all" ? "All barangays" : o}</option>)}
-          </select>
-          <span aria-hidden="true" style={{ position:"absolute", right:14, top:"50%", transform:"translateY(-50%)", display:"flex", pointerEvents:"none" }}><Icon name="chevronDown" size={14} color={G.textMuted} /></span>
-        </div>
-        {openId && (
-          <ApxBtn kind="ghost" onClick={()=>setOpenId(null)}>Collapse</ApxBtn>
-        )}
-      </div>
-      <div role="group" aria-label="Filter: Any progress" style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
-        {PROGRESS_OPTS.map(o => (
-          <ApxChip key={o} label={o === "all" ? "Any progress" : o} count={progressCount(o)} active={fProgress === o} pressed={fProgress === o}
-            dot={PROGRESS_DOT[o]} onClick={()=>setFProgress(o)} />
-        ))}
-      </div>
-
-      <div style={{ background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, overflow:"hidden" }}>
-        {visible.length === 0 ? (
-          <ApxEmpty icon="verification" title="No applications match these filters." sub="Clear the filters to see the full queue." />
-        ) : visible.map((cl, idx) => {
-          const pct  = progress(cl);
-          const open = openId === cl.appId;
-          const sc   = stepCount(cl);
-          const qaRow = apps.find(x => x.id === cl.appId);
-          return (
-            <div key={cl.appId} data-verif-ref={cl.ref} style={{ borderBottom: idx < visible.length-1 ? `1px solid ${G.border}` : "none" }}>
-              {/* Collapsed row carries ref, name, barangay and progress, so the
-                  panel only needs opening to change something — not to read it. */}
-              <div role="button" tabIndex={0}
-                onClick={()=>setOpenId(open ? null : cl.appId)}
-                onKeyDown={e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setOpenId(open ? null : cl.appId); } }}
-                aria-expanded={open}
-                style={{ display:"flex", alignItems:"center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? "8px 12px" : 16, padding: isMobile ? "14px 16px" : "14px 20px", cursor:"pointer", minHeight:56,
-                         background: open ? apxTint(accent, "0D", "14") : "transparent", transition:`background ${MO.base}` }}>
-                <Icon name="chevronDown" size={14} color={accent}
-                  style={{ flexShrink:0, transition:`transform ${MO.base}`, transform: open ? "none" : "rotate(-90deg)" }} />
-                <div style={{ minWidth:0, flex:"1 1 160px" }}>
-                  <div style={{ fontSize:fz(14.5), color:G.textStrong, overflowWrap:"anywhere", ...F.medium }}>
-                    {cl.name}
-                    <span style={{ color:G.textMuted, fontWeight:400, marginLeft:8, fontSize:fz(12.5) }}>{cl.ref}</span>
-                  </div>
-                  <div style={{ fontSize:fz(12.5), color:G.textMuted, ...F.body }}>{cl.barangay}</div>
-                </div>
-                {qaRow && !isMobile && <BorrowerPill status={qaRow.status} />}
-                <div style={{ display:"flex", alignItems:"center", gap:12, flex: isMobile ? "1 1 100%" : "0 0 auto", paddingLeft: isMobile ? 26 : 0 }}>
-                  <div role="progressbar" aria-label={`${cl.name} verification progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-                    style={{ flex: isMobile ? 1 : "0 0 120px", background:barBg, borderRadius:R.pill, height:8, overflow:"hidden" }}>
-                    <div style={{ width:`${pct}%`, height:"100%", borderRadius:R.pill, background:accent, transition:`width ${MO.slow}` }} />
-                  </div>
-                  <div data-testid="verif-count" style={{ minWidth:62, textAlign:"right", flexShrink:0, fontSize:fz(12.5),
-                                color: pct===100 ? accent : G.textMuted, ...F.medium }}>
-                    {`${sc.done} of ${sc.total}`}
-                  </div>
-                </div>
-              </div>
-
-              {open && qaRow && (
-                <div style={{ padding: isMobile ? "4px 16px 18px" : "4px 20px 20px 50px" }}>
-                  <PapersCheck app={qaRow} store={store} onStarted={() => { setOpenId(null); store.nav?.("ci"); }} />
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // ─── CREDIT INVESTIGATION ─────────────────────────────────────────────────────
 // ─── WEIGHTED ELIGIBILITY SCORING ────────────────────────────────────────────
 // Single source of truth for the eligibility algorithm. Chapter 3 of the
@@ -26092,13 +25988,12 @@ const PAGE_HELP = {
   dashboard: { staff:"A summary of the programme and of what needs attention. Numbers open the list they count.",
                en:"Your loan at a glance: what you have paid, what is left, your next payment and where your application is.",
                fil:"Ang iyong pautang sa isang tingin: nabayaran, natitira, susunod na bayad, at kung nasaan ang iyong aplikasyon." },
-  applications: { staff:"Every application. Use the status buttons to filter. Encode for a Borrower starts a new one from the paper form; View opens a file. The LGU Admin approves or rejects from “Awaiting your decision”." },
+  applications: { staff:"Every application. Use the status buttons to filter; on Pending and Under Verification each file shows how far its papers check is, and you can filter by that. Encode for a Borrower starts a new one from the paper form; View opens a file: Overview, Papers (tick the papers, then Start credit investigation) and Investigation. The LGU Admin approves or rejects from “Awaiting your decision”." },
   apply: { en:"Shows whether you can apply for a loan now. If you can, start here with your paper form or by filling in the form. If you already have a loan, it shows its progress and what your application still needs.",
            fil:"Makikita rito kung maaari kang mag-apply ngayon. Kung maaari, magsimula rito gamit ang papel na form o sa pagpuno ng form. Kung may pautang ka na, makikita rito ang takbo nito at ang kulang pa sa iyong aplikasyon." },
   my_docs: { en:"The documents kept with your application. Add a photo or PDF of a valid ID, certificate or other requirement.",
              fil:"Ang mga dokumentong nakatabi sa iyong aplikasyon. Magdagdag ng litrato o PDF ng valid ID, sertipiko o iba pang requirement." },
   my_loan: { en:"Your application form, routing slip and repayment schedule.", fil:"Ang iyong application form, routing slip at iskedyul ng pagbabayad." },
-  verification: { staff:"Applications waiting for their papers to be checked. Tick each requirement; ticks save as you make them. Steps done in the application file are listed with a link to each. Start credit investigation opens once every form and paper is complete." },
   ci: { staff:"Credit investigations. Score the three criteria, record the home visit and character notes, attach evidence and submit the report. The report recommends; the LGU Admin decides." },
   ci_reports: { staff:"Completed credit investigation reports. Click a borrower's name to open the application file; download or print the formatted report." },
   borrowers: { staff:"Every borrower and their loan history." },
@@ -26779,8 +26674,8 @@ const kausapDocs = (role) => {
                         : `Documents are attached by the Coop Officer (Credit Investigation) and by borrowers (My Documents). Your role can open the files but not attach them.` });
   for (const [term, def] of GLOSSARY) docs.push({ id:`term:${term}`, title:term, text:def });
   const has = id => nav.some(it => it.id === id || (it.also || []).includes(id));
-  docs.push({ id:"requirements", title:"Requirements for a new borrower", page: has("verification") ? "verification" : undefined, pageTitle:"Verification",
-    text:`A new borrower's application needs: ${NEW_CLIENT_REQS.map(r => r[1]).join("; ")}. The verification checklist ticks each one; scans can be kept with the application as documents (${APP_DOC_TYPES.filter(d => d !== "Other").join(", ")}).` });
+  docs.push({ id:"requirements", title:"Requirements for a new borrower", page: has("applications") ? "applications" : undefined, pageTitle:"Applications",
+    text:`A new borrower's application needs: ${NEW_CLIENT_REQS.map(r => r[1]).join("; ")}. The Papers tab of the application ticks each one; scans can be kept with the application as documents (${APP_DOC_TYPES.filter(d => d !== "Other").join(", ")}).` });
   docs.push({ id:"poverty", title:"Poverty scorecard questions", text:`The poverty scorecard has ${POVERTY_ITEMS.length} household questions, such as ${POVERTY_ITEMS.slice(0, 3).map(q => q.en.toLowerCase()).join(", ")}. It is one of the forms in every application.` });
   const who = cap => [...new Set(Object.keys(ROLE_CAPABILITIES).filter(r => ROLE_CAPABILITIES[r].includes(cap)).map(r => roleLabel(r)))].join(" or ");
   const path = ["Pending", "Under Verification", "Under CI", "Approved", "Released", "Active", "Closed"].filter((st, i, a) => i === 0 || (LEGAL_TRANSITIONS[a[i - 1]] || []).includes(st));
@@ -26791,8 +26686,8 @@ const kausapDocs = (role) => {
     text:`Staff sign in with their password, then a 6-digit PIN; any 6 digits are accepted. Keep it to yourself: no one can see a PIN, not even the System Administrator. To change your PIN, use “Change my PIN” in the menu and enter the current PIN first. If you forgot your PIN, choose “Forgot PIN” on the PIN step and a code is sent to your email (in demo mode, ask the ${who("user.manage")} to reset it). After 5 wrong tries the PIN is locked for 15 minutes. To change your password, sign out and choose “Forgot password?” on the sign-in page: a 6-digit code is emailed to you, then you set a new password.` });
   docs.push({ id:"process", title:"Application steps", page:apps, pageTitle:"Applications",
     text:`An application moves ${path.join(" → ")}. It can be rejected while ${rejectFrom.join(", ")}. An active loan turns Overdue when an instalment is unpaid after its due date and returns to Active when it is paid up.` });
-  docs.push({ id:"step-verify", title:"Verification step", page: has("verification") ? "verification" : apps, pageTitle: has("verification") ? "Verification" : "Applications",
-    text:`${who("app.verify")} checks the papers of a Pending application against the requirements checklist: open the application and use its Papers tab (the Verification tab lists every application waiting for this check). When everything is complete the file is forwarded to credit investigation (Under CI); it can also be rejected.` });
+  docs.push({ id:"step-verify", title:"Verification step", page:apps, pageTitle:"Applications",
+    text:`${who("app.verify")} checks the papers of a Pending application against the requirements checklist: open the application and use its Papers tab (the Pending and Under Verification buttons on the Applications page list every application waiting for this check, with how far each is). When everything is complete the file is forwarded to credit investigation (Under CI); it can also be rejected.` });
   docs.push({ id:"step-ci", title:"Credit investigation step", page: has("ci") ? "ci" : apps, pageTitle: has("ci") ? "Credit Investigation" : "Applications",
     text:`${who("app.ci")} conducts the credit investigation: the home and business visit, character references and a weighted score. The report recommends; it does not decide.` });
   docs.push({ id:"step-approve", title:"Approving or rejecting an application", page:apps, pageTitle:"Applications",
@@ -26882,17 +26777,17 @@ const WALK_STEPS = [
         landmarks:"Beside the Narra chapel", privacyConsent:true, termsAcknowledged:true, applicantSigned:true });
       await walkTick(); const a2 = c.app();
       await c.S().saveAppForm(a2.id, "poverty", { householdSize:"4", answers: Object.fromEntries(POVERTY_ITEMS.map(it => [it.key, it.options[Math.min(1, it.options.length - 1)][0]])), clientSigned:true }); } },
-  { id:"verify", stage:1, role:"coop_officer", page:"verification", title:"Check the papers",
-    what:"Open the sample in the verification queue, tick each requirement against the papers, and sign “Verified by”.",
+  { id:"verify", stage:1, role:"coop_officer", page:"applications", title:"Check the papers",
+    what:"Open the sample (View), go to its Papers tab, tick each requirement against the papers, and sign “Verified by”.",
     why:"Each paper is checked once, and the routing slip records who verified it.",
-    target:[{ rowOf:true }], done:c => walkDone(c.app(), ["documents", "sign:verified"]),
+    target:[{ rowOf:true, rowButton:/View/ }], done:c => walkDone(c.app(), ["documents", "sign:verified"]),
     run:async c => { const a = c.app(), r = a.forms?.routing || {};
       await c.S().saveAppForm(a.id, "routing", { ...r, requirements:{ ...(r.requirements || {}), ...Object.fromEntries(NEW_CLIENT_REQS.map(([k]) => [k, true])) },
         signoffs:{ ...(r.signoffs || {}), verified: walkSign(c.me().name, "Records Officer") }, recommendedAmount: r.recommendedAmount || a.amount }); } },
-  { id:"forward", stage:1, role:"coop_officer", page:"verification", title:"Start the credit investigation",
-    what:"Press “Start credit investigation”. It stays greyed out until every requirement above is met.",
+  { id:"forward", stage:1, role:"coop_officer", page:"applications", title:"Start the credit investigation",
+    what:"On the sample's Papers tab, press “Start credit investigation”. It stays greyed out until every requirement is met.",
     why:"Nothing reaches the investigator incomplete.",
-    target:[{ button:/Start credit investigation/ }, { rowOf:true }], done:c => ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed"].includes(c.app()?.status),
+    target:[{ button:/Start credit investigation/ }, { rowOf:true, rowButton:/View/ }], done:c => ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed"].includes(c.app()?.status),
     run:async c => { await c.S().forwardToCI(c.app().id); } },
   { id:"brief", stage:2, role:"coop_officer", page:"ci", title:"Read the Katuwang case check", manual:true,
     what:"Open the sample's investigation. Katuwang lists any disagreement between the forms, the ID, the map pin and other applications.",
@@ -27234,10 +27129,6 @@ const PAGE_TOURS = {
       { t:[{ heading:/^Bantay-Bayad/, tight:true }], title:"Who to visit first", body:"Bantay-Bayad ranks open loans by signs of trouble in their payment history, with the reasons. It ranks visits; it never decides a loan." },
       ASK_KAUSAP,
     ],
-    verification: [
-      { t:[{ heading:/^Verification Queue/, tight:true }], title:"The verification queue", body:"Applications waiting for their papers to be checked. Filter by barangay or by progress." },
-      { t:[{ button:/DP-\d{4}-\d{4}/ }, { rowOf:true }], title:"Check one application", body:"Open it, tick each requirement against the papers and sign “Verified by”. “Start credit investigation” stays locked until everything is complete." },
-    ],
     ci: [
       { t:[{ button:/^Investigation queue/ }], title:"Your investigations", body:"The applications assigned to you for credit investigation." },
       { t:[{ button:/^BI\/CI checklist/ }], title:"The investigation forms", body:"The BI/CI checklist, the poverty scorecard and the routing slip, filled in from the visit." },
@@ -27263,8 +27154,8 @@ const PAGE_TOURS = {
 const APPLICATIONS_TOUR = [
   { t:[{ button:/^Encode for a Borrower$/ }], title:"Encode for a Borrower", body:"Start an application for a borrower from their paper form. Upload a photo of the Pagtatasa form: when automatic reading is on, the applicant's boxes are filled in for you to check. A PDF is saved and typed in." },
   { t:[{ heading:/^Edit requests awaiting your decision/, tight:true }, { heading:/^Your edit requests/, tight:true }], title:"Edit requests", body:"Requests to change a locked file. The LGU Admin approves or denies; an approval opens the file to that officer for 24 hours." },
-  { t:[{ button:/^Under Verification$/ }], title:"Filter by status", body:"Show only the applications at one stage, from Pending to Closed or Rejected." },
-  { t:[{ css:'[data-testid="app-row"]' }], title:"One application", body:"Select View to open its file: the forms, the documents, the credit investigation and the history of every step." },
+  { t:[{ button:/^Under Verification$/ }], title:"Filter by status", body:"Show only the applications at one stage, from Pending to Closed or Rejected. On Pending and Under Verification each file shows how far its papers check is, and you can filter by that." },
+  { t:[{ css:'[data-testid="app-row"]' }], title:"One application", body:"Select View to open its file. Overview has the details and the decision buttons; Papers is the papers check; Investigation is the credit investigation. The forms, the documents and the history of every step are there too." },
 ];
 const CI_REPORTS_TOUR = [
   { t:[{ css:'[role="main"] tbody tr' }], title:"Completed reports", body:"Every finished credit investigation. Select a borrower's name to open the application file, and download or print the formatted report." },
@@ -27733,7 +27624,7 @@ function BorrowerTour({ user, page, onNav, onClose }) {
 // Live mode: the same eight stages as a read-only list; no sample, no role switch.
 function WalkthroughOverview({ onClose, onNav }) {
   const rows = [["Apply (assisted)", "Coop Officer, LGU Admin or Councilor", "Applications › Encode for a Borrower", "applications"],
-    ["Check the papers", "Coop Officer", "Verification › tick requirements › Start credit investigation", "verification"], ["Credit investigation", "Coop Officer", "Credit Investigation › BI/CI checklist › Submit CI Report", "ci"],
+    ["Check the papers", "Coop Officer", "Applications › open the application › Papers › Start credit investigation", "applications"], ["Credit investigation", "Coop Officer", "Credit Investigation › BI/CI checklist › Submit CI Report", "ci"],
     ["Decide", "LGU Admin", "Applications › Awaiting your decision › Approve Loan", "applications"], ["Release", "LGU Admin", "Application file › Release loan", "applications"],
     ["Collect", "Coop Officer or LGU Admin", "Loans › To collect › Record payment; Borrower Map › Collection round", "collections"], ["Paid in full", "Coop Officer or LGU Admin", "The last payment closes the loan", "accounts"],
     ["Oversight", "LGU Admin, Councilor", "Dashboard, Reports, Kausap", "reports"]];
@@ -28562,7 +28453,8 @@ function AppShell() {
   // A1 · H3/H6: a page can be opened already filtered ("Due today" opens the loans
   // due today). The filter carries a stamp so the same link works twice in a row.
   const [navFilter, setNavFilter] = useState(null);
-  const handleNav    = (p, filter = null) => { setPage(p); setNavFilter(filter ? { ...filter, page: p, at: Date.now() } : null); setNotifOpen(false); setMobileMenuOpen(false); };
+  // R3: a page id that moved inside another (verification) opens there, with the filter the alias starts with.
+  const handleNav    = (p0, filter0 = null) => { const { page: p, filter } = resolvePage(p0, filter0); setPage(p); setNavFilter(filter ? { ...filter, page: p, at: Date.now() } : null); setNotifOpen(false); setMobileMenuOpen(false); };
 
   const anyOverlayOpen = locked || warnLeft !== null || mobileMenuOpen || privacyOpen || evalOpen;
   const policy = SESSION_POLICY[user?.role] || SESSION_POLICY.lgu_admin;
@@ -28685,7 +28577,6 @@ function AppShell() {
         if (user.role==="city_councilor") return <LguDashboard      store={S} />;
         return <LguDashboard store={S} />;
       case "applications":        return <ApplicationsPage   store={S} />;
-      case "verification":        return <VerificationPage   store={S} />;
       case "ci":                  return <CIPage             store={S} />;
       case "ci_reports":          return <CIReportsPage      store={S} />;
       case "borrowers":           return <BorrowersPage      store={S} />;

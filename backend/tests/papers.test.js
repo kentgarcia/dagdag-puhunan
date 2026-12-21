@@ -67,7 +67,9 @@ test("R3 progress: done of total, the steps in the file, and 100% only when noth
 
 test("R3 the words for a percentage are the list's progress chips", () => {
   assert.deepStrictEqual([0, 43, 99, 100].map(P.papersLabel), ["Not started", "In progress", "In progress", "Ready for credit investigation"]);
-  assert.match(JSX, /const PROGRESS_OPTS = \["all","Not started","In progress","Ready for credit investigation"\];/);
+  assert.deepStrictEqual(P.PAPERS_PROGRESS_OPTS, ["all", "Not started", "In progress", "Ready for credit investigation"], "'any' first, then each word the label can give");
+  for (const w of P.PAPERS_PROGRESS_OPTS.slice(1)) assert.ok([0, 43, 100].map(P.papersLabel).includes(w), `${w} is a word papersLabel gives`);
+  assert.doesNotMatch(JSX, /const PROGRESS_OPTS = /, "the list reads the words from papers.js");
 });
 
 test("R3 the check is open only while the papers are being checked, and ticking needs the slip to be editable", () => {
@@ -87,8 +89,8 @@ test("R3 the Next step for the papers check is a switch to the Papers tab in the
   const coop = { holds: (c) => c === "app.verify", holders: () => ["Coop Officer"], inMenu: () => true };
   const a = app("Pending", {}, { name: "X" });
   assert.deepStrictEqual(NS.nextStep(a, { ...coop, tabs: ["overview", "papers"] }).action, { tab: "papers", text: "Check the papers" });
-  assert.strictEqual(NS.nextStep(a, { ...coop, tabs: ["overview"] }).action.page, "verification", "with no Papers tab it still goes to the page");
-  assert.strictEqual(NS.nextStep(a, coop).action.page, "verification", "and so it did before the tabs");
+  assert.strictEqual(NS.nextStep(a, { ...coop, tabs: ["overview"] }).action.page, "applications", "with no Papers tab it goes to the Applications page, where the check is");
+  assert.strictEqual(NS.nextStep(a, coop).action.page, "applications", "and so it does without tabs");
   assert.strictEqual(NS.nextStep(a, { ...coop, holds: () => false, tabs: ["papers"] }).action, null, "someone who cannot take it gets no button, only who does");
   assert.strictEqual(NS.stepOf(app("Under CI", {}, {})).tab, "investigation", "the investigation is the other step that is taken in a tab");
   for (const st of ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed", "Rejected"])
@@ -96,18 +98,15 @@ test("R3 the Next step for the papers check is a switch to the Papers tab in the
   assert.strictEqual(NS.stepOf(app("Pending")).tab, "papers");
 });
 
-test("R3 one part: the Verification list and the application window both draw the papers check with PapersCheck", () => {
-  const ver = fnBody("VerificationPage");
-  assert.match(ver, /<PapersCheck app=\{qaRow\} store=\{store\} onStarted=\{\(\) => \{ setOpenId\(null\); store\.nav\?\.\("ci"\); \}\} \/>/);
-  assert.doesNotMatch(ver, /role="checkbox"/, "the list draws no tick of its own");
-  assert.doesNotMatch(ver, /forwardToCI|saveAppForm|useState\(\(\) => inQueue/, "and keeps no copy of the ticks or the forwarding");
-  assert.match(ver, /const inQueue = apps\.filter\(papersOpen\);/);
-  assert.match(ver, /\.\.\.papersTicks\(a, CHECK_ITEMS\)/);
-  assert.match(ver, /papersProgress\(\{ reqs: CHECK_ITEMS, ticks: cl, fileSteps: VERIF_FILE_STEPS, unmet: qa \? stageGate\(qa, "Under CI"\) : \[\] \}\)/);
-  assert.strictEqual((JSX.match(/<PapersCheck /g) || []).length, 2, "the list and the window, nowhere else");
+test("R3 one place: the papers check is drawn by the application window alone, and the Verification page is gone", () => {
+  assert.doesNotMatch(JSX, /function VerificationPage/, "no page of its own");
+  assert.doesNotMatch(JSX, /case "verification":\s+return/, "and no route to one");
+  assert.strictEqual((JSX.match(/<PapersCheck /g) || []).length, 1, "the window, nowhere else");
   const win = fnBody("ApplicationsPage");
   assert.match(win, /<PapersCheck app=\{selected\} store=\{store\}/);
   assert.match(win, /onStarted=\{\(\) => setWinTab\("investigation"\)\}/, "starting the investigation from the window opens its tab; it does not leave the file");
+  // the list counts what the check counts, the same way, once per change of the applications
+  assert.match(win, /const paperRows = useMemo\(\(\) => isMsme \? \{\} : Object\.fromEntries\(apps\.filter\(papersOpen\)\.map\(a =>\s*\[a\.id, papersProgress\(\{ reqs: NEW_CLIENT_REQS, ticks: papersTicks\(a, NEW_CLIENT_REQS\), fileSteps: VERIF_FILE_STEPS, unmet: stageGate\(a, "Under CI"\) \}\)\]\)\), \[apps, isMsme\]\);/);
 });
 
 test("R3 the part itself: reads the live application, saves each tick through saveAppForm, ticks only when allowed, starts only when ready", () => {
@@ -125,9 +124,11 @@ test("R3 the part itself: reads the live application, saves each tick through sa
   for (const id of ["verif-file-steps", "verif-why", "verif-open-"]) assert.ok(pc.includes(id), id);
 });
 
-test("R3 the window: staff get Overview and Papers tabs, a borrower gets none; it opens on the Overview; the Next step card can switch the tab", () => {
+test("R3 the window: staff get Overview and Papers tabs, a borrower gets none; it opens on the Overview, or on Papers from the papers queue; the Next step card can switch the tab", () => {
   const win = fnBody("ApplicationsPage");
-  assert.match(win, /const \[winTab, setWinTab\] = useState\("overview"\);\s*useEffect\(\(\) => \{ setWinTab\("overview"\); \}, \[selected\?\.id\]\);/);
+  assert.match(win, /const \[winTab, setWinTab\] = useState\("overview"\);/);
+  assert.match(win, /const papersView = !isMsme && \(!!linked\?\.papers \|\| \(!linked && \(filter === "Pending" \|\| filter === "Under Verification"\)\)\);/);
+  assert.match(win, /useEffect\(\(\) => \{ setWinTab\(papersView && selected && papersOpen\(selected\) \? "papers" : "overview"\); \}, \[selected\?\.id\]\);/);
   assert.match(win, /const winTabs = isMsme \? \[\] : \[\s*\{ id:"overview", label:"Overview" \},\s*\{ id:"papers", label:"Papers", sub: papersNow && papersOpen\(winLive\) \? `\$\{papersNow\.done\} of \$\{papersNow\.total\}` : null,/);
   assert.match(win, /const papersNow = winLive && !isMsme \? papersProgress\(/);
   assert.match(win, /\{winTabs\.length > 0 && <FileTabs tabs=\{winTabs\} value=\{winTab\} onChange=\{setWinTab\} label=\{`Application \$\{selected\.ref\}`\} idp="aw" \/>\}/);

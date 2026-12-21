@@ -58,7 +58,7 @@ test("R3-A4 every old page id still opens for the role that had it, and no role 
 });
 
 test("R3 a menu item's tabs are its aliases, with its own page first and no page in two places", async () => {
-  const { NAV_ITEMS: nav, whereIs, locate, pagesOfRole } = await load("navMap.js");
+  const { NAV_ITEMS: nav, whereIs, locate, pagesOfRole, PAGE_ALIASES } = await load("navMap.js");
   for (const role of Object.keys(nav)) {
     const seen = new Set();
     for (const it of items(nav, role)) {
@@ -67,13 +67,16 @@ test("R3 a menu item's tabs are its aliases, with its own page first and no page
         assert.ok(it.tabs.length >= 2, `${role}/${it.id}: one tab is not a tab strip`);
         const own = it.tabs.find((t) => t.id === it.id);
         if (role !== "city_councilor" || it.id !== "dashboard") assert.equal(it.tabs[0].id, it.id, `${role}/${it.id}: its own page comes first`);
-        assert.deepEqual(it.also || [], it.tabs.filter((t) => t.id !== it.id).map((t) => t.id), `${role}/${it.id}`);
+        // the tabs, then the page ids that used to be pages of their own and now open here (PAGE_ALIASES)
+        const retired = (it.also || []).filter((id) => PAGE_ALIASES[id]);
+        for (const id of retired) assert.equal(PAGE_ALIASES[id].to, it.id, `${role}: ${id} opens ${PAGE_ALIASES[id].to}, not ${it.id}`);
+        assert.deepEqual((it.also || []).filter((id) => !PAGE_ALIASES[id]), it.tabs.filter((t) => t.id !== it.id).map((t) => t.id), `${role}/${it.id}`);
         assert.ok(own, `${role}/${it.id}: the item's own page is one of its tabs`);
       } else assert.ok(!it.also, `${role}/${it.id}: aliases without tabs`);
       for (const id of [it.id, ...(it.also || [])]) { assert.ok(!seen.has(id), `${role}: ${id} appears twice`); seen.add(id); }
     }
   }
-  assert.equal(whereIs("coop_officer", "verification", nav), "Applications › Verification");
+  assert.equal(whereIs("coop_officer", "verification", nav), "Applications", "a retired page is named by the page that holds it now");
   assert.equal(whereIs("coop_officer", "ci", nav), "Applications › Credit Investigation");
   assert.equal(whereIs("lgu_admin", "collections", nav), "Loans › To collect");
   assert.equal(whereIs("lgu_admin", "accounts", nav), "Loans › All accounts");
@@ -82,7 +85,7 @@ test("R3 a menu item's tabs are its aliases, with its own page first and no page
   assert.equal(whereIs("city_councilor", "accounts", nav), "Loans", "no tabs: just the item");
   assert.equal(whereIs("super_admin", "settings", nav), "User Management");
   assert.equal(whereIs("coop_officer", "logs", nav), null);
-  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "verification", "ci", "ci_reports", "accounts", "collections", "ocr", "borrowers", "map"]);
+  assert.deepEqual(pagesOfRole("coop_officer", nav).map(([id]) => id), ["dashboard", "applications", "ci", "ci_reports", "accounts", "collections", "ocr", "borrowers", "map"], "Verification is no longer a tab");
 });
 
 test("R3-A6 the journey page has a row for every stage, in order, drawn from the role table and the menu", async () => {
@@ -134,8 +137,7 @@ test("R3 the top-bar search finds a tab by its name and opens that tab's page", 
   const { NAV_ITEMS: nav } = await load("navMap.js");
   const { searchStaff } = await load("searchIndex.js");
   const find = (role, q) => searchStaff({ role, query: q, navItems: nav[role], data: {}, today: "2026-12-21" }).flatMap((g) => g.key === "pages" ? g.items : []);
-  const v = find("coop_officer", "verification");
-  assert.deepEqual(v.map((i) => [i.title, i.go.page]), [["Applications › Verification", "verification"]]);
+  assert.deepEqual(find("coop_officer", "verification"), [], "no tab of that name any more: the quick filter 'To verify' finds the papers queue instead");
   assert.deepEqual(find("coop_officer", "credit investigation").map((i) => i.go.page), ["ci"]);
   assert.deepEqual(find("lgu_admin", "to collect").map((i) => i.go.page), ["collections"]);
   assert.ok(find("lgu_admin", "all accounts").some((i) => i.go.page === "accounts"), "the item's own tab name finds the item");
