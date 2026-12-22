@@ -31,7 +31,9 @@ async function freshDb(upTo = "999") {
     catch (e) { await db.end(); await admin.query(`drop database if exists ${name} with (force)`); await admin.end(); throw new Error(`${f}: ${e.message}`); }
   }
   const drop = async () => { await db.end(); await admin.query(`drop database if exists ${name} with (force)`); await admin.end(); };
-  return { db, drop };
+  /** Another connection to the same throwaway database (for tests that need two sessions at once). */
+  const connect = async () => { const c = new pg.Client({ connectionString: withDb(name) }); await c.connect(); return c; };
+  return { db, drop, connect, name };
 }
 
 /** Runs fn(q) in a transaction as a signed-in account { uid } (a client session) or as the API's service key acting for { actor: userId }; rolls back unless keep. */

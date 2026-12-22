@@ -6800,8 +6800,9 @@ function useAppStore(currentUser) {
     if (why.length < 5 || why.length > 300) throw new Error("Say why the penalty is applied (5 to 300 characters).");
     if (r.status === "Closed" || r.balance <= 0) throw new Error("A penalty cannot be added to a loan that is paid in full.");
     if (live()) {
-      const res = await api.post(`/loans/${encodeURIComponent(repayId)}/penalty`, { amount, reason: why });
-      if (!res.ok) throw new Error(res.error);
+      // R8-A4: say which posted total this was worked out from; if someone posted in between the server refuses (409) rather than post it twice
+      const res = await api.post(`/loans/${encodeURIComponent(repayId)}/penalty`, { amount, reason: why, seenTotal: Number(r.penaltyTotal) || 0 });
+      if (!res.ok) { if (res.status === 409) scheduleReload(); throw new Error(res.error); }   // a refusal reloads, so reopening shows the current figure
       scheduleReload();
     }
     const entry = { id: `PEN-${Date.now()}`, amount, reason: why, date: todayISO(), by: currentUser?.name || "System" };

@@ -104,13 +104,18 @@ router.get("/risk", requireCap("view.program"), asyncRoute(async (req, res) => {
   res.json({ data: { ...result, today } });
 }));
 
-/** POST /api/loans/:id/penalty — { amount, reason }. Added by apply_penalty() only. */
+/** POST /api/loans/:id/penalty — { amount, reason, seenTotal? }. Added by apply_penalty() only. */
 router.post("/:id/penalty", requireCap("payment.penalty"), asyncRoute(async (req, res) => {
   const amount = Number(req.body?.amount);
   const reason = String(req.body?.reason || "").trim();
   if (!(amount > 0) || amount > 100000) return res.status(422).json({ error: "Enter a penalty between ₱1 and ₱100,000." });
   if (reason.length < 5 || reason.length > 300) return res.status(422).json({ error: "Say why the penalty is applied (5 to 300 characters)." });
-  const { data, error } = await req.db.rpc("apply_penalty", { p_repayment: Number(req.params.id), p_amount: amount, p_reason: reason });
+  // R8-A4 (migration 031): the posted total the officer was looking at. If it is not the posted total now, someone posted in
+  // between and the database refuses (409), so the same penalty is never posted twice. Absent, the old behaviour.
+  const seen = req.body?.seenTotal;
+  const isFigure = (typeof seen === "number" || (typeof seen === "string" && seen.trim() !== "")) && Number(seen) >= 0 && Number(seen) <= 10000000;
+  if (seen !== undefined && seen !== null && !isFigure) return res.status(422).json({ error: "The penalty already posted on this loan was not understood. Close the window and open it again." });
+  const { data, error } = await req.db.rpc("apply_penalty", { p_repayment: Number(req.params.id), p_amount: amount, p_reason: reason, p_seen_total: seen === undefined || seen === null ? null : Number(seen) });
   if (error) {
     await audit.refused(req, { module: "Collections", action: "Penalty refused", record: req.params.id, updatedValue: error.message });
     return res.status(error.code === "42501" ? 403 : 409).json({ error: error.message });
