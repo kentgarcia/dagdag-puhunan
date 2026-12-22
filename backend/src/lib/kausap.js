@@ -140,7 +140,7 @@ function slotsOf(message, ctx = {}) {
     text = words.filter((w) => !best.parts.some((p) => w === p || (w.length > 3 && p.length > 3 && jw(w, p) >= 0.92))).join(" ").replace(/\s+/g, " ") + " <name> ";
   }
   // report type
-  const REP = [[/portfolio/, "portfolio"], [/disburs|release|nailabas/, "disbursement"], [/overdue|delinquen|late/, "overdue"], [/barangay/, "barangay"],
+  const REP = [[/at risk|\bpar\b|portfolio at risk/, "par"], [/pipeline|funnel|reject|tinanggihan/, "pipeline"], [/portfolio/, "portfolio"], [/disburs|release|nailabas/, "disbursement"], [/overdue|delinquen|late/, "overdue"], [/barangay/, "barangay"],
     [/sector|business|negosyo|category/, "sector"], [/application|aplikasyon|status/, "applications"], [/collection|koleksyon|repayment|bayad/, "collection"]];
   for (const [re, t] of REP) if (re.test(raw)) { slots.reportType = t; break; }
   // what to define

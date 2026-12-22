@@ -30,6 +30,8 @@ const DEFINITIONS = [
   ["Cure rate", "Of the loans overdue 30 days before the end date, the share that are current on the end date. The middle time to cure is the middle number of days those loans took."],
   ["Cohort", "Loans released in the same months, grouped so each group has at least 10 loans. Groups are compared on each loan's first three instalments, so they are compared at the same age."],
   ["Paid on time", "An instalment paid on or before its due date. Payments go to the earliest unpaid instalment first. An instalment still unpaid after its due date counts as late."],
+  ["Portfolio at risk (PAR)", "Outstanding principal on loans that are late, as a share of all outstanding principal on the date shown. PAR 1 counts a loan one day late or more; PAR 30, 60 and 90 count loans late by more than that many days. A loan counts once, by its oldest unpaid instalment."],
+  ["Approval rate", "Applications approved or released ÷ applications decided (approved, released or rejected). Applications still open are not counted."],
   ["Concentration", "The share of the money still outstanding that sits in one barangay or one business type."],
   ["Score calibration", "How often loans in each credit-investigation band were later 30 or more days late on an instalment. Shown only once at least 30 loans have a known outcome. It describes what happened; it is not a prediction and changes no decision."],
 ];
@@ -195,6 +197,8 @@ const REPORT_TYPES = [
   ["barangay", "Barangay Performance Report", "Lending, collection and overdue accounts per barangay."],
   ["sector", "Business Sector Report", "Lending, collection and repayment per business category."],
   ["applications", "Application Status Report", "Applications received in the period and where each one stands."],
+  ["par", "Portfolio at Risk Report", "How much of the money still owed sits in loans that are late, at 1, 30, 60 and 90 days, on the last day of the period."],
+  ["pipeline", "Application Pipeline Report", "How the applications received in the period moved through the stages, where they were stopped, and why."],
 ];
 
 /**
@@ -283,6 +287,53 @@ function formalReport(type, input, opts) {
     out.tables.push({ title: "Applications received", columns: [["Submitted", "date"], ["Reference", "text"], ["Applicant", "text"], ["Barangay", "text"], ["Business type", "text"], ["Amount", "peso"], ["Status", "text"], ["Days since submission", "count"]],
       rows: rec.sort((a, c) => iso(a.submitted).localeCompare(iso(c.submitted))).map((a) => [iso(a.submitted), a.ref, a.name, a.barangay, a.category, a.amount, a.status, dayDiff(iso(a.submitted), to)]), totals: [5] });
     notes.push("Processing time from submission to decision needs the decision dates kept in the database audit trail (from migration 013); this report shows how long open applications have waited.");
+  } else if (type === "par") {
+    // R7: portfolio at risk. What is still owed (principal) on loans that are late, grouped with the same bucket edges as the aging view in
+    // Insights (1–30, 31–60, 61–90, 91 and over), so the two agree to the peso. "30 days" means more than 30 days late, as the buckets do.
+    const open = released.map((l) => ({ l, owe: Math.max(0, (Number(l.loaned) || 0) - paidUpTo(l, to)), late: daysPastDue(l, to) })).filter((x) => x.owe > 0.005);
+    const sum = (xs) => r2(xs.reduce((t, x) => t + x.owe, 0));
+    const total = sum(open);
+    const share = (amt) => (total ? r2(amt / total * 100) : 0);
+    const BUCKETS = [["Current (not late)", 0, 0], ["1–30 days late", 1, 30], ["31–60 days late", 31, 60], ["61–90 days late", 61, 90], ["91 days late and over", 91, Infinity]];
+    const buckets = BUCKETS.map(([label, lo, hi]) => { const m = open.filter((x) => x.late >= lo && x.late <= hi); return [label, m.length, sum(m), share(sum(m))]; });
+    const atRisk = (n) => sum(open.filter((x) => (n === 1 ? x.late >= 1 : x.late > n)));
+    out.summary = [["Open loans", open.length, "count"], ["Outstanding principal", total, "peso"],
+      ["At risk: late 1 day or more", atRisk(1), "peso"], ["Share of outstanding (PAR 1)", share(atRisk(1)), "pct"],
+      ["At risk: more than 30 days late", atRisk(30), "peso"], ["Share of outstanding (PAR 30)", share(atRisk(30)), "pct"],
+      ["At risk: more than 60 days late", atRisk(60), "peso"], ["Share of outstanding (PAR 60)", share(atRisk(60)), "pct"],
+      ["At risk: more than 90 days late", atRisk(90), "peso"], ["Share of outstanding (PAR 90)", share(atRisk(90)), "pct"]];
+    out.tables.push({ title: "Outstanding principal by how late", columns: [["How late", "text"], ["Loans", "count"], ["Outstanding principal", "peso"], ["Share", "pct"]], rows: buckets, totals: [1, 2] });
+    out.tables.push({ title: "Loans at risk, longest first", columns: [["Reference", "text"], ["Borrower", "text"], ["Barangay", "text"], ["Days late", "count"], ["Outstanding principal", "peso"], ["Overdue amount", "peso"], ["Last payment", "date"]],
+      rows: open.filter((x) => x.late > 0).sort((a, b) => b.late - a.late || a.l.ref.localeCompare(b.l.ref))
+        .map((x) => [x.l.ref, x.l.name, x.l.barangay, x.late, r2(x.owe), r2(Math.max(0, dueBefore(x.l, to) - paidUpTo(x.l, to))), lastPayment(x.l, to) || "No payment yet"]), totals: [4, 5] });
+    notes.push("Principal only: penalties are not in these figures. Each loan counts once, in the bucket of its oldest unpaid instalment.");
+  } else if (type === "pipeline") {
+    // R7: where the applications received in the period are now. The system keeps each application's current status, not the date it entered
+    // each stage, so this counts the stage an application has reached, and cannot say how long it spent in each (that needs the audit trail).
+    const rec = apps.filter((a) => between(iso(a.submitted), from, to));
+    const n = (xs) => xs.length;
+    const inSet = (xs, set) => xs.filter((a) => set.includes(a.status));
+    const REACHED_CI = ["Under CI", "Approved", "Released", "Active", "Overdue", "Closed"], APPROVED = ["Approved", "Released", "Active", "Overdue", "Closed"], RELEASED = ["Released", "Active", "Overdue", "Closed"];
+    const rejected = rec.filter((a) => a.status === "Rejected");
+    const steps = [["Received", n(rec)], ["Reached the credit investigation", n(inSet(rec, REACHED_CI))], ["Approved", n(inSet(rec, APPROVED))], ["Released", n(inSet(rec, RELEASED))]];
+    const rows = !rec.length ? [] : steps.map(([label, count], i) => [label, count, r2(count / rec.length * 100), i === 0 || !steps[i - 1][1] ? null : r2(count / steps[i - 1][1] * 100)]);
+    const open = rec.filter((a) => ["Pending", "Under Verification", "Under CI"].includes(a.status));
+    out.summary = [["Applications received", n(rec), "count"], ["Approved or released", n(inSet(rec, APPROVED)), "count"], ["Rejected", n(rejected), "count"], ["Still open", n(open), "count"],
+      ["Approval rate (decided applications)", n(inSet(rec, APPROVED)) + n(rejected) ? r2(n(inSet(rec, APPROVED)) / (n(inSet(rec, APPROVED)) + n(rejected)) * 100) : null, "pct"],
+      ["Average days waiting (still open)", open.length ? Math.round(open.reduce((t, a) => t + dayDiff(iso(a.submitted), to), 0) / open.length) : null, "count"]];
+    out.tables.push({ title: "How far applications got", columns: [["Stage reached", "text"], ["Applications", "count"], ["Share of received", "pct"], ["Share of the stage before", "pct"]], rows });
+    // the listed reasons, matched on the start of the remarks (a note is added after a dash); an "Other" is the note itself
+    const REASONS = ["Incomplete supporting documents", "Existing unsettled loan with the cooperative", "Business not operating within the service area", "Did not pass the credit investigation", "Applicant withdrew the request"];
+    const reasonOf = (a) => { const r = String(a.remarks || "").trim(); return !r ? "No reason recorded" : REASONS.find((x) => r === x || r.startsWith(x + " —")) || "Other (written note)"; };
+    const counts = {};
+    for (const a of rejected) { const k = reasonOf(a); counts[k] = (counts[k] || 0) + 1; }
+    out.tables.push({ title: "Why applications were rejected", columns: [["Reason", "text"], ["Applications", "count"], ["Share of rejected", "pct"]],
+      rows: Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, c]) => [k, c, r2(c / rejected.length * 100)]), totals: [1] });
+    const byBrgy = {};
+    for (const a of rec) { const k = a.barangay || "Not recorded"; const b = byBrgy[k] || (byBrgy[k] = { rec: 0, ok: 0, no: 0 }); b.rec++; if (APPROVED.includes(a.status)) b.ok++; if (a.status === "Rejected") b.no++; }
+    out.tables.push({ title: "Approval by barangay", columns: [["Barangay", "text"], ["Received", "count"], ["Approved or released", "count"], ["Rejected", "count"], ["Approval rate (decided)", "pct"]],
+      rows: Object.entries(byBrgy).sort((a, b) => b[1].rec - a[1].rec || a[0].localeCompare(b[0])).map(([k, b]) => [k, b.rec, b.ok, b.no, b.ok + b.no ? r2(b.ok / (b.ok + b.no) * 100) : null]), totals: [1, 2, 3] });
+    notes.push("An application rejected after the credit investigation and one rejected at verification look the same here: the system does not keep the stage at which a rejection was made.");
   }
   for (const t of out.tables) if (t.totals) t.totalRow = t.columns.map((c, i) => t.totals.includes(i) ? r2(t.rows.reduce((x, r) => x + (Number(r[i]) || 0), 0)) : i === 0 ? "Total" : "");
   if (!out.tables.some((t) => t.rows.length)) notes.unshift("No records match this period and these filters.");

@@ -105,7 +105,7 @@ test("K6 how-questions are answered from the system's help and say which part", 
 test("K7 a missing or doubtful detail is asked once, with choices", () => {
   const r = K.answer("gumawa ng report", CTXD);
   assert.strictEqual(r.intent, "make_report");
-  assert.strictEqual(r.clarify.length, 7);
+  assert.strictEqual(r.clarify.length, 9, "one choice for each report type");
   const picked = K.answer("gumawa ng report", CTXD, { intent: "make_report", confidence: 1, by: "person" }, { add: r.clarify[3].add });
   assert.strictEqual(picked.actions[0].nav[1].type, "overdue");
   const who = K.answer("magkano ang utang ni Mendiola", CTXD);
