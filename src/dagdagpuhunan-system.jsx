@@ -2613,6 +2613,8 @@ const REPORTING = (() => {
     ["Paid on time", "An instalment paid on or before its due date. Payments go to the earliest unpaid instalment first. An instalment still unpaid after its due date counts as late."],
     ["Portfolio at risk (PAR)", "Outstanding principal on loans that are late, as a share of all outstanding principal on the date shown. PAR 1 counts a loan one day late or more; PAR 30, 60 and 90 count loans late by more than that many days. A loan counts once, by its oldest unpaid instalment."],
     ["Approval rate", "Applications approved or released ÷ applications decided (approved, released or rejected). Applications still open are not counted."],
+    ["Promise kept", "A promise to pay is kept when the payments received from the day it was made reach the amount promised. It is broken when the promised date has passed without that, and still open until then."],
+    ["Follow-up", "One entry in an account's collection log: a call, visit, message, promise to pay or note. It counts on the date it was logged."],
     ["Concentration", "The share of the money still outstanding that sits in one barangay or one business type."],
     ["Score calibration", "How often loans in each credit-investigation band were later 30 or more days late on an instalment. Shown only once at least 30 loans have a known outcome. It describes what happened; it is not a prediction and changes no decision."],
   ];
@@ -2780,6 +2782,7 @@ const REPORTING = (() => {
     ["applications", "Application Status Report", "Applications received in the period and where each one stands."],
     ["par", "Portfolio at Risk Report", "How much of the money still owed sits in loans that are late, at 1, 30, 60 and 90 days, on the last day of the period."],
     ["pipeline", "Application Pipeline Report", "How the applications received in the period moved through the stages, where they were stopped, and why."],
+    ["collections", "Collections and Follow-up Report", "What the office did about late accounts in the period: follow-ups, promises to pay and how they turned out, penalties posted and waived, and requests for help."],
   ];
 
   /**
@@ -2915,6 +2918,56 @@ const REPORTING = (() => {
       out.tables.push({ title: "Approval by barangay", columns: [["Barangay", "text"], ["Received", "count"], ["Approved or released", "count"], ["Rejected", "count"], ["Approval rate (decided)", "pct"]],
         rows: Object.entries(byBrgy).sort((a, b) => b[1].rec - a[1].rec || a[0].localeCompare(b[0])).map(([k, b]) => [k, b.rec, b.ok, b.no, b.ok + b.no ? r2(b.ok / (b.ok + b.no) * 100) : null]), totals: [1, 2, 3] });
       notes.push("An application rejected after the credit investigation and one rejected at verification look the same here: the system does not keep the stage at which a rejection was made.");
+    } else if (type === "collections") {
+      // R7 + R8: what the office did about late accounts in the period, from the follow-ups, promises, penalties, waivers and requests for help
+      // that each loan carries (loan.actions, .penalties, .waivers, .hardship; any of them may be missing). An entry counts on the date it was
+      // logged. Who logged it is not reported: that is collector performance, which waits for the City to say who is measured.
+      const KINDS = [["call", "Call"], ["visit", "Visit"], ["message", "Message"], ["promise", "Promise to pay"], ["note", "Note"]];
+      const HELP = { more_time: "More time to pay", smaller_payments: "Smaller payments", cannot_pay_now: "Cannot pay right now", other: "Something else" };
+      const inP = (xs) => (xs || []).filter((x) => between(iso(x.date), from, to));
+      const stamp = (a) => iso(a.date) + String(1e9 + (Number(a.id) || 0));
+      const late = released.map((l) => ({ l, days: daysPastDue(l, to), owe: (Number(l.loaned) || 0) - paidUpTo(l, to) })).filter((x) => x.days > 0 && x.owe > 0.005);
+      const doneTo = (l) => (l.actions || []).filter((a) => iso(a.date) <= to).sort((a, b) => stamp(b).localeCompare(stamp(a)));
+      const acts = released.flatMap((l) => inP(l.actions).map((a) => ({ l, a })));
+      const promises = acts.filter((x) => x.a.type === "promise").map(({ l, a }) => {
+        const asked = Number(a.promisedAmount) || 0;
+        const paid = (l.payments || []).filter((p) => iso(p.date) >= iso(a.date) && iso(p.date) <= to).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+        const outcome = paid + 0.005 >= asked ? "Kept" : iso(a.promisedDate) < to ? "Broken" : "Still open";
+        return { l, a, asked, paid: r2(paid), outcome };
+      }).sort((x, y) => iso(x.a.date).localeCompare(iso(y.a.date)) || x.l.ref.localeCompare(y.l.ref));
+      const count = (o) => promises.filter((p) => p.outcome === o).length;
+      const posted = released.flatMap((l) => inP(l.penalties).map((p) => ({ l, amount: Number(p.amount) || 0 })));
+      const waived = released.flatMap((l) => inP(l.waivers).map((w) => ({ l, amount: Number(w.amount) || 0 })));
+      const sumOf = (xs) => r2(xs.reduce((t, x) => t + x.amount, 0));
+      const asks = released.flatMap((l) => (l.hardship || []).filter((h) => iso(h.date) <= to).map((h) => ({ l, h })));
+      const answered = (h) => !!h.answeredOn && iso(h.answeredOn) <= to;
+      const waiting = asks.filter((x) => !answered(x.h));
+      const askedIn = asks.filter((x) => between(iso(x.h.date), from, to));
+      const followed = late.filter((x) => inP(x.l.actions).length);
+      const untouched = late.filter((x) => !doneTo(x.l).length);
+      out.summary = [["Late accounts on the last day", late.length, "count"], ["Follow-ups logged in the period", acts.length, "count"],
+        ["Late accounts followed up in the period", followed.length, "count"], ["Late accounts with nothing logged yet", untouched.length, "count"],
+        ["Promises to pay made in the period", promises.length, "count"], ["Promises kept", count("Kept"), "count"], ["Promises broken", count("Broken"), "count"],
+        ["Promises still open", count("Still open"), "count"], ["Penalties posted in the period", sumOf(posted), "peso"], ["Penalties waived in the period", sumOf(waived), "peso"],
+        ["Requests for help received in the period", askedIn.length, "count"], ["Requests for help waiting on the last day", waiting.length, "count"]];
+      out.tables.push({ title: "Follow-ups logged, by kind", columns: [["Kind", "text"], ["Entries", "count"], ["Accounts", "count"]],
+        rows: KINDS.map(([k, label]) => { const m = acts.filter((x) => x.a.type === k); return [label, m.length, new Set(m.map((x) => x.l.ref)).size]; }).filter((r) => r[1]), totals: [1] });
+      out.tables.push({ title: "Promises to pay made in the period", columns: [["Reference", "text"], ["Borrower", "text"], ["Made on", "date"], ["Promised for", "date"], ["Amount promised", "peso"], ["Paid since", "peso"], ["Outcome", "text"]],
+        rows: promises.map((p) => [p.l.ref, p.l.name, iso(p.a.date), iso(p.a.promisedDate), p.asked, p.paid, p.outcome]), totals: [4, 5] });
+      out.tables.push({ title: "Late accounts and their last follow-up, least followed first", columns: [["Reference", "text"], ["Borrower", "text"], ["Barangay", "text"], ["Days late", "count"], ["Last follow-up", "date"], ["Kind", "text"], ["In the period", "count"], ["Come back on", "date"]],
+        rows: late.map((x) => { const last = doneTo(x.l)[0]; return { x, last }; })
+          .sort((p, q) => (p.last ? 1 : 0) - (q.last ? 1 : 0) || q.x.days - p.x.days || p.x.l.ref.localeCompare(q.x.l.ref))
+          .map(({ x, last }) => [x.l.ref, x.l.name, x.l.barangay, x.days, last ? iso(last.date) : "None yet", last ? (KINDS.find((k) => k[0] === last.type) || KINDS[4])[1] : "—", inP(x.l.actions).length, last && last.nextActionDate ? iso(last.nextActionDate) : "—"]) });
+      const byLoan = new Map();
+      for (const [key, xs] of [["posted", posted], ["waived", waived]]) for (const x of xs) { const e = byLoan.get(x.l.ref) || { l: x.l, posted: 0, waived: 0 }; e[key] += x.amount; byLoan.set(x.l.ref, e); }
+      out.tables.push({ title: "Penalties posted and waived in the period", columns: [["Reference", "text"], ["Borrower", "text"], ["Posted", "peso"], ["Waived", "peso"]],
+        rows: [...byLoan.values()].sort((a, b) => a.l.ref.localeCompare(b.l.ref)).map((e) => [e.l.ref, e.l.name, r2(e.posted), r2(e.waived)]), totals: [2, 3] });
+      out.tables.push({ title: "Requests for help, received in the period or still waiting", columns: [["Reference", "text"], ["Borrower", "text"], ["Asked on", "date"], ["Help asked for", "text"], ["Answered on", "date"]],
+        rows: asks.filter((x) => between(iso(x.h.date), from, to) || !answered(x.h)).sort((a, b) => iso(a.h.date).localeCompare(iso(b.h.date)) || a.l.ref.localeCompare(b.l.ref))
+          .map((x) => [x.l.ref, x.l.name, iso(x.h.date), HELP[x.h.help] || "Something else", answered(x.h) ? iso(x.h.answeredOn) : "Waiting"]) });
+      notes.push("Each follow-up, penalty, waiver and request counts on the date it was logged. A waiver is shown in the period it was made, not the period of the penalty it forgives.");
+      notes.push("A promise is kept when the payments received from the day it was made reach the amount promised, broken when its date has passed without that, and still open until then.");
+      notes.push("Penalties are the amounts officers posted; the weekly cap and grace days behind them are the system's defaults until the City confirms them. An answer to a request for help is a message only: it does not move a due date or stop a penalty.");
     }
     for (const t of out.tables) if (t.totals) t.totalRow = t.columns.map((c, i) => t.totals.includes(i) ? r2(t.rows.reduce((x, r) => x + (Number(r[i]) || 0), 0)) : i === 0 ? "Total" : "");
     if (!out.tables.some((t) => t.rows.length)) notes.unshift("No records match this period and these filters.");
@@ -2952,6 +3005,11 @@ const reportInputs = (store = {}) => {
              officer, ...(a.ciDecision?.recommendation ? { ci: a.ciDecision.recommendation } : {}),
              status: r.status, loaned: Number(r.loaned) || 0, penaltyTotal: Number(r.penaltyTotal) || 0, releasedOn, schedule,
              payments: (r.paymentHistory || []).map(p => ({ date: p.date, amount: Number(p.amount) || 0 })),
+             // R7: what the office did about the loan, for the Collections and Follow-up report
+             actions: (r.actions || []).map(x => ({ id: x.id, type: x.type, date: x.date, promisedDate: x.promisedDate || null, promisedAmount: x.promisedAmount, nextActionDate: x.nextActionDate || null })),
+             penalties: (r.penalties || []).map(x => ({ date: x.date, amount: Number(x.amount) || 0 })),
+             waivers: (r.waivers || []).map(x => ({ date: x.date, amount: Number(x.amount) || 0 })),
+             hardship: (r.hardship || []).map(x => ({ help: x.help, date: x.date, answeredOn: x.answeredOn || null })),
              estimated: !realSched || !r.releasedOn };
   });
   const apps = (store.apps || []).map(a => ({ ref: a.ref, name: a.name, barangay: a.barangay, category: catOf(a), status: a.status,
@@ -3104,7 +3162,7 @@ const KAUSAP = (() => {
       text = words.filter((w) => !best.parts.some((p) => w === p || (w.length > 3 && p.length > 3 && jw(w, p) >= 0.92))).join(" ").replace(/\s+/g, " ") + " <name> ";
     }
     // report type
-    const REP = [[/at risk|\bpar\b|portfolio at risk/, "par"], [/pipeline|funnel|reject|tinanggihan/, "pipeline"], [/portfolio/, "portfolio"], [/disburs|release|nailabas/, "disbursement"], [/overdue|delinquen|late/, "overdue"], [/barangay/, "barangay"],
+    const REP = [[/at risk|\bpar\b|portfolio at risk/, "par"], [/pipeline|funnel|reject|tinanggihan/, "pipeline"], [/follow[- ]?ups?|promises?|pangako|collections and/, "collections"], [/portfolio/, "portfolio"], [/disburs|release|nailabas/, "disbursement"], [/overdue|delinquen|late/, "overdue"], [/barangay/, "barangay"],
       [/sector|business|negosyo|category/, "sector"], [/application|aplikasyon|status/, "applications"], [/collection|koleksyon|repayment|bayad/, "collection"]];
     for (const [re, t] of REP) if (re.test(raw)) { slots.reportType = t; break; }
     // what to define
@@ -23628,7 +23686,7 @@ function ReportsGenerateTab({ store = {}, ask = null }) {
   const at = stage === "setup" ? 2 : checked ? 5 : 4;
   const a = ovsAccent();
   const gap = isMobile ? 12 : 16;
-  const typeLook = { portfolio:["accounts","blue"], disbursement:["money","green"], collection:["collections","green"], overdue:["alert","amber"], barangay:["map","purple"], sector:["store","blue"], applications:["applications","purple"], par:["alert","red"], pipeline:["clock","blue"] };
+  const typeLook = { portfolio:["accounts","blue"], disbursement:["money","green"], collection:["collections","green"], overdue:["alert","amber"], barangay:["map","purple"], sector:["store","blue"], applications:["applications","purple"], par:["alert","red"], pipeline:["clock","blue"], collections:["handshake","green"] };
   return (
     <div data-testid="reports-generate" style={{ display:"flex", flexDirection:"column", gap }}>
       <ol aria-label="Steps" style={{ display:"flex", gap:8, listStyle:"none", padding:0, margin:0, flexWrap:"wrap" }}>

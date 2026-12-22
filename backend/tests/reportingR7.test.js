@@ -110,7 +110,7 @@ test("R7 the Application Pipeline report: how far applications got, why they wer
 });
 
 test("R7 every report type, new and old, builds with the same shape and a definition for its figures", () => {
-  assert.deepStrictEqual(R.REPORT_TYPES.map((t) => t[0]), ["portfolio", "disbursement", "collection", "overdue", "barangay", "sector", "applications", "par", "pipeline"]);
+  assert.deepStrictEqual(R.REPORT_TYPES.map((t) => t[0]), ["portfolio", "disbursement", "collection", "overdue", "barangay", "sector", "applications", "par", "pipeline", "collections"]);
   for (const [type] of R.REPORT_TYPES) {
     const rep = R.formalReport(type, { loans: book, apps: [A("1", "Pending")] }, PER);
     assert.ok(rep.title && rep.purpose && rep.summary.length && rep.tables.length, type);
@@ -132,7 +132,7 @@ test("R7 the page carries the same reports code as the API", () => {
   for (const row of ['["par", "Portfolio at Risk Report"', '["pipeline", "Application Pipeline Report"', '["Portfolio at risk (PAR)"', '["Approval rate"']) {
     assert.ok(LIB.includes(row) && JSX.includes(row), row);
   }
-  assert.match(JSX, /par:\["alert","red"\], pipeline:\["clock","blue"\]/, "each report has a card with an icon");
+  assert.match(JSX, /par:\["alert","red"\], pipeline:\["clock","blue"\], collections:\["handshake","green"\]/, "each report has a card with an icon");
 });
 
 test("R7 Kausap makes the new reports when asked for them by name, and 'portfolio' alone still means the portfolio report", () => {
@@ -145,7 +145,7 @@ test("R7 Kausap makes the new reports when asked for them by name, and 'portfoli
   assert.strictEqual(nav("make a report on rejected applications"), "pipeline");
   assert.strictEqual(nav("make the portfolio report"), "portfolio");
   assert.strictEqual(nav("make the overdue report"), "overdue");
-  assert.ok(JSX.includes('const REP = [[/at risk|\\bpar\\b|portfolio at risk/, "par"], [/pipeline|funnel|reject|tinanggihan/, "pipeline"], [/portfolio/, "portfolio"],'), "the page's copy of Kausap says the same");
+  assert.ok(JSX.includes('const REP = [[/at risk|\\bpar\\b|portfolio at risk/, "par"], [/pipeline|funnel|reject|tinanggihan/, "pipeline"], [/follow[- ]?ups?|promises?|pangako|collections and/, "collections"], [/portfolio/, "portfolio"],'), "the page's copy of Kausap says the same");
 });
 
 test("R7 the edges: a loan 1, 30, 31, 60, 61, 90 and 91 days late lands in the bucket the aging view would put it in", () => {

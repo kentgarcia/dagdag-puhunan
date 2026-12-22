@@ -14,7 +14,7 @@ market vendors, tricycle drivers and sari-sari store owners they serve.
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020-5fa04e?logo=node.js&logoColor=white)
-![Tests](https://img.shields.io/badge/API%20tests-509%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/API%20tests-516%20passing-2ea44f)
 
 [What it does](#-what-it-does) ·
 [Who uses it](#-who-uses-it) ·
@@ -240,7 +240,7 @@ scripts/                     deploy check, set password, add system admin
 
 ## ✅ Quality
 
-- **509 API tests** (`npm run test:api`) cover the loan maths, status rules, the captcha, the
+- **516 API tests** (`npm run test:api`) cover the loan maths, status rules, the captcha, the
   limits, the reset flow, the exact pin, release, and the search rules.
 - **Database tests** (opt-in): `backend/tests/db/` applies migrations 001 onward to a throwaway
   Postgres and checks the ones that move money or record what the office told a borrower (so far 029, penalty waivers; 030, requests for help; and 031, no double-posted penalty, with ten real sessions racing; plus the whole series applied in order and 025 to 031 rolled back and reapplied: 30 more tests), as signed-in accounts
