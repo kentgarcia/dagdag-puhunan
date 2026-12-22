@@ -9155,7 +9155,7 @@ function NotifBell({ notifications, onToggle, open, onMarkAllRead, onMarkRead, o
         )}
       </button>
       {open && (() => {
-        const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+        const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
         const kind = n => { const t = `${n.title || ""} ${n.message || ""}`; return NOTIF_LOAN.test(t) ? "money" : NOTIF_APP.test(t) ? "applications" : NOTIF_ACCOUNT.test(t) ? "verification" : "bell"; };
         return (
         <div data-testid="notif-panel" style={{
@@ -9248,7 +9248,7 @@ function ThemeSwitch({ value = "system", onChange, lang = "en" }) {
             <button key={k} role="radio" aria-checked={on} tabIndex={on ? 0 : -1} title={full} aria-label={full}
               onClick={() => pick(k)}
               style={{ flex:1, minHeight:30, border:"none", borderRadius:R.pill, cursor:"pointer", fontSize:fz(12.5),
-                       background: on ? (THEME.dark ? "#2E8B57" : "#1F8A4E") : "transparent", color: on ? "#FFFFFF" : G.textBody,
+                       background: on ? (THEME.dark ? "#2E8B57" : "#1A7C45") : "transparent", color: on ? "#FFFFFF" : G.textBody,
                        ...F.medium }}>
               {short}
             </button>
@@ -9312,7 +9312,7 @@ function Sidebar({ user, activePage, onNav, onLogout, onWipe, mobileOpen, onMobi
   const groups = NAV_ITEMS[user.role] || [];
 
   // The account menu: rows with a round icon, like the Help menu. `tone` "danger" tints a row red.
-  const acctAccent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const acctAccent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const acctRow = (label, iconNode, onClick, { testId, title, tone } = {}) => {
     const c = tone === "danger" ? (THEME.dark ? "#F58A8A" : "#A32B2B") : acctAccent;
     const bg = tone === "danger" ? (THEME.dark ? "rgba(245,138,138,0.16)" : "rgba(220,75,75,0.10)") : `${acctAccent}${THEME.dark ? "26" : "1A"}`;
@@ -9574,7 +9574,7 @@ function GlobalSearch({ user, search, onSearch, store, onNavigate, isMobile }) {
 // tile opens My Loan Status. The tint is the badge colour at low strength, so one colour sets both.
 // Solid versions of a few icons for the dashboard tiles and alert: the shape is filled with the colour and
 // its details are cut out in white, so it reads as a badge rather than a line drawing.
-function FillIcon({ name, size = 22, color = "#1F8A4E" }) {
+function FillIcon({ name, size = 22, color = "#1A7C45" }) {
   const w = { stroke:"#fff", strokeWidth:2.2, strokeLinecap:"round", strokeLinejoin:"round", fill:"none" };
   const shapes = {
     check:    <><circle cx="12" cy="12" r="10.5" fill={color} /><path d="M7.4 12.6l3.1 3.1 6.1-6.7" {...w} /></>,
@@ -9636,7 +9636,7 @@ function BorrowerPill({ status, onCard, tone: toneKey, label }) {
 const ALERT_INK = {
   "#DC4B4B": { l:"#A32B2B", d:"#F58A8A" },
   "#F0A82B": { l:"#8A5A00", d:"#F5C15A" },
-  "#1F8A4E": { l:"#1B6B3F", d:"#4ADE80" },
+  "#1A7C45": { l:"#1B6B3F", d:"#4ADE80" },
   "#4ADE80": { l:"#1B6B3F", d:"#4ADE80" },
 };
 function BorrowerAlert({ tone = "#F0A82B", icon = "alert", title, children, action, onAction, actionTestId, testId, role = "note", style }) {
@@ -9665,7 +9665,7 @@ function BorrowerAlert({ tone = "#F0A82B", icon = "alert", title, children, acti
 // own limits (LOAN_MIN, LOAN_MAX, LOAN_TERMS) or the borrower's own records; nothing is promised that the
 // system does not do (no decision date, no text messages).
 function BorrowerPanel({ icon, title, action, onAction, testId, children, isMobile, big }) {
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   return (
     <section data-testid={testId} aria-label={title} style={{ flex:1, background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: big ? (isMobile ? "16px 16px 14px" : "20px 22px 16px") : (isMobile ? 16 : 20), minWidth:0 }}>
       <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom: big ? (isMobile ? 14 : 20) : 14 }}>
@@ -9687,7 +9687,7 @@ const stageGroup = (status) => {
   return { index: s <= 0 ? 0 : s <= 2 ? 1 : s === 3 ? 2 : 3, finished: s >= 5 };
 };
 function BorrowerSteps({ status, labels }) {
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const rejected = status === "Rejected";
   const g = stageGroup(status);
   return (
@@ -9716,7 +9716,7 @@ function BorrowerSteps({ status, labels }) {
 
 function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdue, onNav, isMobile }) {
   const go = (page) => typeof onNav === "function" ? () => onNav(page) : undefined;
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const mine = (apps || []).filter(a => ownsApplication(user, a))
     .sort((x, y) => String(y.submitted || "").localeCompare(String(x.submitted || "")));
   const shown = mine.slice(0, 5);
@@ -9869,7 +9869,7 @@ function BorrowerNoApp({ t, onApply, isMobile }) {
         <p style={{ margin:"14px 0 24px", color: THEME.dark ? G.textBody : "#2A4638", fontSize: fz(isMobile ? 15 : 17), lineHeight:1.5, ...F.body }}>{t.noAppIntro}</p>
         <button type="button" onClick={onApply} data-testid="b-apply-cta"
           style={{ display:"inline-flex", alignItems:"center", gap:12, border:"none", cursor:"pointer", borderRadius:R.pill, minHeight:52, padding:"0 28px",
-                   background:"#1F8A4E", color:"#fff", fontSize:fz(17), boxShadow:"0 4px 14px rgba(31,138,78,0.28)", ...F.medium }}>
+                   background:"#1A7C45", color:"#fff", fontSize:fz(17), boxShadow:"0 4px 14px rgba(26,124,69,0.28)", ...F.medium }}>
           <Icon name="apply" size={20} color="#fff" /> {t.applyBtn} <Icon name="arrowRight" size={20} color="#fff" />
         </button>
       </div>
@@ -11493,7 +11493,7 @@ function WhyZeroDialog({ onClose }) {
   const [pref] = useBorrowerLang();
   const [lang, setLang] = useState(pref);      // the choice here is this dialog's own; it does not change the app's language
   const x = termsText.whyZero(lang, { loanMin: LOAN_MIN, loanMax: LOAN_MAX });
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   return (
     <Modal soft onClose={onClose} title={x.title}>
       <div data-testid="why-zero" lang={lang === "fil" ? "fil" : "en"}>
@@ -12033,7 +12033,7 @@ function RequirementsPanel({ app, audience, title: title0, lang = "en", bare = f
   const left = items.filter(it => !it.done).length;
   if (bare) {
     // The borrower's card: how far along, then one row per requirement. What is still missing is shown as chips.
-    const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+    const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
     const amber = "#F0A82B", red = "#DC4B4B";
     const tint = (c, l = "1A", d = "26") => `${c}${THEME.dark ? d : l}`;
     const total = items.length, doneN = items.filter(it => it.done).length;
@@ -12052,7 +12052,7 @@ function RequirementsPanel({ app, audience, title: title0, lang = "en", bare = f
              style={{ height:8, background: THEME.dark ? "rgba(74,222,128,0.14)" : "#E2F1E8", borderRadius:R.pill, overflow:"hidden", margin:"14px 0 10px" }}>
           <div style={{ height:"100%", width:`${pct}%`, background:accent, borderRadius:R.pill, transition:`width ${MO.slow}` }} />
         </div>
-        <div style={{ fontSize:fz(13), color: left && !approved ? ink(amber) : ink(accent === "#4ADE80" ? "#4ADE80" : "#1F8A4E"), ...F.medium }}>{summary}</div>
+        <div style={{ fontSize:fz(13), color: left && !approved ? ink(amber) : ink(accent === "#4ADE80" ? "#4ADE80" : "#1A7C45"), ...F.medium }}>{summary}</div>
         {approved && (
           <p data-testid="req-approved-note" style={{ margin:"6px 0 0", fontSize:fz(13), color:G.textBody, lineHeight:1.5, ...F.body }}>
             {fil ? (onPaper ? "Nasuri ang iyong mga papeles bago inaprubahan ang iyong pautang. Nasa opisina ang iyong pinirmahang papel na file." : "Nasuri ang iyong mga papeles bago inaprubahan ang iyong pautang.")
@@ -12074,7 +12074,7 @@ function RequirementsPanel({ app, audience, title: title0, lang = "en", bare = f
                 <span style={{ minWidth:0, flex:1 }}>
                   <span style={{ display:"block", fontSize:fz(14), color:G.textStrong, ...F.medium }}>{label}</span>
                   {it.done
-                    ? <span style={{ display:"block", fontSize:fz(12.5), color:ink(accent === "#4ADE80" ? "#4ADE80" : "#1F8A4E"), marginTop:1, ...F.body }}>{fil ? "Kumpleto" : "Complete"}</span>
+                    ? <span style={{ display:"block", fontSize:fz(12.5), color:ink(accent === "#4ADE80" ? "#4ADE80" : "#1A7C45"), marginTop:1, ...F.body }}>{fil ? "Kumpleto" : "Complete"}</span>
                     : paper ? <span style={{ display:"block", fontSize:fz(12.5), color:G.textMuted, marginTop:1 }}>On the paper file · not yet in the system</span>
                     : it.blocker ? <span style={{ display:"block", fontSize:fz(12.5), color:ink(red), marginTop:2, lineHeight:1.45, ...F.body }}>{it.blocker}</span>
                     : <>
@@ -12871,8 +12871,8 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
           const on = t.code === tab;
           const missN = tabMissing(live, t.code, isBorrower).length;
           const state = dirty[t.code] ? "unsaved" : missN ? "todo" : "done";
-          const dot = state === "unsaved" ? "#4A90D9" : state === "todo" ? "#F0A82B" : (THEME.dark ? "#4ADE80" : "#1F8A4E");
-          const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+          const dot = state === "unsaved" ? "#4A90D9" : state === "todo" ? "#F0A82B" : (THEME.dark ? "#4ADE80" : "#1A7C45");
+          const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
           return (
             <button key={t.code} role="tab" aria-selected={on} aria-controls={`pf-panel-${t.code}`} id={`pf-tab-${t.code}`}
               onClick={() => { setTab(t.code); setStatus(null); }}
@@ -12893,7 +12893,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
         {/* REQ · H5: the form says what it still needs before anyone presses Save. */}
         {(() => {
           const miss = tabMissing(live, tab, isBorrower);
-          const c = miss.length ? "#F0A82B" : (THEME.dark ? "#4ADE80" : "#1F8A4E");
+          const c = miss.length ? "#F0A82B" : (THEME.dark ? "#4ADE80" : "#1A7C45");
           return (
             <div role="status" style={{ display:"flex", gap:12, alignItems:"flex-start", marginTop:10, padding:"12px 14px", borderRadius:R.sm,
                  background:`${c}${THEME.dark ? "1F" : "12"}`, fontSize:fz(13), lineHeight:1.5, color:G.textStrong, ...F.body }}>
@@ -12944,7 +12944,7 @@ function ApplicationFile({ store = {}, app: opened, initialTab = "assessment", o
       )}
   </>);
   if (asPage) {
-    const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+    const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
     return createPortal(
       <div data-testid="file-page" style={{ padding: isMobile ? "16px 16px 0" : "24px 28px 0" }}>
         <button type="button" data-testid="file-back" onClick={close} style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:40, padding:"0 16px 0 10px", border:"none", borderRadius:R.pill, cursor:"pointer",
@@ -13092,7 +13092,7 @@ function PageHero({ title, subtitle, actions, icon = "users" }) {
   const { isMobile } = useResponsive();
   const on = !!host?.slot && !isMobile;
   useLayoutEffect(() => { if (!on) return undefined; host.enter(); return () => host.leave(); }, [on]);
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   if (!on) return (
     <div style={{ display:"flex", alignItems: isMobile ? "stretch" : "center", justifyContent:"space-between", gap:12, marginBottom: isMobile ? 14 : 18, flexDirection: isMobile ? "column" : "row" }}>
       <div style={{ minWidth:0 }}>
@@ -13202,7 +13202,7 @@ function ModalBox({ onClose, title, children, soft = false }) {
              margin:`-${padTop}px -${padX}px ${soft ? 12 : 16}px`, padding:`${Math.max(12, padTop - 10)}px ${padX}px 10px`,
              background: soft ? G.cardBg : G.white, borderBottom: soft ? "none" : `1px solid ${G.divider}` }}>
           <div id={titleId} style={soft ? { fontSize: fz(isMobile ? 18 : 21), flex:1, minWidth:0, fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong } : { fontSize: fz(isMobile ? 15 : 17), flex:1, minWidth:0, ...F.heading }}>{title}</div>
-          <button onClick={onClose} aria-label="Close" data-testid="modal-close" style={{ background: soft ? `${THEME.dark ? "#4ADE80" : "#1F8A4E"}${THEME.dark ? "26" : "1A"}` : "none", border:"none", color:G.textBody, cursor:"pointer", padding:8, minWidth:40, minHeight:40, borderRadius: soft ? "50%" : 0, alignItems:"center", justifyContent:"center", display:"flex", flexShrink:0 }}>
+          <button onClick={onClose} aria-label="Close" data-testid="modal-close" style={{ background: soft ? `${THEME.dark ? "#4ADE80" : "#1A7C45"}${THEME.dark ? "26" : "1A"}` : "none", border:"none", color:G.textBody, cursor:"pointer", padding:8, minWidth:40, minHeight:40, borderRadius: soft ? "50%" : 0, alignItems:"center", justifyContent:"center", display:"flex", flexShrink:0 }}>
             <Icon name="x" size={18} color={G.textBody} />
           </button>
         </div>
@@ -13350,7 +13350,7 @@ function CollectionRateHow({ cm, pm, today }) {
 // ─── STAFF DASHBOARDS: shared flat parts (Dsh*) ──────────────────────────────
 // The three staff dashboards (LGU Admin / City Councilor, Coop Officer, Personal Fund) use the same flat
 // look as the borrower dashboard: pale page, flat cards, tinted tiles and alerts, soft pills, one green accent.
-const dshAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const dshAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const DSH_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6" };
 const DSH_INK = { "#2FA866":{ l:"#1B6B3F", d:"#4ADE80" }, "#F0A82B":{ l:"#8A5A00", d:"#F5C15A" }, "#DC4B4B":{ l:"#A32B2B", d:"#F58A8A" },
                   "#4A90D9":{ l:"#1F5C9E", d:"#7DB6F2" }, "#7C6BD6":{ l:"#5B49B0", d:"#B3A8F0" } };
@@ -14014,7 +14014,7 @@ function MsmeDashboard({ store = {}, onNav }) {
     <section data-tour="b-progress" data-testid="b-summary" aria-label={t.sumTitle} style={{ flex:1, background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, padding: isMobile ? "16px 16px 14px" : "20px 22px 18px", marginBottom:0 }}>
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, marginBottom: isMobile ? 14 : 20 }}>
         <h3 style={{ margin:0, fontSize:fz(isMobile ? 17 : 19), fontFamily:"'Inter', sans-serif", fontWeight:700, letterSpacing:"-0.01em", color:G.textStrong }}>{t.sumTitle}</h3>
-        {myRepay && <span style={{ fontSize:fz(isMobile ? 20 : 24), fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color: THEME.dark ? "#4ADE80" : "#1F8A4E" }}>{paidPct}%</span>}
+        {myRepay && <span style={{ fontSize:fz(isMobile ? 20 : 24), fontWeight:800, letterSpacing:"-0.02em", fontVariantNumeric:"tabular-nums", color: THEME.dark ? "#4ADE80" : "#1A7C45" }}>{paidPct}%</span>}
       </div>
       <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1.6fr 1fr 1fr 1fr", gap: isMobile ? "14px 12px" : 16 }}>
         {[
@@ -14033,14 +14033,14 @@ function MsmeDashboard({ store = {}, onNav }) {
         <>
           <div role="progressbar" aria-valuenow={paidPct} aria-valuemin={0} aria-valuemax={100} aria-label={t.progress}
                style={{ height:10, background: THEME.dark ? "rgba(74,222,128,0.14)" : "#E2F1E8", borderRadius:R.pill, overflow:"hidden", margin: isMobile ? "16px 0 10px" : "20px 0 10px" }}>
-            <div style={{ height:"100%", width:`${paidPct}%`, background: THEME.dark ? "#4ADE80" : "#1F8A4E", borderRadius:R.pill, transition:`width ${MO.slow}` }} />
+            <div style={{ height:"100%", width:`${paidPct}%`, background: THEME.dark ? "#4ADE80" : "#1A7C45", borderRadius:R.pill, transition:`width ${MO.slow}` }} />
           </div>
           <div style={{ display:"flex", justifyContent:"space-between", gap:8, flexWrap:"wrap", fontSize:fz(13), color:G.textBody, ...F.body }}>
             <span>{t.paidOf(formatPeso(myRepay.paid))}</span>
             <span>{t.leftOf(formatPeso(myRepay.balance), formatPeso(myRepay.loaned))}</span>
           </div>
           {myRepay.dueDate && Number(myRepay.balance) > 0 && (
-            <div style={{ marginTop:12, padding:"9px 12px", borderRadius:R.sm, background:`${THEME.dark ? "#4ADE80" : "#1F8A4E"}${THEME.dark ? "1F" : "12"}`, fontSize:fz(13), color:G.textBody, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+            <div style={{ marginTop:12, padding:"9px 12px", borderRadius:R.sm, background:`${THEME.dark ? "#4ADE80" : "#1A7C45"}${THEME.dark ? "1F" : "12"}`, fontSize:fz(13), color:G.textBody, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
               <Icon name="clock" size={14} color={G.textSuccess} />
               <span>{t.nextPayment} <strong>{formatPeso(myRepay.due)}</strong> · <strong>{formatDateLong(isOverdue ? missed : myRepay.dueDate)}</strong></span>
             </div>
@@ -14107,7 +14107,7 @@ function MsmeDashboard({ store = {}, onNav }) {
 // ─── APPLICATIONS / VERIFICATION: SHARED PIECES (staff redesign) ────────────────
 // Small parts for the Applications and Verification pages only. Same look as the borrower pages:
 // flat cards, one green accent, soft pills, tinted notes.
-const apxAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const apxAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const apxTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 const APX_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6", grey:"#8A9A92" };
 const apxInk = (tone) => ({ amber:{ l:"#8A5A00", d:"#F5C15A" }, red:{ l:"#A32B2B", d:"#F58A8A" }, blue:{ l:"#1F5C9E", d:"#7DB6F2" }, green:{ l:"#1B6B3F", d:"#4ADE80" }, grey:{ l:"#4B5A52", d:"#A7B4AD" } }[tone] || { l:"#1B6B3F", d:"#4ADE80" })[THEME.dark ? "d" : "l"];
@@ -14138,7 +14138,7 @@ function ApxChip({ label, count, active, dot, onClick, testId, pressed }) {
 function ApxBtn({ kind = "soft", icon, children, style, ...rest }) {
   const accent = apxAccent(), dark = THEME.dark;
   const look = {
-    primary:     { bg: dark ? "#4ADE80" : "#1F8A4E", fg: dark ? "#07230F" : "#FFFFFF" },
+    primary:     { bg: dark ? "#4ADE80" : "#1A7C45", fg: dark ? "#07230F" : "#FFFFFF" },
     soft:        { bg: apxTint(accent), fg: accent },
     danger:      { bg: apxTint(APX_TONE.red), fg: apxInk("red") },
     dangerSolid: { bg: "#DC4B4B", fg: "#FFFFFF" },
@@ -14296,7 +14296,7 @@ function FileTabs({ tabs, value, onChange, label, idp = "ft" }) {
     const i = tabs.findIndex(t => t.id === value), n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
     onChange(n.id); setTimeout(() => document.getElementById(`${idp}-tab-${n.id}`)?.focus(), 0);
   };
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   return (
     <div role="tablist" aria-label={label} data-testid="file-tabs" onKeyDown={onKey} style={{ display:"flex", gap:8, flexWrap:"wrap", margin:"14px 0 10px" }}>
       {tabs.map(t => {
@@ -14882,7 +14882,7 @@ function creditSentence(h, lang) {
 
 function CreditStat({ label, value, sub, tone }) {
   return (
-    <div style={{ minWidth:0, padding:"10px 12px", borderRadius:R.md, background:pplTint(tone ? CH_TONE[tone] : "#1F8A4E", "0D", "14") }}>
+    <div style={{ minWidth:0, padding:"10px 12px", borderRadius:R.md, background:pplTint(tone ? CH_TONE[tone] : "#1A7C45", "0D", "14") }}>
       <div style={{ fontSize:fz(12), color:G.textMuted, marginBottom:2, ...F.medium }}>{label}</div>
       <div style={{ fontSize:fz(17), fontWeight:700, fontFamily:"'Inter', sans-serif", letterSpacing:"-0.01em", color:G.textStrong, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere" }}>{value}</div>
       {sub && <div style={{ fontSize:fz(12), color:G.textBody, marginTop:1, ...F.body }}>{sub}</div>}
@@ -14937,7 +14937,7 @@ function CreditHistoryCard({ history: h, audience = "staff", lang = "en", title,
             return (
               <div key={l.ref} role="listitem" data-testid={`${testId}-loan`} style={{ padding:"10px 0", borderTop:`1px solid ${G.border}` }}>
                 <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-                  {open ? <button type="button" onClick={() => onOpenLoan(l.ref)} style={{ border:"none", background:"none", padding:0, cursor:"pointer", color: THEME.dark ? "#4ADE80" : "#1F8A4E", fontSize:fz(13.5), textDecoration:"underline", ...F.figure }}>{l.ref}</button>
+                  {open ? <button type="button" onClick={() => onOpenLoan(l.ref)} style={{ border:"none", background:"none", padding:0, cursor:"pointer", color: THEME.dark ? "#4ADE80" : "#1A7C45", fontSize:fz(13.5), textDecoration:"underline", ...F.figure }}>{l.ref}</button>
                         : <span style={{ fontSize:fz(13.5), color:G.textStrong, ...F.figure }}>{l.ref}</span>}
                   <span style={{ fontSize:fz(13), color:G.textBody, ...F.body }}>{chPeso(l.loaned)}{l.termMonths ? ` · ${l.termMonths} ${fil && mine ? "buwan" : "months"}` : ""}</span>
                   <span style={{ marginLeft:"auto" }}><BorrowerPill tone={o.tone} label={chWord(LOAN_OUTCOMES, l.outcome, lang)} /></span>
@@ -16095,7 +16095,7 @@ const scoreBand     = v => CI_BANDS.find(b => v >= b.min) || CI_BANDS[CI_BANDS.l
 // The CI Reports page, the progress dashboard and the investigation share the borrower dashboard's look: flat cards on
 // the pale page, tinted tiles with filled icons, soft pills, one green accent.
 const CIX_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6", grey:"#8A968F" };
-const cixAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const cixAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const cixTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 const cixSoftBg = () => THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF";
 // The three recommendation bands (green, amber, red), in the order of CI_BANDS.
@@ -16802,7 +16802,7 @@ function EvidencePanel({ store = {}, investigation, readOnly = false, reportUplo
 // ─── PEOPLE PAGES · shared look (Borrowers, Borrower Map, Loans tabs) ─────
 // The staff pages for people share the borrower pages' look: flat cards on the pale page, one green
 // accent, soft pills and round icon circles. Everything here is private to these pages (Ppl prefix).
-const pplAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const pplAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const pplTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 const pplSoftBg = () => THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF";
 const PPL_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6" };
@@ -16812,7 +16812,7 @@ const PPL_BORROWER_TONE = { Approved:"blue", "Active Loan":"green", Settled:"gre
 // Visually hidden but still read by screen readers (the phone layout drops the table's header row from view).
 const PPL_SR_ONLY = { position:"absolute", width:1, height:1, margin:-1, padding:0, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap", border:0 };
 function PplStyles() {
-  return <style>{`.ppl-row:hover{background:${THEME.dark ? "rgba(74,222,128,0.07)" : "rgba(31,138,78,0.05)"};}
+  return <style>{`.ppl-row:hover{background:${THEME.dark ? "rgba(74,222,128,0.07)" : "rgba(26,124,69,0.05)"};}
 .ppl-row:focus-visible{outline:2px solid ${pplAccent()};outline-offset:-2px;}`}</style>;
 }
 function PplCard({ children, style, testId, cardRef, label, isMobile }) {
@@ -16890,7 +16890,7 @@ function PplSolidBtn({ children, onClick, disabled, style }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
       style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", minHeight:40, padding:"0 18px", borderRadius:R.pill, border:"none", cursor: disabled ? "not-allowed" : "pointer",
-               background: THEME.dark ? "#4ADE80" : "#1F8A4E", color: THEME.dark ? "#06210F" : "#fff", fontSize:fz(13), whiteSpace:"nowrap", opacity: disabled ? 0.6 : 1, ...F.medium, ...(style || {}) }}>{children}</button>
+               background: THEME.dark ? "#4ADE80" : "#1A7C45", color: THEME.dark ? "#06210F" : "#fff", fontSize:fz(13), whiteSpace:"nowrap", opacity: disabled ? 0.6 : 1, ...F.medium, ...(style || {}) }}>{children}</button>
   );
 }
 // A round icon with a line of text (and an optional small label above it), used in dialogs.
@@ -18786,7 +18786,7 @@ function BorrowerMapPage({ store = {} }) {
 // ─── LOANS & COLLECTIONS (To collect / Loan Accounts): flat staff look ─────────
 // Small parts shared by the two pages. They follow the borrower dashboard (flat cards, soft pills, one accent).
 const CLX_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6" };
-const clxAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const clxAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const clxTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 // Text colour that reads on a tint of the given tone.
 const clxInk = (key) => {
@@ -18861,7 +18861,7 @@ function ClxPillBtn({ tone = "green", onClick, children, icon, disabled, testId,
 // The main action of a dialog: a solid accent pill across the dialog.
 function ClxMainBtn({ onClick, children, disabled, tone = "green", style }) {
   const dark = THEME.dark;
-  const bg = tone === "red" ? CLX_TONE.red : (dark ? "#4ADE80" : "#1F8A4E");
+  const bg = tone === "red" ? CLX_TONE.red : (dark ? "#4ADE80" : "#1A7C45");
   const fg = tone === "red" ? "#fff" : (dark ? "#0B2A17" : "#fff");
   return (
     <button type="button" onClick={onClick} disabled={disabled}
@@ -21975,7 +21975,7 @@ function BarangayCoveragePanel({ store = {}, onOpenRefs, limit = null }) {
 // ─── OVERSIGHT PAGES · flat-card look (Program Monitoring, Reports, Activity Logs) ───
 // Same visual language as the borrower dashboard: flat cards on the pale page, one green accent,
 // soft pills, tinted notes. Nothing here changes what a figure means or where it comes from.
-const ovsAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const ovsAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const OVS_TONE = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9", purple:"#7C6BD6", grey:"#8A9A91" };
 const ovsTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 const ovsInk = key => { const t = PILL_TONES[key] || PILL_TONES.grey; return THEME.dark ? t.dfg : t.fg; };
@@ -24371,7 +24371,7 @@ function ReadingNote({ onCancel, what = "the form" }) {
 // Flat cards, soft pills, tinted notes and chips in the borrower look. Used only by SettingsPage,
 // BorrowerAccountsPanel, OCRPage and OCRReview.
 const ADM_HEX = { green:"#2FA866", amber:"#F0A82B", red:"#DC4B4B", blue:"#4A90D9" };
-const admAccent = () => THEME.dark ? "#4ADE80" : "#1F8A4E";
+const admAccent = () => THEME.dark ? "#4ADE80" : "#1A7C45";
 const admTint = (c, l = "1A", d = "26") => c + (THEME.dark ? d : l);
 const admSoft = () => THEME.dark ? "rgba(255,255,255,0.06)" : "#EEF3EF";
 const admInk = (tone) => { const t = PILL_TONES[tone] || PILL_TONES.grey; return THEME.dark ? t.dfg : t.fg; };
@@ -24474,7 +24474,7 @@ function AdmDialogButtons({ onCancel, onConfirm, confirmLabel, danger, busy, tes
     <div style={{ display:"flex", gap:10, flexDirection: isMobile ? "column-reverse" : "row", justifyContent:"flex-end" }}>
       <button type="button" onClick={onCancel} style={{ minHeight:44, padding:"0 22px", borderRadius:R.pill, border:"none", background:admSoft(), color:G.textStrong, cursor:"pointer", fontSize:fz(13.5), ...F.medium }}>{cancelLabel}</button>
       <button type="button" data-testid={testId} onClick={onConfirm} disabled={busy}
-        style={{ minHeight:44, padding:"0 22px", borderRadius:R.pill, border:"none", background: danger ? "#DC4B4B" : (THEME.dark ? "#16A34A" : "#1F8A4E"), color:"#fff", cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1, fontSize:fz(13.5), ...F.medium }}>{confirmLabel}</button>
+        style={{ minHeight:44, padding:"0 22px", borderRadius:R.pill, border:"none", background: danger ? "#DC4B4B" : (THEME.dark ? "#16A34A" : "#1A7C45"), color:"#fff", cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1, fontSize:fz(13.5), ...F.medium }}>{confirmLabel}</button>
     </div>
   );
 }
@@ -25210,7 +25210,7 @@ function ApplicationDocuments({ app, store = {}, flat = false }) {
       : { tone:"ok", text: B(`${done} ${done === 1 ? "document" : "documents"} attached as ${docType}.`, `${done} dokumento ang naikabit bilang ${docType}.`) });
   };
   // `flat` is the borrower's own page: the same flat card, round icons and soft pills as the dashboard.
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const tint = (c, l = "1A", d = "26") => `${c}${THEME.dark ? d : l}`;
   const flatNote = (c) => ({ display:"flex", gap:10, alignItems:"flex-start", padding:"10px 12px", borderRadius:R.sm, background:tint(c, "12", "1F"), fontSize:fz(13), lineHeight:1.5, color:G.textStrong, margin:"12px 0 0", ...F.body });
   const rowStyle = flat ? { display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, padding:"14px 0", borderTop:`1px solid ${G.border}` }
@@ -25371,7 +25371,7 @@ function FileLockPanel({ app, store = {} }) {
   const say = (res, okText) => setMsg(res?.ok ? { tone:"ok", text: okText } : { tone:"error", text: res?.message || "That could not be done." });
   const past = all.filter(r => r.status !== "Pending" && r.id !== open?.id);
   const small = { fontSize:fz(12), color:G.textMuted, lineHeight:1.5, ...F.body };
-  const lockAccent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const lockAccent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const lockTone = open ? lockAccent : locked ? "#F0A82B" : lockAccent;
   return (
     <section aria-label="File lock and edit requests" style={{ border: open || locked ? "none" : `1px solid ${G.border}`, borderRadius:16,
@@ -26163,7 +26163,7 @@ function BorrowerApplicationPage({ store = {} }) {
   const current = mine[0] || null;
   const elig = store.loanEligibility ? store.loanEligibility({ name: user.name }) : { eligible:true };
   const missing = current && ["Pending", "Under Verification"].includes(current.status) ? requirementDetail(current, "assessment").missing.length : 0;
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const tint = (c, l = "1A", d = "26") => `${c}${THEME.dark ? d : l}`;
   const cardBox = { background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, minWidth:0 };
   const pad = isMobile ? "16px 16px 14px" : "20px 22px 18px";
@@ -26182,7 +26182,7 @@ function BorrowerApplicationPage({ store = {} }) {
       {/* Alerts first, one card each. Can this borrower apply? Said first, with the reason when not,
           so nobody fills 15 fields to be refused. */}
       <div style={{ display:"flex", flexDirection:"column", gap: isMobile ? 10 : 12, marginBottom: isMobile ? 12 : 16 }}>
-        <BorrowerAlert testId="b-app-elig" role="status" tone={elig.eligible ? "#1F8A4E" : "#F0A82B"} icon={elig.eligible ? "check" : "alert"}
+        <BorrowerAlert testId="b-app-elig" role="status" tone={elig.eligible ? "#1A7C45" : "#F0A82B"} icon={elig.eligible ? "check" : "alert"}
           title={elig.eligible ? t.canApply : t.cannotApply}
           action={elig.eligible ? t.applyNow : undefined} actionTestId="b-apply-now" onAction={() => setFormOpen(true)}>
           {elig.eligible ? t.canApplySub : elig.reason}
@@ -26291,7 +26291,7 @@ function MyLoanPage({ store = {} }) {
   }, []);
   // IMP-12 · H8: the borrower's own loan comes first; the calculator, which is
   // for planning a new loan, follows it and starts closed.
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const tint = (c, l = "1A", d = "26") => `${c}${THEME.dark ? d : l}`;
   const pad = isMobile ? 16 : 22;
   const cardBox = { background:G.cardBg, border:`1px solid ${G.border}`, borderRadius:16, minWidth:0 };
@@ -27483,7 +27483,7 @@ function HelpMenu({ user, page, isMobile, onPageTour, onWalkthrough, onRoleTour,
   const walkKey = borrower ? "btour" : "walk";
   const hasPageHelp = !!PAGE_HELP[page] && (borrower ? true : !!PAGE_HELP[page].staff);
   const kausap = !borrower;
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const seen = k => mem[k] ? <span style={{ flexShrink:0, padding:"2px 9px", borderRadius:R.pill, fontSize:fz(11.5), color:accent, background:`${accent}${THEME.dark ? "26" : "1A"}`, ...F.medium }}>{T("Done", "Tapos na")}</span> : null;
   const item = { display:"flex", alignItems:"center", gap:12, width:"100%", textAlign:"left", background:"none", border:"none", borderRadius:12, padding:"8px 10px", minHeight:48,
     cursor:"pointer", fontSize:fz(14), color:G.textStrong, ...F.medium };
@@ -27668,7 +27668,7 @@ function KausapTopButton({ user, isMobile }) {
   if (!kausapRoles().includes(user?.role)) return null;
   const label = st.back ? "Back to answer" : "Ask Kausap";
   const dot = (hello || st.unread) && !st.open;
-  const accent = THEME.dark ? "#4ADE80" : "#1F8A4E";
+  const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   return (
     <button type="button" data-testid="kausap-top" data-tour="kausap-top" aria-haspopup="dialog" aria-expanded={st.open}
       aria-label={`${label}${st.unread ? " (a new answer is waiting)" : hello ? " (new)" : ""}`} title={label}
