@@ -1157,6 +1157,12 @@ const formatDateLong = (v) => {
 const formatPeso = (n) =>
   "\u20B1" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits:0, maximumFractionDigits:2 });
 
+/** Pesos with both centavo digits when there are centavos (\u20B1650.50), for the amounts a person decides on. */
+const formatPesoExact = (n) => {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return Number.isInteger(v) ? formatPeso(v) : "\u20B1" + v.toLocaleString("en-PH", { minimumFractionDigits:2, maximumFractionDigits:2 });
+};
+
 const BARANGAYS = ["Bagong Silang","Calendola","Chrysanthemum","Cuyab","Estrella","Fatima","G.S.I.S.","Landayan","Langgam","Laram","Magsaysay","Maharlika","Narra","Nueva","Pacita 1","Pacita 2","Poblacion","Riverside","Rosario","Sampaguita Village","San Antonio","San Lorenzo Ruiz","San Roque","San Vicente","Santo Niño","United Bayanihan","United Better Living"];
 
 // ─── BARANGAY REFERENCE (R3) ──────────────────────────────────────────────────
@@ -1327,6 +1333,8 @@ function OverdueHelp({ repay, info, lang, isMobile, officer }) {
           : <>
               {L(lang, `As of today the penalty is ${formatPeso(b.total)}; ${formatPeso(b.posted)} of it has been added to your balance.`,
                        `Sa araw na ito, ang multa ay ${formatPeso(b.total)}; ${formatPeso(b.posted)} nito ay naidagdag na sa iyong balanse.`)}
+              {b.waived > 0 && <span data-testid="b-overdue-waived">{" "}{L(lang, `The City office has waived ${formatPesoExact(b.waived)} of it, so you do not pay that part.`,
+                       `Pinatawad na ng opisina ng Lungsod ang ${formatPesoExact(b.waived)} nito, kaya hindi mo na babayaran ang bahaging iyon.`)}</span>}
               <ul style={{ margin:"6px 0 0", paddingLeft:18, fontVariantNumeric:"tabular-nums" }}>
                 {b.rows.map(r => (
                   <li key={r.instalment}>{L(lang,
@@ -1419,6 +1427,27 @@ function checkCollectionAction(raw, today) {
     nextActionDate = type === "promise" ? caAddDays(promisedDate, 1) : caAddDays(today, NEXT_CONTACT_DAYS);
   }
   return { ok: true, value: { type, outcome, note: note || null, promisedDate, promisedAmount, nextActionDate } };
+}
+
+/**
+ * The checks waive_penalty() (migration 029) makes, so the screen, the API and the database refuse in the same words.
+ * raw: { amount, reason }; loan: { penaltyTotal (posted), penaltyWaived, balance, status }.
+ * Only the LGU Admin may waive (the owner's default for D-I, until the City confirms it); who is asking is the caller's check.
+ */
+function checkPenaltyWaiver(raw, loan) {
+  const r = raw || {}, l = loan || {};
+  const money = (n) => "\u20B1" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const amount = Math.round(Number(r.amount) * 100) / 100;
+  const reason = String(r.reason == null ? "" : r.reason).trim();
+  const charged = Math.round(((Number(l.penaltyTotal) || 0) - (Number(l.penaltyWaived) || 0)) * 100) / 100;
+  if (!(amount > 0) || amount > 100000) return { ok: false, error: "Enter the amount to waive, between \u20B10.01 and \u20B1100,000." };
+  if (reason.length < 5) return { ok: false, error: "Say why the penalty is waived (at least 5 characters)." };
+  if (reason.length > 300) return { ok: false, error: "Keep the reason to 300 characters." };
+  if (l.status === "Closed" || !(Number(l.balance) > 0)) return { ok: false, error: "This loan is paid in full. There is no penalty to waive." };
+  if (charged <= 0) return { ok: false, error: "No penalty is charged on this loan, or all of it is already waived." };
+  if (amount > charged) return { ok: false, error: `Only ${money(charged)} of penalty is still charged on this loan; that is the most that can be waived.` };
+  if (amount > Number(l.balance)) return { ok: false, error: `The loan balance is ${money(l.balance)} now; a waiver cannot be more than that.` };
+  return { ok: true, value: { amount, reason } };
 }
 
 /**
@@ -5472,6 +5501,8 @@ const mapRep = r => ({
   due: Number(r.instalment_due || 0), dueDate: r.due_date, status: r.status, collector: r.collector || "",
   releasedOn: r.released_on || null, disbursementMethod: r.method || null, disbursementReference: r.disbursement_reference || null,
   penaltyTotal: Number(r.penalty_total || 0),
+  penaltyWaived: Number(r.penalty_waived || 0),   // R8 (migration 029): the part of penaltyTotal that was forgiven
+  waivers: (r.penalty_waivers || []).map(w => ({ id: w.id, amount: Number(w.amount), reason: w.reason, date: w.waived_on, by: w.waived_by, role: w.waived_by_role })),
   plansOpen: (r.repayment_plans || []).filter(p => p.status === "Proposed").length,   // N1
   penalties: (r.penalties || []).map(p => ({ id: p.id, amount: Number(p.amount), reason: p.reason, date: p.applied_on, by: p.applied_by })),
   actions: (r.collection_actions || []).map(mapAction),      // R8: staff only; a borrower's list has none
@@ -6567,7 +6598,7 @@ function useAppStore(currentUser) {
     const newBalance = r.balance - applied;
     const newStatus  = newBalance <= 0 ? "Closed" : "Active";
     // 014: penalties are owed on top of the amount loaned.
-    if (Math.abs((newPaid + newBalance) - r.loaned - (r.penaltyTotal || 0)) > 0.01)
+    if (Math.abs((newPaid + newBalance) - r.loaned - (r.penaltyTotal || 0) + (r.penaltyWaived || 0)) > 0.01)
       throw new Error("Payment refused: this would leave the loan ledger out of balance.");
 
     // IMP-03: in live mode the API posts the payment (and its schedule, email and
@@ -6671,6 +6702,35 @@ function useAppStore(currentUser) {
       penaltyTotal: +((x.penaltyTotal || 0) + amount).toFixed(2), penalties: [...(x.penalties || []), entry] } : x));
     addLog(`Applied penalty ${formatPeso(amount)} — ${why}`, r.ref, { module:"Collections" });
     pushNotif("Penalty Applied", `${r.ref} — ${formatPeso(amount)} penalty added to balance: ${why}.`, "accounts");
+    return entry;
+  });
+
+  // R8-A7 · waiving a penalty already posted (migration 029): the LGU Admin only, with a reason. The waiver is an entry of its own
+  // (the penalty stays on the record), the balance falls by the amount, and a waiver that clears the balance closes the loan.
+  // The rule is the one the server runs (checkPenaltyWaiver); demo and live mode refuse in the same words.
+  const waivePenalty = (repayId, amount, reason = "") => guard(`waive:${repayId}`, async () => {
+    if (!requireCap("payment.waive", "waiving a penalty")) return null;
+    const r = repayments.find(x => x.id === repayId);
+    if (!r) throw new Error("Loan account not found.");
+    const checked = checkPenaltyWaiver({ amount, reason }, r);
+    if (!checked.ok) throw new Error(checked.error);
+    const { amount: amt, reason: why } = checked.value;
+    if (live()) {
+      const res = await api.post(`/loans/${encodeURIComponent(repayId)}/waive`, { amount: amt, reason: why });
+      if (!res.ok) throw new Error(res.error);
+      scheduleReload();
+    }
+    const entry = { id: `WAV-${Date.now()}`, amount: amt, reason: why, date: todayISO(), by: currentUser?.name || "System", role: currentUser?.role || "lgu_admin" };
+    const newBalance = +(r.balance - amt).toFixed(2);
+    setRepayments(prev => prev.map(x => x.id === repayId ? { ...x, balance: newBalance, status: newBalance <= 0 ? "Closed" : x.status, due: newBalance <= 0 ? 0 : x.due,
+      penaltyWaived: +((x.penaltyWaived || 0) + amt).toFixed(2), waivers: [...(x.waivers || []), entry] } : x));
+    if (newBalance <= 0) {
+      setApps(prev => prev.map(a => a.ref === r.ref ? { ...a, status:"Closed" } : a));
+      setBorrowers(prev => prev.map(b => (b.applicationRefs||[]).includes(r.ref)
+        ? { ...b, status:"Settled", settledAt:new Date().toISOString(), updatedAt:new Date().toISOString() } : b));
+    }
+    addLog(`Waived penalty ${formatPeso(amt)} \u2014 ${why}`, r.ref, { module:"Collections", previousValue: formatPeso(r.balance), updatedValue: formatPeso(newBalance) });
+    pushNotif(newBalance <= 0 ? "Loan Fully Repaid" : "Penalty Waived", `${r.ref} \u2014 ${formatPeso(amt)} of the penalty was waived: ${why}.`, "accounts");
     return entry;
   });
 
@@ -8542,7 +8602,7 @@ function useAppStore(currentUser) {
     attachAppDocument, readAppDocument, loadAppDocuments, loanEligibility,
     editRequests, requestEdit, decideEditRequest, closeEditRequest,
     updateAppStatus, addApp, forwardToCI, submitCI,
-    recordPayment, applyPenalty, logCollectionAction,
+    recordPayment, applyPenalty, waivePenalty, logCollectionAction,
     salesLogs, repaymentPlans, loadCashflow, recordSales, readNotebookPhoto, proposeCashflowPlan, decideCashflowPlan, replyToCashflowPlan,   // N1 Kuwaderno AI
     evalResponses, myEvaluation, submitEvaluation, evaluationResults,   // P6 ISO/IEC 25010
     setMyTheme,                                                       // task 19 theme
@@ -8616,6 +8676,9 @@ const ROLE_CAPABILITIES = {
     // trail therefore carries the recording role on every payment, so a review
     // can still tell who posted what even though both may.
     "payment.record", "payment.penalty",
+    // R8: only the LGU Admin may waive a penalty already posted, with a reason (the owner's default for D-I,
+    // pending the City's confirmation). The Coop Officer posts penalties and cannot take one back.
+    "payment.waive",
     // R1, by the team's decision: also encodes applications for borrowers.
     "app.encode",
   ],
@@ -19589,7 +19652,7 @@ function OverdueCasesList({ rows = [], store = {}, today, onFollow, onPay, onPen
 
 function CollectionsPage({ store = {} }) {
   const { isMobile } = useResponsive();
-  const { repayments: payments = [], apps = [], recordPayment, applyPenalty,
+  const { repayments: payments = [], apps = [], recordPayment, applyPenalty, waivePenalty,
           pendingPayment, clearPendingPayment,
           isBusy = () => false, lastError, clearError } = store;
   // R3 5.2: the page has two views. To collect is the job of the counter and the field round; Overdue cases (R8) is the late loans as cases to work
@@ -19626,7 +19689,13 @@ function CollectionsPage({ store = {} }) {
   const penB = penRow ? penaltyBreakdown(penRow) : null;
   const penalty = penB ? penB.toPost : 0;
   const pc = (k,v) => setPenCalc(p=>({...p,[k]:v}));
-  const openPenalty = r => { const b = penaltyBreakdown(r); setPenCalc({ repayId:r.id, borrower:r.name, ref:r.ref, reason: b.rows.length ? penaltyReason(b) : "" }); };
+  const openPenalty = r => { const b = penaltyBreakdown(r); setPenCalc({ repayId:r.id, borrower:r.name, ref:r.ref, reason: b.rows.length ? penaltyReason(b) : "" }); setWav({ amount:"", reason:"", confirm:false }); };
+  // R8-A7: waiving a penalty already posted. The LGU Admin only, with a reason, and confirmed before it moves money.
+  const [wav, setWav] = useState({ amount:"", reason:"", confirm:false });
+  const wv = (k, v) => setWav(w => ({ ...w, [k]: v, confirm:false }));
+  const stillCharged = penRow ? Math.max(0, cfRound2((Number(penRow.penaltyTotal) || 0) - (Number(penRow.penaltyWaived) || 0))) : 0;
+  const canWaive = !!(store.user && can(store.user, "payment.waive") && penRow && stillCharged > 0 && Number(penRow.balance) > 0);
+  const wavCheck = canWaive ? checkPenaltyWaiver({ amount: wav.amount, reason: wav.reason }, penRow) : null;
 
   const [query, setQuery]     = useState("");
   const [fStatus, setFStatus] = useState("all");
@@ -19926,16 +19995,16 @@ function CollectionsPage({ store = {} }) {
                 {penB.rows.map(x => (
                   <tr key={x.instalment} style={{ borderTop:`1px solid ${G.border}` }}>
                     <td style={{ padding:"9px 0", color:G.textStrong }}>{formatDateLong(x.dueDate)}</td>
-                    <td style={{ textAlign:"right" }}>{formatPeso(x.unpaid)}</td>
+                    <td style={{ textAlign:"right" }}>{formatPesoExact(x.unpaid)}</td>
                     <td style={{ textAlign:"right" }}>{x.weeks}</td>
-                    <td style={{ textAlign:"right" }}>{formatPeso(x.penalty)}</td>
+                    <td style={{ textAlign:"right" }}>{formatPesoExact(x.penalty)}</td>
                   </tr>
                 ))}
                 <tr style={{ borderTop:`1px solid ${G.borderStrong}`, color:G.textStrong, ...F.bold }}>
                   <td style={{ padding:"9px 0" }}>Total</td>
-                  <td style={{ textAlign:"right" }}>{formatPeso(penB.missed)}</td>
+                  <td style={{ textAlign:"right" }}>{formatPesoExact(penB.missed)}</td>
                   <td style={{ textAlign:"right" }}>{penB.weeks}</td>
-                  <td data-testid="pen-total" style={{ textAlign:"right" }}>{formatPeso(penB.total)}</td>
+                  <td data-testid="pen-total" style={{ textAlign:"right" }}>{formatPesoExact(penB.total)}</td>
                 </tr>
               </tbody>
             </table>
@@ -19951,12 +20020,15 @@ function CollectionsPage({ store = {} }) {
           )}
           <div style={{ background:clxTint(CLX_TONE.amber, "12", "1F"), borderRadius:R.sm, padding:"14px 16px", display:"grid", gap:8, fontSize:fz(13.5), fontVariantNumeric:"tabular-nums", ...F.body }}>
             {penB.posted > 0 && (
-              <div style={{ display:"flex", justifyContent:"space-between", gap:12 }}><span style={{ color:G.textBody }}>Already posted on this loan</span><span style={{ color:G.textStrong, ...F.bold }}>{formatPeso(penB.posted)}</span></div>
+              <div style={{ display:"flex", justifyContent:"space-between", gap:12 }}><span style={{ color:G.textBody }}>Already posted on this loan</span><span style={{ color:G.textStrong, ...F.bold }}>{formatPesoExact(penB.posted)}</span></div>
             )}
-            <div style={{ display:"flex", justifyContent:"space-between", gap:12 }}><span style={{ color:G.textBody }}>To post now</span><span data-testid="pen-topost" style={{ color:clxInk("amber"), ...F.bold }}>{formatPeso(penB.toPost)}</span></div>
+            {penB.waived > 0 && (
+              <div style={{ display:"flex", justifyContent:"space-between", gap:12 }}><span style={{ color:G.textBody }}>Of that, waived</span><span data-testid="pen-waived" style={{ color:G.textStrong, ...F.bold }}>{formatPesoExact(penB.waived)}</span></div>
+            )}
+            <div style={{ display:"flex", justifyContent:"space-between", gap:12 }}><span style={{ color:G.textBody }}>To post now</span><span data-testid="pen-topost" style={{ color:clxInk("amber"), ...F.bold }}>{formatPesoExact(penB.toPost)}</span></div>
             <div style={{ display:"flex", justifyContent:"space-between", gap:12, borderTop:`1px solid ${G.border}`, paddingTop:8 }}>
               <span style={{ color:G.textStrong, ...F.medium }}>To bring the loan up to date</span>
-              <span data-testid="pen-uptodate" style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{formatPeso(penB.upToDate)}</span>
+              <span data-testid="pen-uptodate" style={{ fontSize:fz(16), color:G.textStrong, ...F.bold }}>{formatPesoExact(penB.upToDate)}</span>
             </div>
             {penB.rows.length > 0 && penB.toPost <= 0 && (
               <div style={{ fontSize:fz(12.5), color:G.textMuted }}>The penalty for these weeks is already posted. Nothing more to post today.</div>
@@ -19970,6 +20042,56 @@ function CollectionsPage({ store = {} }) {
             <Icon name="alert" size={14} color="#fff" />
             {isBusy(`pen:${penCalc.repayId}`) ? "Applying\u2026" : penApplied ? "Penalty applied" : "Apply penalty"}
           </ClxMainBtn>
+          {((penRow?.waivers || []).length > 0 || canWaive) && (
+            <section data-testid="pen-waive" aria-label="Waive a penalty" style={{ marginTop:20, paddingTop:16, borderTop:`1px solid ${G.border}`, ...F.body }}>
+              <div style={{ fontSize:fz(14), color:G.textStrong, ...F.bold }}>{canWaive ? "Waive a penalty" : "Penalty waived"}</div>
+              {(penRow?.waivers || []).length > 0 && (
+                <ul data-testid="pen-waivers" style={{ margin:"8px 0 0", paddingLeft:18, fontSize:fz(13), color:G.textBody, lineHeight:1.5, fontVariantNumeric:"tabular-nums" }}>
+                  {penRow.waivers.map(w => <li key={w.id}>{formatPesoExact(w.amount)} on {formatDateLong(w.date)} by {w.by}: {w.reason}</li>)}
+                </ul>
+              )}
+              {canWaive && (<>
+                <p style={{ margin:"10px 0", fontSize:fz(13), color:G.textBody, lineHeight:1.5 }}>
+                  Only the LGU Admin can waive a penalty, and it needs a reason. The penalty stays on the record, the balance falls by the amount waived, and the borrower is told.
+                  Up to {formatPesoExact(stillCharged)} is still charged on this loan. The City has not confirmed who may waive a penalty; this is the programme's default until it does.
+                </p>
+                <div style={{ display:"grid", gap:10, gridTemplateColumns: isMobile ? "1fr" : "150px 1fr" }}>
+                  <div>
+                    <label htmlFor="pen-waive-amount" style={{ fontSize:fz(13), color:G.textBody, display:"block", marginBottom:6, ...F.medium }}>Amount to waive</label>
+                    <input id="pen-waive-amount" inputMode="decimal" value={wav.amount} placeholder={String(stillCharged)} onChange={e=>wv("amount", e.target.value)} style={css.input({ minHeight:44 })} />
+                  </div>
+                  <div>
+                    <label htmlFor="pen-waive-reason" style={{ fontSize:fz(13), color:G.textBody, display:"block", marginBottom:6, ...F.medium }}>Reason (kept in the activity log)</label>
+                    <input id="pen-waive-reason" value={wav.reason} maxLength={300} onChange={e=>wv("reason", e.target.value)} style={css.input({ minHeight:44 })} />
+                  </div>
+                </div>
+                {lastError?.key === `waive:${penCalc.repayId}` && (
+                  <div style={{ marginTop:10 }}><BorrowerAlert tone="#DC4B4B" icon="alert" role="alert" title={lastError.message} /></div>
+                )}
+                {!wav.confirm ? (
+                  <div style={{ marginTop:12 }}>
+                    <ClxPillBtn tone="grey" testId="pen-waive-ask" disabled={!wavCheck?.ok} onClick={()=>setWav(w => ({ ...w, confirm:true }))}>Waive this penalty\u2026</ClxPillBtn>
+                    {wav.amount !== "" && wavCheck && !wavCheck.ok && String(wav.reason).trim().length >= 5 && <div role="status" style={{ marginTop:8, fontSize:fz(12.5), color:G.textMuted }}>{wavCheck.error}</div>}
+                  </div>
+                ) : (
+                  <div data-testid="pen-waive-confirm" role="group" aria-label="Confirm the waiver" style={{ marginTop:12, padding:"12px 14px", borderRadius:R.sm, background:clxTint(CLX_TONE.amber, "12", "1F") }}>
+                    <div style={{ fontSize:fz(13.5), color:G.textStrong, lineHeight:1.5 }}>
+                      Waive <b>{formatPesoExact(wavCheck?.value?.amount)}</b> of the penalty on {penCalc.ref}? The balance falls to <b>{formatPesoExact(Math.max(0, cfRound2(penRow.balance - (wavCheck?.value?.amount || 0))))}</b>.
+                      This is written to the activity log and cannot be undone here.
+                    </div>
+                    <div style={{ display:"flex", gap:8, marginTop:10, flexWrap:"wrap" }}>
+                      <ClxPillBtn tone="green" testId="pen-waive-yes" disabled={isBusy(`waive:${penCalc.repayId}`) || !wavCheck?.ok}
+                        onClick={async ()=>{ const done = await waivePenalty(penCalc.repayId, wavCheck.value.amount, wavCheck.value.reason);
+                          if (done) setWav({ amount:"", reason:"", confirm:false }); else setWav(w => ({ ...w, confirm:false })); }}>
+                        {isBusy(`waive:${penCalc.repayId}`) ? "Waiving\u2026" : "Yes, waive it"}
+                      </ClxPillBtn>
+                      <ClxPillBtn tone="grey" onClick={()=>setWav(w => ({ ...w, confirm:false }))}>Cancel</ClxPillBtn>
+                    </div>
+                  </div>
+                )}
+              </>)}
+            </section>
+          )}
         </Modal>
       )}
     </div>
@@ -21304,7 +21426,8 @@ function penaltyBreakdown(r, today = todayISO()) {
   const weeks = rows.reduce((t, x) => t + x.weeks, 0);
   const posted = cfRound2(Number(r.penaltyTotal) || 0);
   const toPost = Math.max(0, cfRound2(total - posted));
-  return { rows, total, missed, weeks, posted, toPost, upToDate: cfRound2(missed + Math.max(total, posted)) };
+  const waived = cfRound2(Number(r.penaltyWaived) || 0);   // forgiven by the LGU Admin: not owed, and not offered to post again
+  return { rows, total, missed, weeks, posted, waived, toPost, upToDate: cfRound2(missed + Math.max(0, Math.max(total, posted) - waived)) };
 }
 const penaltyReason = b => penaltyReasonText(b.rows.length, b.weeks);
 const cfMonthOf = (iso) => Number(String(iso).slice(5, 7));

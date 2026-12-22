@@ -14,7 +14,7 @@ market vendors, tricycle drivers and sari-sari store owners they serve.
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white)
 ![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020-5fa04e?logo=node.js&logoColor=white)
-![Tests](https://img.shields.io/badge/API%20tests-483%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/API%20tests-493%20passing-2ea44f)
 
 [What it does](#-what-it-does) ·
 [Who uses it](#-who-uses-it) ·
@@ -229,7 +229,7 @@ backend/
   src/routes/                auth, applications, loans, payments, documents, reports, ...
   src/lib/                   loan maths, risk, Kausap, notebook, captcha, rate-limit store, ...
   src/middleware/            auth, validation, errors
-  migrations/                001-028, run in order; rollback/ holds the undo files
+  migrations/                001-029, run in order; rollback/ holds the undo files
   scripts/                   migrate, seed, env check
   tests/                     node:test suites
 api/index.js                 the whole API as one Vercel Function
@@ -240,8 +240,12 @@ scripts/                     deploy check, set password, add system admin
 
 ## ✅ Quality
 
-- **483 API tests** (`npm run test:api`) cover the loan maths, status rules, the captcha, the
+- **493 API tests** (`npm run test:api`) cover the loan maths, status rules, the captcha, the
   limits, the reset flow, the exact pin, release, and the search rules.
+- **Database tests** (opt-in): `backend/tests/db/` applies migrations 001 onward to a throwaway
+  Postgres and checks the ones that move money (so far 029, penalty waivers), as signed-in accounts
+  and as the API's service key. They are skipped unless `DP_TEST_DB_URL` names a server you may
+  create databases on (see `backend/tests/db/harness.js`).
 - Pages were checked in a real browser at desktop and phone widths, in each role.
 - Schema changes are plain SQL files, each wrapped in a transaction and recorded once in
   `schema_migrations`.

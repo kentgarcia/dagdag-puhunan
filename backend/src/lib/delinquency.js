@@ -131,6 +131,27 @@ function checkCollectionAction(raw, today) {
 }
 
 /**
+ * The checks waive_penalty() (migration 029) makes, so the screen, the API and the database refuse in the same words.
+ * raw: { amount, reason }; loan: { penaltyTotal (posted), penaltyWaived, balance, status }.
+ * Only the LGU Admin may waive (the owner's default for D-I, until the City confirms it); who is asking is the caller's check.
+ */
+function checkPenaltyWaiver(raw, loan) {
+  const r = raw || {}, l = loan || {};
+  const money = (n) => "\u20B1" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const amount = Math.round(Number(r.amount) * 100) / 100;
+  const reason = String(r.reason == null ? "" : r.reason).trim();
+  const charged = Math.round(((Number(l.penaltyTotal) || 0) - (Number(l.penaltyWaived) || 0)) * 100) / 100;
+  if (!(amount > 0) || amount > 100000) return { ok: false, error: "Enter the amount to waive, between \u20B10.01 and \u20B1100,000." };
+  if (reason.length < 5) return { ok: false, error: "Say why the penalty is waived (at least 5 characters)." };
+  if (reason.length > 300) return { ok: false, error: "Keep the reason to 300 characters." };
+  if (l.status === "Closed" || !(Number(l.balance) > 0)) return { ok: false, error: "This loan is paid in full. There is no penalty to waive." };
+  if (charged <= 0) return { ok: false, error: "No penalty is charged on this loan, or all of it is already waived." };
+  if (amount > charged) return { ok: false, error: `Only ${money(charged)} of penalty is still charged on this loan; that is the most that can be waived.` };
+  if (amount > Number(l.balance)) return { ok: false, error: `The loan balance is ${money(l.balance)} now; a waiver cannot be more than that.` };
+  return { ok: true, value: { amount, reason } };
+}
+
+/**
  * "kept" once the payments made since the promise was logged add up to the amount promised;
  * otherwise "open" up to and including the promised date, "broken" after it.
  * promise: { date, promisedDate, promisedAmount }; payments: [{ date, amount }].
@@ -231,5 +252,5 @@ function reminderDigestText(counts) {
 // </reminders>
 
 module.exports = { DELINQUENCY_STAGES, DUE_SOON_STAGE, DUE_SOON_DAYS, stageForDaysLate, delinquencyStage, delinquencyOf,
-  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, promiseStatusOf, caseOf, collectionMessage,
+  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, checkPenaltyWaiver, promiseStatusOf, caseOf, collectionMessage,
   STAGE_NOTICE_DAYS, REMINDER_DIGEST, reminderEventsOf, reminderNotice, reminderDigestText };

@@ -13,19 +13,19 @@ const { asyncRoute } = require("../middleware/error");
 const audit = require("../lib/audit");
 const { notify } = require("../lib/notify");
 const { termsText } = require("../lib/programTerms");
-const { checkCollectionAction, ACTION_TYPES } = require("../lib/delinquency");
+const { checkCollectionAction, checkPenaltyWaiver, ACTION_TYPES } = require("../lib/delinquency");
 const reminders = require("../lib/reminders");
 
 const router = express.Router();
 router.use(authenticate);
 
 /**
- * GET /api/loans — loan accounts with payments, penalties, the schedule and (R8, migration 025) the
+ * GET /api/loans — loan accounts with payments, penalties, waivers (R8, migration 029), the schedule and (migration 025) the
  * follow-up log. The log is staff-only in the database, so a borrower's copy of this list has none.
  */
 router.get("/", requireCap("view.program", "view.own"), asyncRoute(async (req, res) => {
   const data = unwrap(await req.db.from("repayments")
-    .select("*, payments(*), penalties(*), payment_schedules(*), repayment_plans(id, status), collection_actions(*)")
+    .select("*, payments(*), penalties(*), penalty_waivers(*), payment_schedules(*), repayment_plans(id, status), collection_actions(*)")
     .order("due_date", { ascending: true }), "read loans");
   res.json({ data: data || [] });
 }));
@@ -119,6 +119,39 @@ router.post("/:id/penalty", requireCap("payment.penalty"), asyncRoute(async (req
   const { data: owner } = await req.db.from("loan_applications").select("borrower_user_id").eq("ref", data.ref).maybeSingle();
   await notify(req, { userId: owner?.borrower_user_id ?? null, title: "Penalty Applied",
                       message: `${data.ref} — ₱${amount.toLocaleString("en-PH")} penalty added to the balance: ${reason}.`,
+                      type: "payment", module: "accounts", recordLabel: data.ref });
+  res.status(201).json({ data });
+}));
+
+/**
+ * POST /api/loans/:id/waive — R8: forgive part or all of a penalty already posted. { amount, reason }.
+ * The LGU Admin only (payment.waive; the owner's default for D-I, pending the City's confirmation). Checked by the
+ * same function the browser uses, then written by waive_penalty() (migration 029), which repeats the rules and
+ * names the person from the session. The waiver is an entry of its own and the penalty stays on the record. If it
+ * clears the whole balance the loan closes, and the application and the borrower are settled as a final payment would.
+ */
+router.post("/:id/waive", requireCap("payment.waive"), asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  const { data: loan } = await req.db.from("repayments").select("id, ref, balance, status, penalty_total, penalty_waived").eq("id", id).maybeSingle();
+  if (!loan) return res.status(404).json({ error: "Loan account not found." });
+  const checked = checkPenaltyWaiver(req.body, { penaltyTotal: Number(loan.penalty_total), penaltyWaived: Number(loan.penalty_waived || 0), balance: Number(loan.balance), status: loan.status });
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const { amount, reason } = checked.value;
+  const { data, error } = await req.db.rpc("waive_penalty", { p_repayment: id, p_amount: amount, p_reason: reason });
+  if (error) {
+    await audit.refused(req, { module: "Collections", action: "Penalty waiver refused", record: loan.ref, updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : 409).json({ error: error.message });
+  }
+  await audit.record(req, { module: "Collections", action: `Waived penalty ${amount} — ${reason}`, record: data.ref,
+                            previousValue: String(Number(data.balance) + amount), updatedValue: String(data.balance) });
+  const { data: owner } = await req.db.from("loan_applications").select("borrower_user_id").eq("ref", data.ref).maybeSingle();
+  if (Number(data.balance) <= 0) {
+    // the waiver paid the loan off: what a final payment does (payments.js)
+    await req.db.from("loan_applications").update({ status: "Closed" }).eq("ref", data.ref);
+    if (data.borrower_id) await req.db.from("borrowers").update({ status: "Settled", settled_at: new Date().toISOString() }).eq("id", data.borrower_id);
+  }
+  await notify(req, { userId: owner?.borrower_user_id ?? null, title: Number(data.balance) <= 0 ? "Loan Paid in Full" : "Penalty Waived",
+                      message: `${data.ref} — ₱${amount.toLocaleString("en-PH")} of the penalty was waived: ${reason}.`,
                       type: "payment", module: "accounts", recordLabel: data.ref });
   res.status(201).json({ data });
 }));

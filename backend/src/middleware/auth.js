@@ -19,6 +19,9 @@ const CAPABILITIES = {
   lgu_admin: ["view.program", "app.approve", "app.reject", "app.release",
               "user.manage", "location.confirm", "ci.report.view",
               "payment.record", "payment.penalty",
+              // R8: only the LGU Admin may waive a penalty already posted, with a reason (the owner's default for D-I,
+              // pending the City's confirmation). The Coop Officer posts penalties and cannot take one back.
+              "payment.waive",
               "app.encode"],   // R1: encodes for borrowers (team decision)
   coop_officer: ["view.program", "app.verify", "app.ci", "app.forward",
                  "payment.record", "payment.penalty", "ocr.digitize",

@@ -129,7 +129,7 @@ async function postPaymentLocked({ req, repaymentId, entry, runId = null }) {
 
   // Never accepts more than is owed; the excess is refunded at the counter.
   const s = loan.settle({ loaned: Number(r.loaned), paid: Number(r.paid), balance: Number(r.balance),
-                          requested: Number(entry.amount), penalties: Number(r.penalty_total || 0) });
+                          requested: Number(entry.amount), penalties: Number(r.penalty_total || 0) - Number(r.penalty_waived || 0) });   // 029: waived penalty is not owed
 
   const { data: sched } = await db.from("payment_schedules")
     .select("*").eq("repayment_id", repaymentId).order("instalment");

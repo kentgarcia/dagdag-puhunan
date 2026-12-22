@@ -14,6 +14,8 @@ function mountLoans() {
     from: (table) => {
       S.queried.push(table);
       const b = { select(q) { S.selects.push(q); return b; }, order() { return b; }, neq() { return b; }, gt() { return b; }, in() { return b; }, eq() { return b; },
+                  update(v) { (S.updates = S.updates || []).push({ table, values: v }); return b; },
+                  maybeSingle: async () => ({ data: (S.tables[table] || [])[0] || null, error: null }),
                   then(res, rej) { return Promise.resolve({ data: S.tables[table] || [], error: null }).then(res, rej); } };
       return b;
     },
