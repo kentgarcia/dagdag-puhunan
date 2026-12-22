@@ -16,18 +16,22 @@ export const latestApplication = (apps, name) =>
  * The overdue loans, one record each, for "how late are they", "who promised to pay today" and "broken promises".
  * loans: the loan accounts the Loans page reads (with their schedule, payments and follow-up actions).
  * caseOf(loan, today) and stages (DELINQUENCY_STAGES) come from the collection-cases block.
+ * penaltyOf(loan, today), when given, is the page's penaltyBreakdown: { total, posted, toPost, weeks, rows }; the penalty so far is said only
+ * when there is some.
  */
-export function kausapCases(loans, today, { caseOf, stages }) {
+export function kausapCases(loans, today, { caseOf, stages, penaltyOf }) {
   const out = [];
   for (const l of loans || []) {
     const c = caseOf(l, today), d = c.delinquency;
     if (!(d.daysLate > 0)) continue;   // a case's group (broken, promised today, follow-up) is only ever set on a late loan
     const st = (stages || []).find((s) => s.id === d.stage) || {};
+    const pen = penaltyOf ? penaltyOf(l, today) : null;
     out.push({
       ref: l.ref, name: l.name, barangay: l.barangay || "", daysLate: d.daysLate, amountPastDue: num(d.amountPastDue),
       stage: d.stage, stageEn: st.en || "", stageFil: st.fil || "", stageFrom: st.from ?? 0, stageTo: st.to ?? null,
       missedCount: num(d.missedCount), firstMissedDue: d.firstMissedDue || null,
       group: c.group || null,
+      penalty: pen && num(pen.total) > 0 ? { total: num(pen.total), posted: num(pen.posted), toPost: num(pen.toPost), weeks: num(pen.weeks), instalments: (pen.rows || []).length } : null,
       promise: c.promise ? { amount: num(c.promise.promisedAmount), date: c.promise.promisedDate, status: c.promiseStatus } : null,
     });
   }

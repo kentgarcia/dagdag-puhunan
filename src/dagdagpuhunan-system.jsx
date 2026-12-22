@@ -3136,6 +3136,8 @@ const KAUSAP = (() => {
   const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const longDate = (d) => `${MONTH_NAMES[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
   const peso = (n) => "₱" + Math.round(Number(n) || 0).toLocaleString("en-US");
+  // a penalty has centavos (2% of a ₱1,650 instalment is ₱33.00), so it is said with them when there are any
+  const pesoc = (n) => (Number.isInteger(Number(n)) ? peso(n) : "₱" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const pct = (v) => v == null ? "not available (nothing had fallen due)" : `${Math.round(v * 10) / 10}%`;
   function periodFor(slots, today) {
     const y = today.slice(0, 4), m = Number(today.slice(5, 7));
@@ -3772,6 +3774,11 @@ const KAUSAP = (() => {
           if (cs.promise) out.lines.push(cs.promise.status === "broken" ? T(`Promised ${peso(cs.promise.amount)} by ${longDate(cs.promise.date)}; no payment followed.`, `Nangako ng ${peso(cs.promise.amount)} bago ang ${longDate(cs.promise.date)}; walang bayad na sumunod.`)
             : T(`Promised ${peso(cs.promise.amount)} by ${longDate(cs.promise.date)}.`, `Nangako ng ${peso(cs.promise.amount)} bago ang ${longDate(cs.promise.date)}.`));
           else if (cs.group === "follow_up") out.lines.push(T("A follow-up is due: no one has been in touch yet, or the date to come back has arrived.", "May dapat sundan: wala pang nakakausap, o dumating na ang petsa ng pagbabalik."));
+          if (cs.penalty) {
+            const p = cs.penalty, wk = p.weeks, n = p.instalments;
+            out.lines.push(T(`Penalty so far, by the programme's rule: ${pesoc(p.total)} (${wk} week${wk === 1 ? "" : "s"} on ${n} instalment${n === 1 ? "" : "s"}). ${p.posted > 0 ? `${pesoc(p.posted)} has been posted to the loan` : "None of it has been posted to the loan yet"}${p.toPost > 0 ? `; ${pesoc(p.toPost)} is not yet posted` : ""}. The cap and grace days are the system's defaults until the City confirms them.`,
+              `Multa hanggang ngayon, ayon sa patakaran ng programa: ${pesoc(p.total)} (${wk} linggo sa ${n} hulog). ${p.posted > 0 ? `${pesoc(p.posted)} ang naipost na sa loan` : "Wala pang naipost sa loan"}${p.toPost > 0 ? `; ${pesoc(p.toPost)} ang hindi pa naipost` : ""}. Ang limitasyon at palugit ay default ng sistema hanggang makumpirma ng Lungsod.`));
+          }
         }
         if (acc.length > 1) out.lines.push(T(`${acc.length} loans on record for this name.`, `${acc.length} loan ang naka-record sa pangalang ito.`));
         out.actions.push({ label: "Open the loan account", nav: ["accounts", { refs: acc.map((x) => x.ref), label: a.name }] });
@@ -7225,7 +7232,7 @@ function useAppStore(currentUser) {
     if (!can(currentUser, "view.program")) return {};
     const today = rep.today, barangayOf = r => (apps.find(a => a.ref === r.ref) || {}).barangay || r.barangay || "";
     return {
-      cases: { enumerable: true, get: once(() => kausapCases(repayments.map(r => ({ ...r, barangay: barangayOf(r) })), today, { caseOf, stages: DELINQUENCY_STAGES })) },
+      cases: { enumerable: true, get: once(() => kausapCases(repayments.map(r => ({ ...r, barangay: barangayOf(r) })), today, { caseOf, stages: DELINQUENCY_STAGES, penaltyOf: penaltyBreakdown })) },
       contacts: { enumerable: true, get: once(() => kausapContacts(contacts, { apps, effects: CONTACT_EFFECTS,
         obligations: (c, ref) => contactObligations(c, { ownRef: ref, apps, loans: historyInput(repayments), contacts, today }) })) },
       historyOf: { enumerable: true, value: name => {
