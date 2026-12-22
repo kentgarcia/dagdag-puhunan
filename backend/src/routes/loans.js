@@ -12,20 +12,21 @@ const { authenticate, require: requireCap } = require("../middleware/auth");
 const { asyncRoute } = require("../middleware/error");
 const audit = require("../lib/audit");
 const { notify } = require("../lib/notify");
+const HELP_ANSWERERS = ["coop_officer", "lgu_admin"];
 const { termsText } = require("../lib/programTerms");
-const { checkCollectionAction, checkPenaltyWaiver, ACTION_TYPES } = require("../lib/delinquency");
+const { checkCollectionAction, checkPenaltyWaiver, checkHardshipRequest, checkHardshipAnswer, HARDSHIP_HELP, HARDSHIP_ANSWERS, ACTION_TYPES } = require("../lib/delinquency");
 const reminders = require("../lib/reminders");
 
 const router = express.Router();
 router.use(authenticate);
 
 /**
- * GET /api/loans — loan accounts with payments, penalties, waivers (R8, migration 029), the schedule and (migration 025) the
- * follow-up log. The log is staff-only in the database, so a borrower's copy of this list has none.
+ * GET /api/loans — loan accounts with payments, penalties, waivers (R8, migration 029), requests for help (030), the schedule and
+ * (migration 025) the follow-up log. The log is staff-only in the database, so a borrower's copy of this list has none.
  */
 router.get("/", requireCap("view.program", "view.own"), asyncRoute(async (req, res) => {
   const data = unwrap(await req.db.from("repayments")
-    .select("*, payments(*), penalties(*), penalty_waivers(*), payment_schedules(*), repayment_plans(id, status), collection_actions(*)")
+    .select("*, payments(*), penalties(*), penalty_waivers(*), hardship_requests(*), payment_schedules(*), repayment_plans(id, status), collection_actions(*)")
     .order("due_date", { ascending: true }), "read loans");
   res.json({ data: data || [] });
 }));
@@ -154,6 +155,53 @@ router.post("/:id/waive", requireCap("payment.waive"), asyncRoute(async (req, re
                       message: `${data.ref} — ₱${amount.toLocaleString("en-PH")} of the penalty was waived: ${reason}.`,
                       type: "payment", module: "accounts", recordLabel: data.ref });
   res.status(201).json({ data });
+}));
+
+/**
+ * POST /api/loans/:id/help — R8-A6: the borrower asks the office for help paying. { help, message? }.
+ * Only the borrower the loan belongs to (view.own here; request_hardship(), migration 030, checks it is their loan).
+ * The office is told. This is a request for a conversation: it changes no due date and stops no penalty.
+ */
+router.post("/:id/help", requireCap("view.own"), asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: "Loan account not found." });
+  const checked = checkHardshipRequest(req.body);
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const { help, message } = checked.value;
+  const { data: loan } = await req.db.from("repayments").select("id, ref").eq("id", id).maybeSingle();
+  const { data, error } = await req.db.rpc("request_hardship", { p_repayment: id, p_help: help, p_message: message });
+  if (error) {
+    await audit.refused(req, { module: "Collections", action: "Request for help refused", record: loan?.ref || String(id), updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : 409).json({ error: error.message });
+  }
+  // the message is the borrower's own words and stays out of the activity log: it records that a request was made, and of what kind
+  await audit.record(req, { module: "Collections", action: `Asked for help paying: ${HARDSHIP_HELP[help].en}`, record: loan?.ref || String(id) });
+  await notify(req, { roles: HELP_ANSWERERS, title: "Help request", message: `${loan?.ref || "A loan"} \u2014 the borrower asked for help paying: ${HARDSHIP_HELP[help].en}.`,
+                      type: "payment", module: "collections", recordLabel: loan?.ref || null });
+  res.status(201).json({ data });
+}));
+
+/**
+ * POST /api/loans/hardship/:id/answer — R8-A6: the Coop Officer or the LGU Admin answers a request. { response, note }.
+ * The note is what the borrower reads. The answer changes no due date and stops no penalty (see migration 030).
+ */
+router.post("/hardship/:id/answer", requireCap("payment.record"), asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: "Request not found." });
+  const checked = checkHardshipAnswer(req.body);
+  if (!checked.ok) return res.status(422).json({ error: checked.error });
+  const { response, note } = checked.value;
+  const { data, error } = await req.db.rpc("answer_hardship", { p_id: id, p_response: response, p_note: note });
+  if (error) {
+    await audit.refused(req, { module: "Collections", action: "Answer to a request for help refused", record: String(id), updatedValue: error.message });
+    return res.status(error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 409).json({ error: error.message });
+  }
+  const { data: loan } = await req.db.from("repayments").select("ref").eq("id", data.repayment_id).maybeSingle();
+  await audit.record(req, { module: "Collections", action: `Answered a request for help: ${HARDSHIP_ANSWERS[response].en} \u2014 ${note}`, record: loan?.ref || String(data.repayment_id) });
+  const { data: owner } = await req.db.from("loan_applications").select("borrower_user_id").eq("ref", loan?.ref || "").maybeSingle();
+  await notify(req, { userId: owner?.borrower_user_id ?? null, title: "The office answered your request",
+                      message: `${loan?.ref || "Your loan"} \u2014 ${HARDSHIP_ANSWERS[response].en}. ${note}`, type: "payment", module: "accounts", recordLabel: loan?.ref || null });
+  res.json({ data });
 }));
 
 /**

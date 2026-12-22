@@ -184,7 +184,7 @@ test("the page: the store checks with the shared rule, asks the server in live m
   assert.match(store, /newBalance <= 0 \? "Closed" : x\.status/);
   assert.match(store, /status:"Settled"/);
   assert.match(store, /addLog\(`Waived penalty/, "it is in the activity log");
-  assert.match(JSX, /recordPayment, applyPenalty, waivePenalty, logCollectionAction,/, "the store hands it out");
+  assert.match(JSX, /recordPayment, applyPenalty, waivePenalty, requestHardship, answerHardship, logCollectionAction,/, "the store hands it out");
   assert.match(JSX, /const canWaive = !!\(store\.user && can\(store\.user, "payment\.waive"\) && penRow && stillCharged > 0 && Number\(penRow\.balance\) > 0\)/);
   assert.match(JSX, /\{\(\(penRow\?\.waivers \|\| \[\]\)\.length > 0 \|\| canWaive\) && \(/, "the history is shown to whoever can open the dialog, the form only to the Admin");
   assert.match(JSX, /onClick=\{async \(\)=>\{ const done = await waivePenalty\(penCalc\.repayId, wavCheck\.value\.amount, wavCheck\.value\.reason\);/, "confirmed with the checked values");

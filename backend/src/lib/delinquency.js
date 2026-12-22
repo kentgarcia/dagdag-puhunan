@@ -151,6 +151,40 @@ function checkPenaltyWaiver(raw, loan) {
   return { ok: true, value: { amount, reason } };
 }
 
+// R8-A6 (migration 030): "I need help paying". The kinds of help a borrower can ask for, and the answers the office can give.
+// An answer is a message to the borrower, not a new schedule: nothing here changes a due date or stops the penalty.
+const HARDSHIP_HELP = Object.freeze({
+  more_time:        Object.freeze({ en: "More time to pay",       fil: "Dagdag na panahon sa pagbabayad" }),
+  smaller_payments: Object.freeze({ en: "Smaller payments",       fil: "Mas maliliit na hulog" }),
+  cannot_pay_now:   Object.freeze({ en: "I cannot pay right now", fil: "Hindi pa ako makakabayad ngayon" }),
+  other:            Object.freeze({ en: "Something else",         fil: "Iba pa" }),
+});
+const HARDSHIP_ANSWERS = Object.freeze({
+  will_contact: Object.freeze({ en: "We will contact you",                                   fil: "Kokontakin ka namin",                                     short: "We will contact" }),
+  agreed:       Object.freeze({ en: "Agreed: the office will arrange new payments with you", fil: "Pumayag: aayusin ng opisina ang bagong hulog kasama ka", short: "Agreed" }),
+  declined:     Object.freeze({ en: "Not approved",                                          fil: "Hindi naaprubahan",                                       short: "Not approved" }),
+});
+/** The checks request_hardship() makes, in the same words. raw: { help, message }. */
+function checkHardshipRequest(raw) {
+  const r = raw || {};
+  const help = String(r.help || "");
+  if (!HARDSHIP_HELP[help]) return { ok: false, error: "Choose the kind of help you need." };
+  const message = String(r.message == null ? "" : r.message).trim();
+  if (message.length > 500) return { ok: false, error: "Keep the message to 500 characters." };
+  if (help === "other" && message.length < 3) return { ok: false, error: "Tell the office what kind of help you need (at least 3 characters)." };
+  return { ok: true, value: { help, message: message || null } };
+}
+/** The checks answer_hardship() makes, in the same words. raw: { response, note }. */
+function checkHardshipAnswer(raw) {
+  const r = raw || {};
+  const response = String(r.response || "");
+  if (!HARDSHIP_ANSWERS[response]) return { ok: false, error: "Choose the answer: we will contact you, agreed, or not approved." };
+  const note = String(r.note == null ? "" : r.note).trim();
+  if (note.length < 5) return { ok: false, error: "Write the reason or the next step the borrower will read (at least 5 characters)." };
+  if (note.length > 500) return { ok: false, error: "Keep the answer to 500 characters." };
+  return { ok: true, value: { response, note } };
+}
+
 /**
  * "kept" once the payments made since the promise was logged add up to the amount promised;
  * otherwise "open" up to and including the promised date, "broken" after it.
@@ -252,5 +286,5 @@ function reminderDigestText(counts) {
 // </reminders>
 
 module.exports = { DELINQUENCY_STAGES, DUE_SOON_STAGE, DUE_SOON_DAYS, stageForDaysLate, delinquencyStage, delinquencyOf,
-  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, checkPenaltyWaiver, promiseStatusOf, caseOf, collectionMessage,
+  ACTION_TYPES, ACTION_OUTCOMES, CASE_GROUPS, NEXT_CONTACT_DAYS, checkCollectionAction, checkPenaltyWaiver, HARDSHIP_HELP, HARDSHIP_ANSWERS, checkHardshipRequest, checkHardshipAnswer, promiseStatusOf, caseOf, collectionMessage,
   STAGE_NOTICE_DAYS, REMINDER_DIGEST, reminderEventsOf, reminderNotice, reminderDigestText };

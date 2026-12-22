@@ -74,7 +74,7 @@ const templates = {
       `Official receipt: ${receipt}`,
       `Reference: ${ref}`,
       settled
-        ? "Your loan is now fully settled. Thank you - you are eligible to apply again."
+        ? "Your loan is now fully settled. Thank you."
         : `Remaining balance: ${balance}.`,
       "", "Dagdag Puhunan - City of San Pedro, Laguna",
     ].join("\n"),

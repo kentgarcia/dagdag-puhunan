@@ -1309,7 +1309,7 @@ function delinquencyOf(loan, today) {
 
 // R8 (10.3.6): what a borrower who is behind needs, in plain words: how much to catch up, the penalty
 // with its arithmetic and the rule, where to pay and whom to ask. English and Filipino.
-function OverdueHelp({ repay, info, lang, isMobile, officer }) {
+function OverdueHelp({ repay, info, lang, isMobile, officer, store = {} }) {
   const b = penaltyBreakdown(repay);
   const rate = PROGRAM_TERMS.penalty.ratePerWeekPct;
   const stage = delinquencyStage(info.stage);
@@ -1351,7 +1351,75 @@ function OverdueHelp({ repay, info, lang, isMobile, officer }) {
         {L(lang, `If you cannot pay in full, tell ${officer || "your Coop Officer"} as early as you can so the office can talk to you.`,
                  `Kung hindi mo mababayaran nang buo, sabihin ${officer ? `kay ${officer}` : "sa iyong Coop Officer"} sa lalong madaling panahon para makausap ka ng opisina.`)}
       </div>
+      <HelpRequestBox repay={repay} lang={lang} store={store} heading={h} />
     </section>
+  );
+}
+
+// R8-A6 (10.3.6): "I need help paying". The borrower sends the office a request and reads the answer here. It is a message, not a new
+// schedule: the box says so, so nobody waits for a change that has not been made. Staff answer it from the case dialog.
+function HelpRequestBox({ repay, lang, store = {}, heading }) {
+  const latest = (repay.hardship || [])[0] || null;
+  const [open, setOpen] = useState(false);
+  const [help, setHelp] = useState("");
+  const [message, setMessage] = useState("");
+  const key = `help:${repay.id}`;
+  const busy = !!store.isBusy?.(key);
+  const err = store.lastError?.key === key ? store.lastError : null;
+  const checked = checkHardshipRequest({ help, message });
+  const send = async () => {
+    const done = await store.requestHardship?.(repay.id, { help, message });
+    if (done) { setOpen(false); setHelp(""); setMessage(""); }
+  };
+  const pending = latest && latest.status === "Open";
+  const lbl = { fontSize:fz(13), color:G.textBody, display:"block", marginBottom:6, ...F.medium };
+  return (
+    <div data-testid="b-help">
+      <div style={heading}>{L(lang, "Need help paying?", "Kailangan ng tulong sa pagbabayad?")}</div>
+      {pending && (
+        <div data-testid="b-help-status">
+          {L(lang, `You asked the office for help on ${formatDateLong(latest.date)} (${HARDSHIP_HELP[latest.help].en.toLowerCase()}). It has not been answered yet. The answer will appear here.`,
+                   `Humingi ka ng tulong sa opisina noong ${formatDateLong(latest.date)} (${HARDSHIP_HELP[latest.help].fil.toLowerCase()}). Wala pang sagot. Lalabas dito ang sagot.`)}
+        </div>
+      )}
+      {latest && latest.status === "Answered" && (
+        <div data-testid="b-help-answer" style={{ padding:"10px 12px", borderRadius:12, background: THEME.dark ? "rgba(255,255,255,0.05)" : "#F3F7F4", marginBottom:8 }}>
+          <div style={{ color:G.textStrong, ...F.medium }}>{L(lang, `The office answered on ${formatDateLong(latest.answeredOn)}: ${HARDSHIP_ANSWERS[latest.response].en}`,
+                                                                    `Sumagot ang opisina noong ${formatDateLong(latest.answeredOn)}: ${HARDSHIP_ANSWERS[latest.response].fil}`)}</div>
+          <div style={{ marginTop:2, overflowWrap:"anywhere" }}>{latest.note}</div>
+        </div>
+      )}
+      {!pending && !open && (
+        <button type="button" data-testid="b-help-open" onClick={() => setOpen(true)}
+          style={{ minHeight:44, padding:"0 18px", borderRadius:R.pill, border:`1.5px solid ${G.borderStrong}`, background:"transparent", color:G.textStrong, cursor:"pointer", fontSize:fz(14), ...F.medium }}>
+          {latest ? L(lang, "Ask for help again", "Humingi ulit ng tulong") : L(lang, "I need help paying", "Kailangan ko ng tulong sa pagbabayad")}
+        </button>
+      )}
+      {open && !pending && (
+        <div data-testid="b-help-form" role="group" aria-label={L(lang, "Ask the office for help", "Humingi ng tulong sa opisina")} style={{ display:"grid", gap:12, marginTop:8 }}>
+          <div>
+            <span style={lbl}>{L(lang, "What kind of help do you need?", "Anong tulong ang kailangan mo?")}</span>
+            <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+              {Object.entries(HARDSHIP_HELP).map(([k, v]) => <ClxChip key={k} on={help === k} testId={`b-help-${k}`} onClick={() => setHelp(k)}>{L(lang, v.en, v.fil)}</ClxChip>)}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="b-help-message" style={lbl}>{help === "other" ? L(lang, "Tell the office what you need", "Sabihin sa opisina ang kailangan mo") : L(lang, "Tell the office more (optional)", "Sabihin sa opisina ang higit pa (opsyonal)")}</label>
+            <textarea id="b-help-message" data-testid="b-help-message" rows={3} maxLength={500} value={message} onChange={e => setMessage(e.target.value)}
+              style={css.input({ minHeight:76, resize:"vertical", fontFamily:"inherit" })} />
+          </div>
+          <div style={{ color:G.textMuted, fontSize:fz(12.5) }}>
+            {L(lang, "This sends your request to the office. It does not change your due dates or stop the penalty by itself; the office will tell you what can be arranged.",
+                     "Ipinapadala nito ang hiling mo sa opisina. Hindi nito binabago ang mga petsa ng bayad at hindi nito pinipigil ang multa; sasabihin ng opisina kung ano ang maaaring ayusin.")}
+          </div>
+          {err && <BorrowerAlert tone="#DC4B4B" icon="alert" role="alert" testId="b-help-error" title={err.message} />}
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+            <ClxPillBtn testId="b-help-send" disabled={busy || !checked.ok} onClick={send}>{busy ? L(lang, "Sending\u2026", "Ipinapadala\u2026") : L(lang, "Send to the office", "Ipadala sa opisina")}</ClxPillBtn>
+            <ClxPillBtn tone="grey" onClick={() => setOpen(false)}>{L(lang, "Cancel", "Kanselahin")}</ClxPillBtn>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1448,6 +1516,40 @@ function checkPenaltyWaiver(raw, loan) {
   if (amount > charged) return { ok: false, error: `Only ${money(charged)} of penalty is still charged on this loan; that is the most that can be waived.` };
   if (amount > Number(l.balance)) return { ok: false, error: `The loan balance is ${money(l.balance)} now; a waiver cannot be more than that.` };
   return { ok: true, value: { amount, reason } };
+}
+
+// R8-A6 (migration 030): "I need help paying". The kinds of help a borrower can ask for, and the answers the office can give.
+// An answer is a message to the borrower, not a new schedule: nothing here changes a due date or stops the penalty.
+const HARDSHIP_HELP = Object.freeze({
+  more_time:        Object.freeze({ en: "More time to pay",       fil: "Dagdag na panahon sa pagbabayad" }),
+  smaller_payments: Object.freeze({ en: "Smaller payments",       fil: "Mas maliliit na hulog" }),
+  cannot_pay_now:   Object.freeze({ en: "I cannot pay right now", fil: "Hindi pa ako makakabayad ngayon" }),
+  other:            Object.freeze({ en: "Something else",         fil: "Iba pa" }),
+});
+const HARDSHIP_ANSWERS = Object.freeze({
+  will_contact: Object.freeze({ en: "We will contact you",                                   fil: "Kokontakin ka namin",                                     short: "We will contact" }),
+  agreed:       Object.freeze({ en: "Agreed: the office will arrange new payments with you", fil: "Pumayag: aayusin ng opisina ang bagong hulog kasama ka", short: "Agreed" }),
+  declined:     Object.freeze({ en: "Not approved",                                          fil: "Hindi naaprubahan",                                       short: "Not approved" }),
+});
+/** The checks request_hardship() makes, in the same words. raw: { help, message }. */
+function checkHardshipRequest(raw) {
+  const r = raw || {};
+  const help = String(r.help || "");
+  if (!HARDSHIP_HELP[help]) return { ok: false, error: "Choose the kind of help you need." };
+  const message = String(r.message == null ? "" : r.message).trim();
+  if (message.length > 500) return { ok: false, error: "Keep the message to 500 characters." };
+  if (help === "other" && message.length < 3) return { ok: false, error: "Tell the office what kind of help you need (at least 3 characters)." };
+  return { ok: true, value: { help, message: message || null } };
+}
+/** The checks answer_hardship() makes, in the same words. raw: { response, note }. */
+function checkHardshipAnswer(raw) {
+  const r = raw || {};
+  const response = String(r.response || "");
+  if (!HARDSHIP_ANSWERS[response]) return { ok: false, error: "Choose the answer: we will contact you, agreed, or not approved." };
+  const note = String(r.note == null ? "" : r.note).trim();
+  if (note.length < 5) return { ok: false, error: "Write the reason or the next step the borrower will read (at least 5 characters)." };
+  if (note.length > 500) return { ok: false, error: "Keep the answer to 500 characters." };
+  return { ok: true, value: { response, note } };
 }
 
 /**
@@ -5495,6 +5597,11 @@ const mapAction = a => ({
   promisedDate: a.promised_date || null, promisedAmount: a.promised_amount == null ? null : Number(a.promised_amount),
   nextActionDate: a.next_action_date, date: a.logged_on, at: a.created_at, by: a.logged_by || "",
 });
+// R8-A6 (migration 030): one request for help and, once there is one, the office's answer.
+const mapHardship = h => ({
+  id: h.id, help: h.help, message: h.message || null, status: h.status, date: h.requested_on, by: h.requested_by || "",
+  response: h.response || null, note: h.response_note || null, answeredOn: h.answered_on || null, answeredBy: h.answered_by || null,
+});
 const mapRep = r => ({
   id: r.id, ref: r.ref, name: r.name || "", barangay: r.barangay || "",
   loaned: Number(r.loaned), paid: Number(r.paid), balance: Number(r.balance),
@@ -5506,6 +5613,7 @@ const mapRep = r => ({
   plansOpen: (r.repayment_plans || []).filter(p => p.status === "Proposed").length,   // N1
   penalties: (r.penalties || []).map(p => ({ id: p.id, amount: Number(p.amount), reason: p.reason, date: p.applied_on, by: p.applied_by })),
   actions: (r.collection_actions || []).map(mapAction),      // R8: staff only; a borrower's list has none
+  hardship: (r.hardship_requests || []).map(mapHardship).sort((x, y) => Number(y.id) - Number(x.id)),   // R8-A6: newest first
   paymentHistory: (r.payments || []).slice().sort((x, y) => String(x.paid_on).localeCompare(String(y.paid_on)))
     .map(p => ({ paymentId: p.payment_ref, receipt: p.receipt_no, date: p.paid_on, amount: Number(p.amount),
                  method: p.method, recordedBy: p.recorded_by, balanceAfter: Number(p.balance_after) })),
@@ -6672,7 +6780,7 @@ function useAppStore(currentUser) {
          `Official receipt: ${record.receipt}`,
          `Reference: ${r.ref}`,
          newBalance <= 0
-           ? "Your loan is now fully settled. Thank you — you are eligible to apply again."
+           ? "Your loan is now fully settled. Thank you."
            : `Remaining balance: ${formatPeso(newBalance)}. Next due: ${r.dueDate}.`,
          "", "Dagdag Puhunan · City of San Pedro, Laguna"].join("\n"));
     }
@@ -6732,6 +6840,50 @@ function useAppStore(currentUser) {
     addLog(`Waived penalty ${formatPeso(amt)} \u2014 ${why}`, r.ref, { module:"Collections", previousValue: formatPeso(r.balance), updatedValue: formatPeso(newBalance) });
     pushNotif(newBalance <= 0 ? "Loan Fully Repaid" : "Penalty Waived", `${r.ref} \u2014 ${formatPeso(amt)} of the penalty was waived: ${why}.`, "accounts");
     return entry;
+  });
+
+  // R8-A6 · "I need help paying" (migration 030). The borrower asks; a Coop Officer or the LGU Admin answers with a note the borrower reads.
+  // This is a message between people: it changes no due date and stops no penalty. The same rules run here and on the server.
+  const requestHardship = (repayId, raw = {}) => guard(`help:${repayId}`, async () => {
+    if (!requireCap("view.own", "asking for help paying")) return null;
+    const r = repayments.find(x => x.id === repayId);
+    if (!r || !ownsLoan(r)) throw new Error("Only the borrower can ask for help with their own loan.");
+    if (r.status === "Closed" || r.balance <= 0) throw new Error("This loan is paid in full. There is nothing to ask help with.");
+    const checked = checkHardshipRequest(raw);
+    if (!checked.ok) throw new Error(checked.error);
+    if ((r.hardship || []).some(h => h.status === "Open")) throw new Error("You already have a request waiting for the office. The answer will appear here.");
+    let entry = { id: `HLP-${Date.now()}`, ...checked.value, status: "Open", date: todayISO(), by: currentUser?.name || "Borrower", response: null, note: null, answeredOn: null, answeredBy: null };
+    if (live()) {
+      const res = await api.post(`/loans/${encodeURIComponent(repayId)}/help`, checked.value);
+      if (!res.ok) throw new Error(res.error);
+      if (res.data?.data) entry = mapHardship(res.data.data);
+      scheduleReload();
+    }
+    setRepayments(prev => prev.map(x => x.id === repayId ? { ...x, hardship: [entry, ...(x.hardship || [])] } : x));
+    addLog(`Asked for help paying: ${HARDSHIP_HELP[entry.help].en}`, r.ref, { module:"Collections" });
+    pushNotif("Help request", `${r.ref} \u2014 ${r.name} asked for help paying: ${HARDSHIP_HELP[entry.help].en}.`, "collections", { module:"collections", recordId:r.id, recordLabel:r.ref });
+    return entry;
+  });
+  const answerHardship = (repayId, requestId, raw = {}) => guard(`ans:${repayId}`, async () => {
+    if (!requireCap("payment.record", "answering a request for help")) return null;
+    const r = repayments.find(x => x.id === repayId);
+    const h = (r?.hardship || []).find(x => x.id === requestId);
+    if (!r || !h) throw new Error("Request not found.");
+    if (h.status !== "Open") throw new Error("This request was already answered.");
+    const checked = checkHardshipAnswer(raw);
+    if (!checked.ok) throw new Error(checked.error);
+    const { response, note } = checked.value;
+    let answered = { ...h, status: "Answered", response, note, answeredOn: todayISO(), answeredBy: currentUser?.name || "System" };
+    if (live()) {
+      const res = await api.post(`/loans/hardship/${encodeURIComponent(requestId)}/answer`, checked.value);
+      if (!res.ok) throw new Error(res.error);
+      if (res.data?.data) answered = mapHardship(res.data.data);
+      scheduleReload();
+    }
+    setRepayments(prev => prev.map(x => x.id === repayId ? { ...x, hardship: (x.hardship || []).map(y => y.id === requestId ? answered : y) } : x));
+    addLog(`Answered a request for help: ${HARDSHIP_ANSWERS[response].en} \u2014 ${note}`, r.ref, { module:"Collections" });
+    pushNotif("The office answered your request", `${r.ref} \u2014 ${HARDSHIP_ANSWERS[response].en}. ${note}`, "accounts", { module:"accounts", recordId:r.id, recordLabel:r.ref, audience:"borrower" });
+    return answered;
   });
 
   // R8 · the follow-up log (migration 025). A contact or a promise to pay is an entry of its own, never edited;
@@ -8602,7 +8754,7 @@ function useAppStore(currentUser) {
     attachAppDocument, readAppDocument, loadAppDocuments, loanEligibility,
     editRequests, requestEdit, decideEditRequest, closeEditRequest,
     updateAppStatus, addApp, forwardToCI, submitCI,
-    recordPayment, applyPenalty, waivePenalty, logCollectionAction,
+    recordPayment, applyPenalty, waivePenalty, requestHardship, answerHardship, logCollectionAction,
     salesLogs, repaymentPlans, loadCashflow, recordSales, readNotebookPhoto, proposeCashflowPlan, decideCashflowPlan, replyToCashflowPlan,   // N1 Kuwaderno AI
     evalResponses, myEvaluation, submitEvaluation, evaluationResults,   // P6 ISO/IEC 25010
     setMyTheme,                                                       // task 19 theme
@@ -14278,7 +14430,7 @@ function MsmeDashboard({ store = {}, onNav }) {
           </div>
         );
       })()}
-      {isOverdue && myRepay && <OverdueHelp repay={myRepay} info={lateInfo} lang={lang} isMobile={isMobile} officer={myApp?.officer} />}
+      {isOverdue && myRepay && <OverdueHelp repay={myRepay} info={lateInfo} lang={lang} isMobile={isMobile} officer={myApp?.officer} store={store} />}
 
       <BorrowerPanels summary={summaryCard} t={t} lang={lang} user={user} apps={apps} myApp={myApp} myRepay={myRepay} isOverdue={isOverdue} onNav={onNav} isMobile={isMobile} contacts={store.contacts || []} />
 
@@ -19418,7 +19570,7 @@ function CaseDialog({ repay, app, store, onClose }) {
   );
   return (
     <Modal soft onClose={onClose} title={`Follow up \u2014 ${repay.name}`}>
-      <div data-testid="case-dialog" style={{ display:"grid", gap:16 }}>
+      <div data-testid="case-dialog" style={{ display:"grid", gap:16, gridTemplateColumns:"minmax(0, 1fr)" }}>
         <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
           <span style={{ fontSize:fz(12.5), color:G.textMuted, ...F.figure }}>{repay.ref}</span>
           {stage && <BorrowerPill tone={stage.tone} label={stage.en} />}
@@ -19435,6 +19587,8 @@ function CaseDialog({ repay, app, store, onClose }) {
             <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>This is the system's default. The City will confirm how it wants late loans handled.</div>
           </ClxNote>
         )}
+
+        {(repay.hardship || []).length > 0 && <HelpRequestsForStaff repay={repay} store={store} />}
 
         <section aria-label="Log what happened" style={{ display:"grid", gap:12 }}>
           <h3 style={{ margin:0, fontSize:fz(15), color:G.textStrong, ...F.bold }}>Log what happened</h3>
@@ -19522,6 +19676,60 @@ function CaseDialog({ repay, app, store, onClose }) {
   );
 }
 
+// R8-A6: what the borrower asked, and the answer. An open request is answered here, with a note the borrower reads. An answer is a message: it
+// changes no due date and stops no penalty, so the form says so and points at what can be done (waive a penalty, arrange payments with the borrower).
+function HelpRequestsForStaff({ repay, store }) {
+  const list = repay.hardship || [];
+  const open = list.find(h => h.status === "Open") || null;
+  const [response, setResponse] = useState("");
+  const [note, setNote] = useState("");
+  const key = `ans:${repay.id}`;
+  const busy = !!store.isBusy?.(key);
+  const err = store.lastError?.key === key ? store.lastError : null;
+  const checked = checkHardshipAnswer({ response, note });
+  const send = async () => {
+    const done = await store.answerHardship?.(repay.id, open.id, { response, note });
+    if (done) { setResponse(""); setNote(""); }
+  };
+  const lbl = { fontSize:fz(13), color:G.textBody, display:"block", marginBottom:6, ...F.medium };
+  return (
+    <section data-testid="case-help" aria-label="Asked for help" style={{ display:"grid", gap:10 }}>
+      <h3 style={{ margin:0, fontSize:fz(15), color:G.textStrong, ...F.bold }}>Asked for help paying</h3>
+      {open && (
+        <ClxNote tone="amber" icon="alert" testId="case-help-open">
+          <strong style={F.bold}>{repay.name} asked on {formatDateLong(open.date)}: {HARDSHIP_HELP[open.help].en}.</strong>
+          {open.message && <div style={{ marginTop:4, overflowWrap:"anywhere" }}>{"\u201C"}{open.message}{"\u201D"}</div>}
+        </ClxNote>
+      )}
+      {open && (
+        <div style={{ display:"grid", gap:10 }}>
+          <div>
+            <span style={lbl}>Your answer</span>
+            <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+              {Object.entries(HARDSHIP_ANSWERS).map(([k, v]) => <ClxChip key={k} on={response === k} testId={`case-help-answer-${k}`} onClick={() => setResponse(k)}>{v.short}</ClxChip>)}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="case-help-note" style={lbl}>What the borrower will read (the reason or the next step)</label>
+            <textarea id="case-help-note" data-testid="case-help-note" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} style={css.input({ minHeight:64, resize:"vertical", fontFamily:"inherit" })} />
+          </div>
+          <div style={{ fontSize:fz(12), color:G.textMuted }}>Answering does not change the schedule or stop the penalty. Waive a penalty from the Penalty button, and arrange new payments with the borrower, then log it below.</div>
+          {err && <BorrowerAlert tone="#DC4B4B" icon="alert" role="alert" testId="case-help-error" title={err.message} />}
+          <ClxMainBtn disabled={busy || !checked.ok} onClick={send}>{busy ? "Sending\u2026" : "Send the answer"}</ClxMainBtn>
+        </div>
+      )}
+      {list.filter(h => h.status === "Answered").map(h => (
+        <div key={h.id} data-testid="case-help-done" style={{ padding:"10px 12px", borderRadius:R.sm, background: THEME.dark ? "rgba(255,255,255,0.05)" : "#F3F7F4" }}>
+          <div style={{ fontSize:fz(13.5), color:G.textStrong, ...F.bold }}>{HARDSHIP_HELP[h.help].en} ({formatDateLong(h.date)}): {HARDSHIP_ANSWERS[h.response].en}</div>
+          {h.message && <div style={{ fontSize:fz(13), color:G.textBody, marginTop:4, overflowWrap:"anywhere", ...F.body }}>{"\u201C"}{h.message}{"\u201D"}</div>}
+          <div style={{ fontSize:fz(13), color:G.textBody, marginTop:4, overflowWrap:"anywhere", ...F.body }}>{h.note}</div>
+          <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:4 }}>{h.answeredBy || "\u2014"} · {formatDateLong(h.answeredOn)}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 // R3 5.2 / R8: Loans › Overdue cases. The late loans as cases to work, not rows to collect: the day's work first (a broken promise, a follow-up
 // that is due, a promise that falls due today), then the rest, each with its stage, how much is past due, what it is waiting for and what was
 // done last. The rules for the order, the figures and the waiting line are in src/shell/overdueCases.js; who is late, which group a case is in
@@ -19561,6 +19769,8 @@ function OverdueCasesList({ rows = [], store = {}, today, onFollow, onPay, onPen
   </>);
   const stageOf = x => delinquencyStage(x.stage);
   const waiting = x => caseWaiting(x.c, today, formatDateLong);
+  // R8-A6: a borrower who asked for help is waiting for an answer, whatever else the case is waiting for
+  const helpFlag = x => { const h = (x.r.hardship || []).find(y => y.status === "Open"); return h ? `Asked for help on ${formatDateLong(h.date)}: ${HARDSHIP_HELP[h.help].en.toLowerCase()}. Open Follow up to answer.` : null; };
   return (
     <>
       <div style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fit, minmax(210px, 1fr))", gap: isMobile ? 8 : 12 }} data-testid="cases-tiles">
@@ -19606,6 +19816,7 @@ function OverdueCasesList({ rows = [], store = {}, today, onFollow, onPay, onPen
                 </div>
                 <div data-testid="case-late" style={{ fontSize:fz(12.5), color:clxInk(stageOf(x).tone), marginTop:8, ...F.medium }}>{lateLine(x.d)}</div>
                 <div data-testid="case-waiting" data-tone={waiting(x).tone} style={{ fontSize:fz(13), color:ink(waiting(x).tone), marginTop:6, ...F.medium }}>{waiting(x).text}</div>
+                {helpFlag(x) && <div data-testid="case-help-flag" style={{ fontSize:fz(13), color:clxInk("red"), marginTop:4, ...F.medium }}>{helpFlag(x)}</div>}
                 <CaseLine c={x.c} today={today} />
                 <div style={{ display:"flex", gap:8, marginTop:12, flexWrap:"wrap" }}>{buttons(x, true)}</div>
               </div>
@@ -19634,6 +19845,7 @@ function OverdueCasesList({ rows = [], store = {}, today, onFollow, onPay, onPen
                   </td>
                   <td style={clxTd("left")}>
                     <div data-testid="case-waiting" data-tone={waiting(x).tone} style={{ fontSize:fz(13), color:ink(waiting(x).tone), ...F.medium }}>{waiting(x).text}</div>
+                    {helpFlag(x) && <div data-testid="case-help-flag" style={{ fontSize:fz(13), color:clxInk("red"), marginTop:4, ...F.medium }}>{helpFlag(x)}</div>}
                     <CaseLine c={x.c} today={today} />
                   </td>
                   <td style={clxTd("right", { whiteSpace:"nowrap" })}>
@@ -19928,7 +20140,7 @@ function CollectionsPage({ store = {} }) {
                   {over
                     ? `Amount exceeds the outstanding balance. Only ${formatPeso(confirmPay.balance)} will be applied \u2014 refund the difference at the counter.`
                     : after === 0
-                      ? "This settles the loan in full. The account will be closed and the borrower becomes eligible to apply again."
+                      ? "This settles the loan in full. The account will be closed."
                       : `Balance after this payment: ${formatPeso(after)}`}
                 </ClxNote>
 

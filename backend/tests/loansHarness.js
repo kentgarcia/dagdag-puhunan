@@ -26,7 +26,7 @@ function mountLoans() {
   delete require.cache[require.resolve("../src/middleware/auth")];
   const realAuth = require("../src/middleware/auth");
   stub("middleware/auth.js", { ...realAuth, authenticate: (req, _res, next) => { req.user = { id: 3, full_name: "Officer", role: S.role }; req.db = db; next(); } });
-  stub("lib/notify.js", { notify: async () => {} });
+  stub("lib/notify.js", { notify: async (_req, n) => { (S.notices = S.notices || []).push(n); }, PROGRAMME_STAFF: ["coop_officer", "lgu_admin", "city_councilor"] });
   delete require.cache[require.resolve("../src/routes/loans")];
   const express = require("express");
   const app = express(); app.use(express.json()); app.use("/api/loans", require("../src/routes/loans"));

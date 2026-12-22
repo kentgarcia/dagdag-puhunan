@@ -63,4 +63,11 @@ async function seedLoan(db, { ref, loaned = 9900, status = "Active", borrowerUse
   return (await db.query("insert into repayments (application_id, ref, loaned, balance, status) values ($1, $2, $3, $3, $4) returning id", [app, ref, loaned, status])).rows[0].id;
 }
 
-module.exports = { enabled, skipReason, freshDb, as, seedPeople, seedLoan };
+/** One more borrower account with a known sign-in id: returns { id, uid, who } (who is what `as` takes). */
+async function seedBorrower(db, k) {
+  const uid = `00000000-0000-0000-0000-00000000d${String(k).padStart(3, "0")}`;
+  const id = (await db.query("insert into users (full_name, username, email, role, password_hash, password_salt, auth_uid) values ($1, $2, $3, 'msme_borrower', 'x', 'x', $4) returning id", [`Borrower ${k}`, `borrower.k${k}`, `borrower.k${k}@example.com`, uid])).rows[0].id;
+  return { id, uid, who: { uid } };
+}
+
+module.exports = { enabled, skipReason, freshDb, as, seedPeople, seedLoan, seedBorrower };
