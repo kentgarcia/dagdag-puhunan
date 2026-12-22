@@ -11,6 +11,7 @@ import "./shell/sidebar.css";
 import { searchStaff, searchBorrower } from "./shell/searchIndex.js";
 import { NAV_ITEMS, STAGES, BORROWER_STAGES, STATUS_STAGE, STAGE_GUIDE, statusesAt, stageLabel, locate, whereIs, pagesOfRole, resolvePage, trackerLabels, trackerNote } from "./shell/navMap.js";
 import { nextStep } from "./shell/nextStep.js";
+import { referencesLine } from "./shell/references.js";
 import { papersOpen, papersTicks, papersAfterToggle, papersProgress, papersLabel, papersRights, papersChip, papersInProgress, PAPERS_PROGRESS_OPTS } from "./shell/papers.js";
 import { investigationRights, investigationScored, reportReady, investigationTab, investigationNote, investigationChip, investigationAtStage } from "./shell/investigation.js";
 import { RANGE_PRESETS, RANGE_ORDER, rangeOf, inRange } from "./shell/listFilters.js";
@@ -2157,6 +2158,25 @@ function contactFlag(contacts) {
   if (!rated.length) return { effect: null, tone: "grey", total: list.length, done: 0, label: "Not yet checked", text: `${list.map((c) => CONTACT_ROLES[c.role].en).join(" and ")} named, not yet checked` };
   return { effect: worst, tone: CONTACT_EFFECTS[worst].tone, total: list.length, done: rated.length, label: CONTACT_EFFECTS[worst].en, text: rated.length < list.length ? `${names}; ${list.length - rated.length} not yet checked` : names };
 }
+/**
+ * R9 11.2.7: after release, a released loan whose co-maker has a loan of their own that is late today carries an advisory flag, and the
+ * officer is told. It changes no status and asks nothing of the co-maker (D-G). Worked out from the records whenever it is read (there is
+ * no scheduler), so it shows on the day the other loan turns late. ctx: { contacts, loans, apps, today }.
+ * → [{ ref, name, theirRefs: [ref], daysLate }], one per released loan and co-maker, the longest wait first.
+ */
+function comakerStanding(ctx) {
+  const c = ctx || {}, out = [];
+  const open = (l) => l && l.status !== "Closed" && Number(l.balance) > 0;
+  for (const contact of c.contacts || []) {
+    if (!contact || contact.role !== "comaker") continue;
+    const loan = (c.loans || []).find((l) => l && l.ref === contact.applicationRef);
+    if (!open(loan)) continue;
+    const ob = contactObligations(contact, { ownRef: contact.applicationRef, apps: c.apps, loans: c.loans, contacts: c.contacts, today: c.today });
+    const late = ob.record && Array.isArray(ob.record.loans) ? ob.record.loans.filter((l) => l.outcome === "overdue") : [];
+    if (late.length) out.push({ ref: contact.applicationRef, name: contact.name, theirRefs: late.map((l) => l.ref), daysLate: late.reduce((m, l) => Math.max(m, l.maxDaysLate || 0), 0) });
+  }
+  return out.sort((a, b) => b.daysLate - a.daysLate || (a.ref < b.ref ? -1 : 1));
+}
 // </application-contacts>
 
 // ─── P2 · LAKAD-SINGIL COLLECTION ROUND ──────────────────────────────────────
@@ -4193,6 +4213,10 @@ const buildCIReportHTML = (rec, app, ctx = {}) => {
     `<tr><td>${e(String(h.at).slice(0, 16).replace("T", " "))}</td><td>${e(h.by)}</td><td>${e(h.event)}</td></tr>`).join("");
   const turnaround = rec.completedAt && rec.startedAt ? `${Math.max(0, Math.round((new Date(rec.completedAt) - new Date(rec.startedAt)) / 86400000))} days` : "\u2014";
   const generated = phStamp(new Date(ctx.now || Date.now())).slice(0, 16);   // Philippine time
+  // R9: the co-maker and trusted contact flag, beside the score and not in it (the report is for staff)
+  const refFlag = ctx.contacts && ctx.contacts.length ? contactFlag(ctx.contacts) : null;
+  const refProgress = refFlag ? referencesProgress(ctx.contacts) : null;
+  const refsHtml = refFlag ? `<p class="note"><b>References (co-maker and trusted contact): ${e(refFlag.effect ? refFlag.label : "Not yet checked")}.</b> ${e(refFlag.text)}. ${e(refProgress.en)}. ${e(CONTACT_NOTE.en)} This flag does not change the weighted total.</p>` : "";
   return `<!DOCTYPE html>
 <html lang="en" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8">
 <title>Credit Investigation Report ${e(rec.applicationRef)}</title>
@@ -4254,6 +4278,7 @@ ${criteria}
 <tr><th colspan="3">Weighted total (out of 10)</th><th class="n">${e(rec.weightedTotal)}</th></tr>
 </table>
 <div class="result">Recommendation: <b>${e(rec.recommendation)}</b></div>
+${refsHtml}
 ${noCollateralHtml(e)}
 
 <h2>4. Home visit notes</h2>
@@ -7629,6 +7654,26 @@ function useAppStore(currentUser) {
     if (text) pushNotif(REMINDER_DIGEST.title, text, "collections", { type:"deadline", module:"collections" });
   }, [currentUser, loading, dayTick, repayments]);
 
+  // R9 11.2.7 · a released loan whose co-maker has a loan of their own that is late carries an advisory flag. It is worked out from the
+  // records each time they change (no scheduler), so it shows on the day the other loan turns late; it changes no status and asks nothing
+  // of the co-maker (D-G). In demo mode the officer is also told once per loan and co-maker loan; in live mode the flag is shown but no
+  // notice is raised yet (that needs an event on the server, like the payment reminders).
+  const comakerFlags = useMemo(() => (currentUser && currentUser.role !== "msme_borrower" && contacts.some(c => c.role === "comaker"))
+    ? comakerStanding({ contacts, loans: historyInput(repayments), apps, today: dayTick }) : [], [currentUser, contacts, repayments, apps, dayTick]);
+  useEffect(() => {
+    if (!currentUser || loading || live() || !can(currentUser, "payment.record") || !comakerFlags.length) return;
+    const seen = new Set(LS.get("dp_reminders", []));
+    let raised = false;
+    for (const f of comakerFlags) {
+      const id = `${f.ref}|comaker|${f.theirRefs.join(",")}`;
+      if (seen.has(id)) continue;
+      seen.add(id); raised = true;
+      pushNotif("A co-maker's loan is overdue", `${f.ref} \u2014 the co-maker, ${f.name}, has a loan of their own that is overdue (${f.theirRefs.join(", ")}). For your information: this changes nothing on ${f.ref}, and nothing is asked of the co-maker.`,
+        "accounts", { type:"deadline", module:"accounts", recordLabel:f.ref });
+    }
+    if (raised) LS.set("dp_reminders", [...seen]);
+  }, [currentUser, loading, comakerFlags]);
+
   // ─── EVIDENCE (Edit #3) ─────────────────────────────────────────────────
   // ─── LOCKED FILES (items 5.1, 5.2) ──────────────────────────────────────
   // lockRefusal: null when the change may go ahead, otherwise the message. A
@@ -8457,7 +8502,7 @@ function useAppStore(currentUser) {
     postCollectionRun, collectionSheet,             // loanEligibility is listed above
     borrowers, ensureBorrower, borrowerProfile, findBorrower,
     identityDecisions, decideIdentity,                              // R11
-    contacts, contactsOf, contactEditable, saveContact, removeContact, recordContactCheck,   // R9
+    contacts, contactsOf, contactEditable, saveContact, removeContact, recordContactCheck, comakerFlags,   // R9
     scheduleState, applyToSchedule,
     // Edits #3, #4
     investigations, investigationFor, updateInvestigation, advanceStage, ciMetrics, flushCI,
@@ -9714,7 +9759,7 @@ function BorrowerSteps({ status, labels }) {
   );
 }
 
-function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdue, onNav, isMobile }) {
+function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdue, onNav, isMobile, contacts = [] }) {
   const go = (page) => typeof onNav === "function" ? () => onNav(page) : undefined;
   const accent = THEME.dark ? "#4ADE80" : "#1A7C45";
   const mine = (apps || []).filter(a => ownsApplication(user, a))
@@ -9728,6 +9773,10 @@ function BorrowerPanels({ summary, t, lang, user, apps, myApp, myRepay, isOverdu
   const note = myApp.status === "Rejected" ? [t.stRejected, rejectionReason(myApp)]
     : closed ? [t.stPaid] : finished ? [t.stDone]
     : prog ? [t.stNow(prog.step, prog.of, stages[prog.step - 1])] : [];
+  // R9 11.2.6: the wait for the people the borrower named, by name and nothing more (what the officer finds is not theirs to read)
+  const refLine = referencesLine({ status: myApp.status, contacts: contacts.filter(c => c.applicationRef === myApp.ref), audience: "borrower", lang,
+    word: (role, l) => (CONTACT_ROLES[role] ? CONTACT_ROLES[role][l === "fil" ? "fil" : "en"] : "").toLowerCase() });
+  if (refLine) note.push(refLine.text);
   const links = [
     { id:"my_loan", icon:"myLoan", label:"My Loan Status", sub:t.lkLoan, tint:"#DDF3E5", tone:"#1B6B3F" },
     { id:"apply",   icon:"apply",  label:"My Application", sub:t.lkApp,  tint:"#DCEAFA", tone:"#1F5C9E" },
@@ -11858,6 +11907,19 @@ function PaperFlag({ app, compact }) {
       style={{ display:"inline-flex", alignItems:"center", gap:6, marginTop:4, color:G.textWarn, fontSize:fz(11.5), lineHeight:1.35, ...F.medium }}>
       <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:"currentColor", flexShrink:0 }} />
       {compact ? "Paper file · not yet digitized" : `Paper file · not yet digitized (${paperText(g)} missing)`}
+    </span>
+  );
+}
+/** R9 11.2.7: the advisory flag on a released loan whose co-maker has a late loan of their own. Staff only (the store holds none for a borrower). */
+function ComakerStandingFlag({ loanRef, store = {}, compact }) {
+  const list = (store.comakerFlags || []).filter(x => x.ref === loanRef);
+  if (!list.length) return null;
+  const said = list.map(x => `${x.name} has a loan of their own that is overdue (${x.theirRefs.join(", ")})`).join("; ");
+  return (
+    <span data-testid="comaker-flag" title={`${said}. A flag for your information: it changes nothing on this loan, and nothing is asked of the co-maker.`}
+      style={{ display:"inline-flex", alignItems:"center", gap:6, marginTop:4, color:G.textWarn, fontSize:fz(11.5), lineHeight:1.35, ...F.medium }}>
+      <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:"currentColor", flexShrink:0 }} />
+      {compact ? "Co-maker's loan overdue" : `Co-maker's own loan is overdue: ${list.map(x => x.name).join(", ")}`}
     </span>
   );
 }
@@ -14097,7 +14159,7 @@ function MsmeDashboard({ store = {}, onNav }) {
       })()}
       {isOverdue && myRepay && <OverdueHelp repay={myRepay} info={lateInfo} lang={lang} isMobile={isMobile} officer={myApp?.officer} />}
 
-      <BorrowerPanels summary={summaryCard} t={t} lang={lang} user={user} apps={apps} myApp={myApp} myRepay={myRepay} isOverdue={isOverdue} onNav={onNav} isMobile={isMobile} />
+      <BorrowerPanels summary={summaryCard} t={t} lang={lang} user={user} apps={apps} myApp={myApp} myRepay={myRepay} isOverdue={isOverdue} onNav={onNav} isMobile={isMobile} contacts={store.contacts || []} />
 
     </div>
   );
@@ -14662,6 +14724,7 @@ function ApplicationsPage({ store = {} }) {
             </div>
           )}
           <StageTracker status={selected.status} />
+          {!isMsme && <ReferencesStep app={selected} store={store} />}
           {winTabs.length > 0 && <FileTabs tabs={winTabs} value={winTab} onChange={setWinTab} label={`Application ${selected.ref}`} idp="aw" />}
           {winTab === "papers" && !isMsme ? (
             <div role="tabpanel" id="aw-panel" aria-labelledby="aw-tab-papers">
@@ -15109,7 +15172,21 @@ function ContactSummary({ app, store = {}, testId = "contact-summary" }) {
         <span style={{ marginLeft:"auto", fontSize:fz(12.5), color:G.textBody, ...F.body }}>{p.en}</span>
       </div>
       <div style={{ fontSize:fz(12.5), color:G.textBody, marginTop:4, lineHeight:1.55, ...F.body }}>{f.text}.</div>
+      <ComakerStandingFlag loanRef={app?.ref} store={store} />
       <div style={{ fontSize:fz(12), color:G.textMuted, marginTop:2, ...F.body }}>{CONTACT_NOTE.en} This flag does not change the weighted score.</div>
+    </div>
+  );
+}
+
+/** R9 11.2.6: the sub-step under the stage tracker, "References checked: 1 of 2". Staff only; nothing when no one is named. */
+function ReferencesStep({ app, store = {} }) {
+  const list = (store.contacts || []).filter(c => c.applicationRef === app?.ref);
+  const line = referencesLine({ status: app?.status, contacts: list, progress: referencesProgress(list), audience: "staff" });
+  if (!line) return null;
+  const dot = line.tone === "green" ? G.successFill : line.tone === "amber" ? G.accent : G.textMuted;
+  return (
+    <div data-testid="references-step" data-tone={line.tone} style={{ display:"flex", alignItems:"center", gap:8, margin:"-8px 0 10px", fontSize:fz(12.5), color:G.textBody, ...F.body }}>
+      <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", background:dot, flexShrink:0 }} />{line.text}
     </div>
   );
 }
@@ -17391,7 +17468,7 @@ function CIReportsPage({ store = {} }) {
 
   // Item 6.1 · H4: print and download use the same formatted document, with the
   // programme heading, numbered sections, tables and signature lines.
-  const reportDoc = () => withLightTheme(() => buildCIReportHTML(rec, app, { by: user?.name }));
+  const reportDoc = () => withLightTheme(() => buildCIReportHTML(rec, app, { by: user?.name, contacts: (store.contacts || []).filter(c => c.applicationRef === rec.applicationRef) }));
   const doPrint = () => {
     if (!rec) return;
     addLog?.("Printed credit investigation report", rec.applicationRef, { module:"Credit Investigation" });
@@ -20814,6 +20891,7 @@ function AccountsPage({ store = {} }) {
                     <StatusPill r={r} />
                   </div>
                   {user.role !== "msme_borrower" && <PaperFlag app={apps.find(a => a.ref === r.ref)} compact />}
+                  {user.role !== "msme_borrower" && <div><ComakerStandingFlag loanRef={r.ref} store={store} compact /></div>}
                   <div style={{ marginTop:12 }}>
                     <div style={{ display:"flex", justifyContent:"space-between", fontSize:fz(12.5), color:G.textBody, marginBottom:6, ...F.medium }}>
                       <span>Paid {formatPeso(r.paid)}</span><span style={{ fontVariantNumeric:"tabular-nums" }}>{pctOf(r)}%</span>
@@ -20864,6 +20942,7 @@ function AccountsPage({ store = {} }) {
                           {(apps.find(a => a.ref === r.ref) || {}).barangay || r.barangay || "—"}
                         </div>
                         {user.role !== "msme_borrower" && <PaperFlag app={apps.find(a => a.ref === r.ref)} compact />}
+                        {user.role !== "msme_borrower" && <div><ComakerStandingFlag loanRef={r.ref} store={store} compact /></div>}
                       </td>
                       <td style={clxTd("left", { color:G.textBody, whiteSpace:"nowrap", ...F.figure })}>{r.dueDate ? formatDateLong(r.dueDate) : "—"}</td>
                       <td style={clxTd("left", { whiteSpace:"nowrap", ...F.figure, color: last ? G.textStrong : G.textMuted })}>

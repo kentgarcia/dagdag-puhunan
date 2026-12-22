@@ -213,7 +213,26 @@ function contactFlag(contacts) {
   if (!rated.length) return { effect: null, tone: "grey", total: list.length, done: 0, label: "Not yet checked", text: `${list.map((c) => CONTACT_ROLES[c.role].en).join(" and ")} named, not yet checked` };
   return { effect: worst, tone: CONTACT_EFFECTS[worst].tone, total: list.length, done: rated.length, label: CONTACT_EFFECTS[worst].en, text: rated.length < list.length ? `${names}; ${list.length - rated.length} not yet checked` : names };
 }
+/**
+ * R9 11.2.7: after release, a released loan whose co-maker has a loan of their own that is late today carries an advisory flag, and the
+ * officer is told. It changes no status and asks nothing of the co-maker (D-G). Worked out from the records whenever it is read (there is
+ * no scheduler), so it shows on the day the other loan turns late. ctx: { contacts, loans, apps, today }.
+ * → [{ ref, name, theirRefs: [ref], daysLate }], one per released loan and co-maker, the longest wait first.
+ */
+function comakerStanding(ctx) {
+  const c = ctx || {}, out = [];
+  const open = (l) => l && l.status !== "Closed" && Number(l.balance) > 0;
+  for (const contact of c.contacts || []) {
+    if (!contact || contact.role !== "comaker") continue;
+    const loan = (c.loans || []).find((l) => l && l.ref === contact.applicationRef);
+    if (!open(loan)) continue;
+    const ob = contactObligations(contact, { ownRef: contact.applicationRef, apps: c.apps, loans: c.loans, contacts: c.contacts, today: c.today });
+    const late = ob.record && Array.isArray(ob.record.loans) ? ob.record.loans.filter((l) => l.outcome === "overdue") : [];
+    if (late.length) out.push({ ref: contact.applicationRef, name: contact.name, theirRefs: late.map((l) => l.ref), daysLate: late.reduce((m, l) => Math.max(m, l.maxDaysLate || 0), 0) });
+  }
+  return out.sort((a, b) => b.daysLate - a.daysLate || (a.ref < b.ref ? -1 : 1));
+}
 // </application-contacts>
 
 module.exports = { CONTACT_MAX_ATTEMPTS, CONTACT_VOUCH_LIMIT, CONTACT_ROLES, CONTACT_CONSENT, CONTACT_NOTE, CONTACT_EFFECTS, CONTACT_HOW,
-  checkContact, contactIndependence, contactObligations, contactMissing, suggestEffect, checkContactCheck, referencesProgress, contactFlag };
+  checkContact, contactIndependence, contactObligations, contactMissing, suggestEffect, checkContactCheck, referencesProgress, contactFlag, comakerStanding };
